@@ -950,7 +950,7 @@ export class Stage {
   setView(kind, immediate) {
     if (!this.orbit) return;
     const v = {
-      conductor: [[0, 2.1, -0.8], [0, 1.1, -7.5]],
+      conductor: [[0, 4.0, 4.2], [0, 0.9, -5.0]],
       audience: [[0, 5.1, -14.2], [0, 1.15, -4.2]],
       over: [[0, 17.5, -9.5], [0, 0.4, -4.2]],
     }[kind];
