@@ -159,9 +159,9 @@ class OrbitCam {
 function makePalette() {
   const S = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.75, metalness: 0.06, ...o });
   return {
-    coat: S(0x181b24, { roughness: 0.58 }),
+    coat: S(0x252b3c, { roughness: 0.72, metalness: 0.02 }),
     coatSoft: S(0x1c1f29, { roughness: 0.7 }),
-    trouser: S(0x0d0f14, { roughness: 0.8 }),
+    trouser: S(0x14161f, { roughness: 0.7 }),
     shirt: S(0xf3efe3, { roughness: 0.55 }),
     skin: [S(0xdcb08c), S(0xcfa079), S(0xbd8d66), S(0xe3c0a0)],
     hair: [S(0x181310), S(0x2a1d14), S(0x3a2a1c), S(0x6b5540)],
@@ -195,13 +195,11 @@ function buildCharacter(partId, pal, variant, opts = {}) {
   const tone = pal.skin[variant % pal.skin.length];
   const hairM = pal.hair[variant % pal.hair.length];
 
-  // 다리
-  [-1, 1].forEach(s => {
-    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.135, 0.62, 0.15), pal.trouser);
-    leg.position.set(s * 0.105, 0.31, 0); body.add(leg);
-    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.07, 0.24), pal.black);
-    shoe.position.set(s * 0.105, 0.035, 0.04); body.add(shoe);
-  });
+  // 다리 (드로우콜 절약을 위해 한 덩어리)
+  const legs = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.62, 0.15), pal.trouser);
+  legs.position.y = 0.31; body.add(legs);
+  const shoes = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.07, 0.24), pal.black);
+  shoes.position.set(0, 0.035, 0.04); body.add(shoes);
   // 몸통(연미복)
   const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.165, 0.215, 0.62, 10), pal.coat);
   torso.position.y = 0.93; body.add(torso);
@@ -213,35 +211,29 @@ function buildCharacter(partId, pal, variant, opts = {}) {
   // 나비넥타이
   const bow = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.045, 0.035), part.family === 'special' ? pal.gold : pal.black);
   bow.position.set(0, 1.155, 0.19); body.add(bow);
-  const collar = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.05, 0.06), pal.shirt);
-  collar.position.set(0, 1.2, 0.15); body.add(collar);
+  // 금장 라펠 (스포트라이트를 받아 실루엣이 살아나도록)
+  [-1, 1].forEach(sd => {
+    const lapel = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.26, 0.03), pal.gold);
+    lapel.position.set(sd * 0.075, 1.02, 0.195); lapel.rotation.z = sd * 0.22; body.add(lapel);
+  });
 
   // 머리
   const head = new THREE.Group(); head.position.y = 1.38; body.add(head);
   const skull = new THREE.Mesh(new THREE.SphereGeometry(0.125, 12, 10), tone);
   head.add(skull);
-  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.132, 12, 10), hairM);
-  hair.scale.set(1.02, 0.82, 1.02); hair.position.y = 0.045; head.add(hair);
-  const hairBack = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), hairM);
-  hairBack.position.set(0, 0.01, -0.05); head.add(hairBack);
-  // 눈
-  [-1, 1].forEach(s => {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.016, 6, 6), pal.black);
-    eye.position.set(s * 0.045, 0.015, 0.118); head.add(eye);
-  });
+  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.133, 12, 10), hairM);
+  hair.scale.set(1.02, 0.86, 1.02); hair.position.y = 0.042; head.add(hair);
+  const hairBack = new THREE.Mesh(new THREE.SphereGeometry(0.126, 10, 8), hairM);
+  hairBack.scale.set(1.0, 1.05, 0.6); hairBack.position.set(0, -0.01, -0.062); head.add(hairBack);
 
   // 팔 (어깨 피벗)
   const armL = new THREE.Group(); armL.position.set(-0.19, 1.14, 0); body.add(armL);
   const upperL = limb(pal, 0.048, 0.34, pal.coat); armL.add(upperL);
   const foreL = limb(pal, 0.042, 0.3, pal.coat); foreL.position.y = -0.34; upperL.add(foreL);
-  const handL = new THREE.Mesh(new THREE.SphereGeometry(0.048, 8, 8), tone);
-  handL.position.y = -0.32; foreL.add(handL);
 
   const armR = new THREE.Group(); armR.position.set(0.19, 1.14, 0); body.add(armR);
   const upperR = limb(pal, 0.048, 0.34, pal.coat); armR.add(upperR);
   const foreR = limb(pal, 0.042, 0.3, pal.coat); foreR.position.y = -0.34; upperR.add(foreR);
-  const handR = new THREE.Mesh(new THREE.SphereGeometry(0.048, 8, 8), tone);
-  handR.position.y = -0.32; foreR.add(handR);
 
   // 악기
   const inst = opts.bare ? { group: new THREE.Group(), kind: 'none' } : buildInstrument(partId, pal);
@@ -545,7 +537,8 @@ export class Stage {
 
   init() {
     const r = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
-    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.dprCap = (window.innerWidth || 1200) < 900 ? 1.5 : 1.75;
+    r.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.dprCap));
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFSoftShadowMap;
     r.toneMapping = THREE.ACESFilmicToneMapping;
@@ -609,13 +602,16 @@ export class Stage {
     const warmL = new THREE.PointLight(0xffb964, 24, 30, 1.7); warmL.position.set(-11, 7, -6); s.add(warmL);
     const warmR = new THREE.PointLight(0xffb964, 24, 30, 1.7); warmR.position.set(11, 7, -6); s.add(warmR);
     const rim = new THREE.PointLight(0x7f9de0, 14, 40, 1.9); rim.position.set(0, 9, 10); s.add(rim);
-    const foot = new THREE.SpotLight(0xffe0b4, 34, 26, 1.0, 0.95, 1.4);
+    const foot = new THREE.SpotLight(0xffe0b4, 18, 26, 1.0, 0.95, 1.4);
     foot.position.set(0, 1.2, 6.5); foot.target.position.set(0, 1.6, -6); s.add(foot, foot.target);
     // 객석 쪽에서 무대를 비추는 부드러운 채움광(단원 얼굴·연미복이 보이도록)
     const fill = new THREE.DirectionalLight(0xffd9b6, 0.55);
     fill.position.set(-6, 9, -18); s.add(fill);
     const fill2 = new THREE.DirectionalLight(0x9fb6e8, 0.22);
     fill2.position.set(9, 7, -6); s.add(fill2);
+    // 무대 배경 쪽 림라이트 — 단원 실루엣을 살린다
+    const rim2 = new THREE.SpotLight(0xffc98a, 22, 26, 1.0, 0.95, 1.6);
+    rim2.position.set(0, 6.5, 9); rim2.target.position.set(0, 1.2, -5); s.add(rim2, rim2.target);
   }
 
   _hall(level) {
@@ -742,14 +738,14 @@ export class Stage {
   _stage() {
     if (this.stageGroup) { this.scene.remove(this.stageGroup); this.stageGroup.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
     const G = new THREE.Group(); this.stageGroup = G; this.scene.add(G);
-    const wood = new THREE.MeshStandardMaterial({ map: woodTexture(), roughness: 0.72, metalness: 0.04, color: 0xa8835c });
+    const wood = new THREE.MeshStandardMaterial({ map: woodTexture(), roughness: 0.78, metalness: 0.02, color: 0x8f6d4a });
     const woodTop = wood.clone(); woodTop.map = woodTexture(); woodTop.map.repeat.set(3, 3);
     const goldMat = new THREE.MeshStandardMaterial({ color: 0xc9a24a, metalness: 0.95, roughness: 0.32 });
     const tiers = [
-      [1.1, 4.7, 0.0],
-      [4.7, 7.0, 0.46],
-      [7.0, 9.1, 0.92],
-      [9.1, 9.8, 1.38],
+      [1.1, 4.4, 0.0],
+      [4.4, 6.6, 0.46],
+      [6.6, 8.6, 0.92],
+      [8.6, 9.3, 1.38],
     ];
     tiers.forEach(([ri, ro, y], idx) => {
       const slab = arcSlab(ri, ro, -1.28, 1.28, y, 0.44, idx === 0 ? wood : woodTop, 44);
@@ -759,7 +755,7 @@ export class Stage {
       G.add(edge);
     });
     // 무대 앞 가림막(어두운 목재)
-    const front = arcSlab(1.05, 9.9, -1.32, 1.32, -0.9, 0.9, new THREE.MeshStandardMaterial({ color: 0x241108, roughness: 0.9 }), 44);
+    const front = arcSlab(1.05, 9.4, -1.32, 1.32, -0.9, 0.9, new THREE.MeshStandardMaterial({ color: 0x241108, roughness: 0.9 }), 44);
     G.add(front);
     // 무대 중앙 카펫
     const carpet = new THREE.Mesh(new THREE.CircleGeometry(1.5, 32), new THREE.MeshStandardMaterial({ map: carpetTexture(), roughness: 0.98, color: 0x8a2030 }));
@@ -791,7 +787,7 @@ export class Stage {
     G.add(baton);
     this.baton = baton;
     this.batonTip = tip;
-    this.conductorGlow = new THREE.PointLight(0xffd9a0, 2.2, 2.6, 2);
+    this.conductorGlow = new THREE.PointLight(0xffd9a0, 1.2, 2.2, 2);
     this.conductorGlow.position.set(0.42, 1.9, 0.3);
     G.add(this.conductorGlow);
   }
@@ -844,7 +840,7 @@ export class Stage {
       const want = p.unlocked ? p.members : 0;
       if (!entry) {
         entry = { def, chars: [], group: new THREE.Group(), count: 0, glow: 0, cone: null };
-        entry.group.position.set(Math.sin(def.deg * D2R) * [3.7, 5.7, 7.8][def.row], [0.44, 0.9, 1.36][def.row], -Math.cos(def.deg * D2R) * [3.7, 5.7, 7.8][def.row]);
+        entry.group.position.set(Math.sin(def.deg * D2R) * [3.8, 6.0, 8.0][def.row], [0.44, 0.9, 1.36][def.row], -Math.cos(def.deg * D2R) * [3.8, 6.0, 8.0][def.row]);
         entry.group.rotation.y = -def.deg * D2R;
         this.scene.add(entry.group);
         this.parts.set(p.id, entry);
@@ -936,8 +932,8 @@ export class Stage {
 
   beat(strength = 1) {
     this.beatPhase = 1;
+    this.glowPulse = Math.max(this.glowPulse || 0, strength);
     if (this.baton) this.baton.rotation.z = 0.55 * strength;
-    if (this.conductorGlow) this.conductorGlow.intensity = 26 * strength;
   }
 
   setHall(level) { if (!this.ready) return; this._hall(level); this._hallLevel = level; }
@@ -954,9 +950,9 @@ export class Stage {
   setView(kind, immediate) {
     if (!this.orbit) return;
     const v = {
-      conductor: [[0, 2.05, -0.6], [0, 1.15, -7.5]],
-      audience: [[0, 5.4, -16.2], [0, 1.0, -4.2]],
-      over: [[0, 22, -12], [0, 0.4, -4]],
+      conductor: [[0, 2.1, -0.8], [0, 1.1, -7.5]],
+      audience: [[0, 5.1, -14.2], [0, 1.15, -4.2]],
+      over: [[0, 17.5, -9.5], [0, 0.4, -4.2]],
     }[kind];
     if (!v) return;
     this.orbit.setFrom(new THREE.Vector3(v[0][0], v[0][1], v[0][2]), new THREE.Vector3(v[1][0], v[1][1], v[1][2]));
@@ -974,14 +970,31 @@ export class Stage {
   }
 
   _frame() {
-    const dt = Math.min(0.05, this.clock ? this.clock.getDelta() : 0.016);
+    const raw = this.clock ? this.clock.getDelta() : 0.016;
+    const dt = Math.min(0.05, raw);
     this.time += dt;
+    // 성능 자동 조절: 프레임이 무거우면 해상도·그림자를 낮춘다
+    if (!this.degraded) {
+      this.slowFrames = (this.slowFrames || 0) + (raw > 0.033 ? 1 : -0.5);
+      if (this.slowFrames > 90) {
+        this.degraded = true;
+        this.renderer.setPixelRatio(1);
+        this.renderer.shadowMap.enabled = false;
+        this.renderer.shadowMap.needsUpdate = true;
+        this.scene.traverse(o => { if (o.isLight && o.shadow) o.castShadow = false; });
+        this.resize();
+      }
+    }
     const t = this.time;
     if (this.orbit) this.orbit.update(dt);
 
     // 박자/열기에 따른 조명
     if (this.beatPhase > 0) this.beatPhase = Math.max(0, this.beatPhase - dt * 3.2);
-    if (this.conductorGlow) this.conductorGlow.intensity += (1.4 + this.heat * 3.4 - this.conductorGlow.intensity) * dt * 4;
+    this.glowPulse = Math.max(0, (this.glowPulse || 0) - dt * 2.2);
+    if (this.conductorGlow) {
+      const gt = 0.5 + this.heat * 1.1 + this.glowPulse * 1.4;
+      this.conductorGlow.intensity += (gt - this.conductorGlow.intensity) * dt * 6;
+    }
     if (this.baton) {
       this.baton.rotation.z += (Math.sin(t * (this.playing ? 2.2 : 1.1)) * 0.35 - this.baton.rotation.z) * dt * 6;
       this.baton.rotation.x = Math.sin(t * 1.7) * 0.12;
