@@ -403,7 +403,7 @@ class SampleBank {
       await Promise.all(notes.map(async (n) => {
         this.stats.total++;
         try {
-          const r = await fetch(`samples/${inst}/${n.n}.mp3`, { cache: 'force-cache' });
+          const r = await fetch(`samples/${inst}/${n.f || n.n}.mp3`, { cache: 'force-cache' });
           if (!r.ok) throw new Error('HTTP ' + r.status);
           const buf = await ctx.decodeAudioData(await r.arrayBuffer());
           out.push({ midi: n.m, buf });
