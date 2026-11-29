@@ -647,11 +647,10 @@ export class OrchestraAudio {
     const room = this._room(now);
     const p = prio || 1;
     if (room.count >= MAX_VOICES) {
-      if (p >= 3) {
-        // 선율은 생략하지 않는다 — 반주를 잠시 비켜 세우고 자리를 비운다
+      if (p >= 2) {
+        // 선율·저음·리듬·합창은 생략하지 않는다 — 반주(1)를 잠시 비켜 세우고 자리를 만든다
         this._duck(room, MAX_VOICES - 1, now);
-      } else if (p >= 2) {
-        if (room.count >= MAX_VOICES + 8) { this.stats.skipped[partId] = (this.stats.skipped[partId] || 0) + 1; return false; }
+        if (room.count >= HARD_VOICES && p < 3) { this.stats.skipped[partId] = (this.stats.skipped[partId] || 0) + 1; return false; }
       } else {
         this.stats.skipped[partId] = (this.stats.skipped[partId] || 0) + 1;
         return false;
