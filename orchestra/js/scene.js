@@ -1,5 +1,6 @@
-/* ===== 그랜드 오케스트라 — scene.js =====
-   Three.js 콘서트홀 · 반원 계단식 무대 · 3D 단원 · 조명/이펙트 · 카메라 */
+/* ===== 그랜드 오케스트라 v1.8 — scene.js =====
+   Three.js 콘서트홀 · 넓은 직사각 계단식 본 무대 + 가운데 둥근 돌출 무대 ·
+   무대 앞 통로로 분리된 직사각 객석 · 3D 단원 · 조명/이펙트 · 카메라 */
 import * as THREE from './three.module.js?v=2.1';
 import { PART_BY_ID, PARTS } from './data.js?v=2.1';
 import { makePalette, buildCharacter } from './model.js?v=2.1';
@@ -516,22 +517,22 @@ export class Stage {
     const colH = modern ? 13.2 : 12.4;
     [-1, 1].forEach(sd => {
       const col = new THREE.Mesh(new THREE.BoxGeometry(1.5, colH, 1.8), stone);
-      col.position.set(sd * 15.6, colH / 2, -11.6);
+      col.position.set(sd * 14.55, colH / 2, -11.6);
       G.add(col);
       // 기둥 홈(세로 라인)
       for (let k = 0; k < 3; k++) {
         const groove = new THREE.Mesh(new THREE.BoxGeometry(0.10, colH - 0.6, 0.06), trim);
-        groove.position.set(sd * 15.6 + (k - 1) * 0.42, colH / 2, -10.72);
+        groove.position.set(sd * 14.55 + (k - 1) * 0.42, colH / 2, -10.72);
         G.add(groove);
       }
       // 기둥 머리·받침
       const cap = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.34, 2.15), marble);
-      cap.position.set(sd * 15.6, colH - 0.18, -11.6); G.add(cap);
+      cap.position.set(sd * 14.55, colH - 0.18, -11.6); G.add(cap);
       const foot = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.30, 2.15), marble);
-      foot.position.set(sd * 15.6, 0.15, -11.6); G.add(foot);
+      foot.position.set(sd * 14.55, 0.15, -11.6); G.add(foot);
       // 무대 쪽 벽면 패널
       const wing = new THREE.Mesh(new THREE.BoxGeometry(0.35, colH - 1.0, 6.4), woodPanel);
-      wing.position.set(sd * 14.85, (colH - 1.0) / 2, -4.4);
+      wing.position.set(sd * 13.95, (colH - 1.0) / 2, -4.4);
       G.add(wing);
     });
     // 상인방(아치 상단) + 금속 라인
@@ -1210,14 +1211,15 @@ export class Stage {
       dist = this._fitPoints(pts, T, dir, 0.985);
     } else if (kind === 'over') {
       // 조감 — 4단 + 합창단석 + 지휘자 + 객석 앞줄까지 한눈에
-      T.set(0, 1.4, -8.4);
-      dir.set(0, 0.985, -0.17).normalize();
+      T.set(0, 1.6, -9.6);
+      dir.set(0, 0.80, -0.60).normalize();
       const pts = [
         P(-STAGE.halfW - 0.4, 0.3, STAGE.front), P(STAGE.halfW + 0.4, 0.3, STAGE.front),
         P(-STAGE.halfW - 0.4, 0.3, STAGE.back), P(STAGE.halfW + 0.4, 0.3, STAGE.back),
-        P(0, 5.5, -1.9), P(-9.6, 0.1, -17.0), P(9.6, 0.1, -17.0), P(0, 0.1, -18.6),
+        P(0, 5.5, -1.9), P(-9.6, 0.1, -17.0), P(9.6, 0.1, -17.0), P(0, 0.1, -18.8),
+        P(-9.6, 0.1, -20.0), P(9.6, 0.1, -20.0),
       ];
-      dist = this._fitPoints(pts, T, dir, 0.985);
+      dist = this._fitPoints(pts, T, dir, 0.97);
     } else if (kind === 'stage') {
       // 무대 — 지휘자 어깨 너머로 악기·연주 자세를 가까이
       T.set(0, 2.0, -6.0);
