@@ -444,7 +444,12 @@ export class OrchestraAudio {
              sets: Object.keys(this.bank.sets).length, failedKeys: Object.keys(this.bank.failed) };
   }
   async ensure() {
-    if (this.ctx) { if (this.ctx.state === 'suspended') { try { await this.ctx.resume(); } catch (e) { } } return this.ctx; }
+    // 재생 준비는 사용자 제스처를 기다리지 않는다(resume 프라미스가 제스처까지 pending이라
+    // 여기서 await 하면 샘플 디코드가 영원히 시작되지 않는다)
+    if (this.ctx) {
+      if (this.ctx.state === 'suspended') { try { this.ctx.resume().catch(() => { }); } catch (e) { } }
+      return this.ctx;
+    }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) throw new Error('no-webaudio');
     const ctx = new AC({ latencyHint: 'playback' });
