@@ -406,14 +406,13 @@ function buildInstrument(partId, pal) {
       // 냄비 뚜껑 두 장 — 손잡이를 쥐고 안쪽으로 마주 보게 들어 서로 부딪힌다
       const lid = () => {
         const h = new THREE.Group();
+        // 손은 손잡이를 쥐고, 뚜껑 판은 손 앞쪽(안쪽)에 선다 → 팔이 판을 뚫지 않는다
         const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.014, 20), pal.silver);
-        disc.rotation.z = Math.PI / 2; h.add(disc);
+        disc.rotation.z = Math.PI / 2; disc.position.x = 0.075; h.add(disc);
         const rim = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.008, 5, 22), pal.silver);
-        rim.rotation.y = Math.PI / 2; h.add(rim);
-        const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.030, 0.05, 8), pal.black);
-        knob.rotation.z = Math.PI / 2; knob.position.x = 0.035; h.add(knob);
-        const handle = new THREE.Mesh(new THREE.TorusGeometry(0.028, 0.008, 5, 10), pal.black);
-        handle.rotation.y = Math.PI / 2; handle.position.x = 0.065; h.add(handle);
+        rim.rotation.y = Math.PI / 2; rim.position.x = 0.075; h.add(rim);
+        const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.030, 0.06, 8), pal.black);
+        knob.rotation.z = Math.PI / 2; knob.position.x = 0.042; h.add(knob);
         return h;
       };
       hand.R = lid(); hand.L = lid();
@@ -581,7 +580,7 @@ const POSES = {
   },
   potlid: {
     pos: [0, 0, 0], dir: [1, 0, 0], roll: 0,
-    L: [-0.23, 1.12, 0.28], R: [0.23, 1.12, 0.28],
+    L: [-0.25, 1.03, 0.29], R: [0.25, 1.03, 0.29],
     poleR: [0.44, 0.84, 0.02], poleL: [-0.44, 0.84, 0.02],
     toolR: [-0.90, 0.18, 0.40], toolL: [0.90, 0.18, 0.40], style: 'strike',
   },
@@ -592,7 +591,7 @@ const POSES = {
     toolL: [0.94, -0.27, -0.21], style: 'ting',
   },
   fanchoir: {
-    at: [-0.42, 0, 0.58], anchor: [0, 0, 0], dir: [1, 0, 0], roll: 0, scale: 1.0,
+    at: [-0.44, 0, 0.66], anchor: [0, 0, 0], dir: [1, 0, 0], roll: 0, scale: 1.0,
     L: [-0.22, 1.02, 0.24], R: [0.22, 1.02, 0.24],
     poleR: [0.48, 0.86, 0.0], poleL: [-0.50, 0.86, 0.02],
     style: 'choir',
