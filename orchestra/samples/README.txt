@@ -1,4 +1,4 @@
-그랜드 오케스트라 v1.6 — 악기 샘플 출처
+그랜드 오케스트라 v1.3 — 악기 샘플 출처
 ========================================
 
 이 폴더의 mp3 샘플은 VSCO 2 Community Edition (CC0 1.0) 원본 wav를
@@ -16,18 +16,15 @@
 · violin     Strings/Violin Section/susVib  (현악 섹션, 비브라토)
 · cello      Strings/Cello Section/susvib
 · contrabass Strings/Solo Contrabass/SusVib
-· flute      (v1.6 교체) FluidR3_GM 사운드폰트 flute — 반음 단위 A3~D#6, RMS 균등화
-             (이전 VSCO2 Woodwinds/Flute/susvib 는 고음이 유난히 크고 얇아 리코더처럼 들려 교체)
+· flute      Woodwinds/Flute/susvib
 · oboe       Woodwinds/Oboe/Sus
 · clarinet   Woodwinds/Clarinet/susLong
 · trumpet    Brass/Trumpet/sus
 · horn       Brass/F Horn/sus
-· harp       (v1.6 교체) FluidR3_GM 사운드폰트 orchestral_harp — 반음 단위 C3~C6
-             (이전 VSCO2 KSHarp 는 짧고 딱딱한 플럭이라 장난감 기타처럼 들려 교체)
+· harp       Strings/Harp (KSHarp)
 · piano      Keys/Upright Piano (dyn2)
 · timpani    Percussion/Timpani (Timpani2~5)
 
 special/ (고무 닭·냄비 뚜껑·트라이앵글)은 v1.2의 병맛 단발 샘플을 그대로 씁니다.
 
-변환 스크립트: tools/build_vsco.py (현악·관악·타악), tools/build_fl_hp.py (플루트·하프 v1.6)
-사운드폰트 출처: https://gleitz.github.io/midi-js-soundfonts/ (FluidR3_GM, 무료 배포)
+변환 스크립트: tools/build_vsco.py (원본 저장소에서 필요한 음만 내려받아 생성)

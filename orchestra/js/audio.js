@@ -1,4 +1,4 @@
-/* ===== 그랜드 오케스트라 v1.6 — audio.js =====
+/* ===== 그랜드 오케스트라 v1.7 — audio.js =====
    실제 오케스트라 악기 샘플(MusyngKite 사운드폰트) 기반 합주 엔진 + 신스 폴백
 
    · 단원 수(1~6명)에 따라 실제 섹션처럼 겹쳐 연주한다:
@@ -12,8 +12,8 @@
    · 선율 보호: 동시 발음 상한에 걸리면 반주를 비켜 세우고 선율은 절대 생략하지 않는다
    · 긴 음에서 샘플이 짧아도 뚝 끊기지 않게 샘플별 크로스페이드 루프 지점을 사용
 */
-import { chordTones, noteToMidi, midiToFreq, PART_BY_ID } from './data.js?v=1.9';
-import { SAMPLE_NOTES } from './samples.js?v=1.9';
+import { chordTones, noteToMidi, midiToFreq, PART_BY_ID } from './data.js?v=2.0';
+import { SAMPLE_NOTES } from './samples.js?v=2.0';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rnd = (a, b) => a + Math.random() * (b - a);

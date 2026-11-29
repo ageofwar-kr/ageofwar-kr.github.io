@@ -1,8 +1,8 @@
-/* ===== 그랜드 오케스트라 v1.6 — game.js =====
+/* ===== 그랜드 오케스트라 v1.7 — game.js =====
    상태·성장·합주 편성·무한 연주·저장·UI */
-import { PARTS, PART_BY_ID, PIECES, PIECE_BY_ID, HALLS, ROLE_LABEL } from './data.js?v=1.9';
-import { OrchestraAudio, Sequencer } from './audio.js?v=1.9';
-import { Stage } from './scene.js?v=1.9';
+import { PARTS, PART_BY_ID, PIECES, PIECE_BY_ID, HALLS, ROLE_LABEL } from './data.js?v=2.0';
+import { OrchestraAudio, Sequencer } from './audio.js?v=2.0';
+import { Stage } from './scene.js?v=2.0';
 
 const $ = (id) => document.getElementById(id);
 const SAVE_KEY = 'grandOrchestra.v1.2';
@@ -322,12 +322,12 @@ function switchPieceSmoothly(id) {
       if (stage) stage.setPlaying(false);
     }, 370);
   }
-  // 페이드아웃이 끝나고 1.5초 쉼 — 홀에 여운이 남는 사이 다음 곡이 시작된다
+  // 페이드아웃이 끝나고 3.5초 쉼 — 홀에 여운이 남는 동안 다음 곡을 준비한다
   switchStartTimer = setTimeout(async () => {
     await startPerformance();
     switching = false;
     toast(`『${PIECE_BY_ID[state.piece].title}』 — 1마디부터 다시 연주합니다`, 1800);
-  }, (wasSwitching ? 0 : 370) + 2000);
+  }, (wasSwitching ? 0 : 370) + 3500);
 }
 
 function floatGain(gold, fame) {

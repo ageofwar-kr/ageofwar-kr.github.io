@@ -1,4 +1,4 @@
-/* ===== 그랜드 오케스트라 v1.6 — 샘플 목록 (tools/build_vsco.py · build_choir.py 가 생성) =====
+/* ===== 그랜드 오케스트라 v1.7 — 샘플 목록 (tools/build_vsco.py · build_choir.py 가 생성) =====
    출처: VSCO 2 Community Edition (CC0 1.0) — Versilian Studios / Sam Gossner, Simon Dalzell
         MusyngKite 사운드폰트 choir_aahs (합창단) — gleitz/midi-js-soundfonts
         FluidR3_GM 사운드폰트 flute · orchestral_harp (플루트·하프, v1.6 교체) — gleitz/midi-js-soundfonts

@@ -1,8 +1,8 @@
 /* ===== 그랜드 오케스트라 — scene.js =====
    Three.js 콘서트홀 · 반원 계단식 무대 · 3D 단원 · 조명/이펙트 · 카메라 */
-import * as THREE from './three.module.js?v=1.9';
-import { PART_BY_ID, PARTS } from './data.js?v=1.9';
-import { makePalette, buildCharacter } from './model.js?v=1.9';
+import * as THREE from './three.module.js?v=2.0';
+import { PART_BY_ID, PARTS } from './data.js?v=2.0';
+import { makePalette, buildCharacter } from './model.js?v=2.0';
 
 const D2R = Math.PI / 180;
 const _q = new THREE.Quaternion();
@@ -1190,18 +1190,19 @@ export class Stage {
         c.body.position.y = Math.sin(t * 2.1 + ph) * 0.010 * amp;
         c.body.rotation.z = Math.sin(t * 1.5 + ph) * 0.018;
         c.body.rotation.x = 0;
-        let ax = 0, ay = 0, az = 0, fx = 0, bx = 0, by = 0, bz = 0;
+        let ax = 0, ay = 0, az = 0, fx = 0, bx = 0, by = 0, bz = 0, fly = 0;
         const bp = this.maestroPeriod || 0.62;
         switch (c.style) {
           case 'bow': {
-            // 현악기 — 두 박에 한 번 부드럽게 활을 긋고, 상체가 함께 흔들린다
+            // 현악기 — 활을 쥔 오른팔(armL)이 두 박에 한 번 부드럽게 오가고, 상체가 함께 흔들린다
             const stroke = Math.sin(t * (Math.PI / (bp * 1.9)) + ph);
             const bowLift = Math.sin(t * (Math.PI / (bp * 3.8)) + ph * 1.7);
-            ax = stroke * 0.15 * (0.6 + pul) - pul * 0.03;
-            az = stroke * 0.06 + bowLift * 0.02;
-            fx = stroke * 0.10;
-            bx = Math.sin(t * 1.1 + ph) * 0.035;
-            by = Math.sin(t * 0.55 + ph) * 0.03;
+            bx = stroke * 0.12 * (0.6 + pul) - pul * 0.02;
+            by = stroke * 0.03;
+            bz = stroke * 0.05 + bowLift * 0.02;
+            fly = stroke * 0.10;
+            ax = Math.sin(t * 1.3 + ph) * 0.025;
+            bx += Math.sin(t * 0.9 + ph) * 0.012;
             c.body.rotation.z = Math.sin(t * 0.9 + ph) * 0.03 + stroke * 0.012;
             c.body.rotation.y = Math.sin(t * 0.42 + ph) * 0.035;
             c.head.rotation.y = Math.sin(t * 0.37 + ph) * 0.05 + stroke * 0.02;
@@ -1232,8 +1233,8 @@ export class Stage {
             // 팀파니 — 왼손/오른손 교대 타격
             const alt = ((this.maestroBeatIdx | 0) % 2) === 0;
             const hit = Math.pow(clamp(this.beatPhase || 0, 0, 1), 1.6);
-            if (alt) { ax = -hit * 0.85; ay = hit * 0.10; }
-            else { bx = -hit * 0.80; by = -hit * 0.10; }
+            if (alt) { bx = -hit * 0.42; by = hit * 0.06; }
+            else { ax = -hit * 0.42; ay = -hit * 0.06; }
             c.body.rotation.z = (alt ? -1 : 1) * hit * 0.03;
             c.head.rotation.x = hit * 0.06;
             break;
@@ -1292,6 +1293,7 @@ export class Stage {
         c.armR.quaternion.copy(c.armR.userData.base).multiply(_q.setFromEuler(_e.set(ax, ay, az)));
         c.armL.quaternion.copy(c.armL.userData.base).multiply(_q.setFromEuler(_e.set(bx, by, bz)));
         if (fx) c.foreR.quaternion.copy(c.foreR.userData.base).multiply(_q.setFromEuler(_e.set(fx, 0, 0)));
+        if (fly) c.foreL.quaternion.copy(c.foreL.userData.base).multiply(_q.setFromEuler(_e.set(fly, 0, 0)));
       });
       if (e.def.id === 'fanchoir' && e.chars.length) {
         e.chars.forEach(c => { if (c.inst.blades) c.inst.blades.rotation.z += dt * (2 + e.glow * 8); });
