@@ -1,4 +1,4 @@
-/* ===== 그랜드 오케스트라 v1.5 — audio.js =====
+/* ===== 그랜드 오케스트라 v1.6 — audio.js =====
    실제 오케스트라 악기 샘플(MusyngKite 사운드폰트) 기반 합주 엔진 + 신스 폴백
 
    · 단원 수(1~6명)에 따라 실제 섹션처럼 겹쳐 연주한다:
@@ -12,8 +12,8 @@
    · 선율 보호: 동시 발음 상한에 걸리면 반주를 비켜 세우고 선율은 절대 생략하지 않는다
    · 긴 음에서 샘플이 짧아도 뚝 끊기지 않게 샘플별 크로스페이드 루프 지점을 사용
 */
-import { chordTones, noteToMidi, midiToFreq, PART_BY_ID } from './data.js?v=1.8';
-import { SAMPLE_NOTES } from './samples.js?v=1.8';
+import { chordTones, noteToMidi, midiToFreq, PART_BY_ID } from './data.js?v=1.9';
+import { SAMPLE_NOTES } from './samples.js?v=1.9';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -25,7 +25,7 @@ const HARD_VOICES = 56;      // 선율 보호용 절대 상한(넘으면 겹 수
 /* 역할 → 발음 우선순위 (3=선율, 2=저음·리듬·합창, 1=반주) */
 const ROLE_PRIO = {
   melody: 3, grandchoir: 3, cracks: 2, squeak: 2, bass: 2, subbass: 2, rhythm: 2, fanfare: 2,
-  choir: 1, harmony: 1, arp: 1, chordal: 1, clang: 1, ting: 1,
+  arp: 2, choir: 1, harmony: 1, chordal: 1, clang: 1, ting: 1,
 };
 export function rolePriority(role) { return ROLE_PRIO[role] || 1; }
 
@@ -57,7 +57,17 @@ const PAN = {
 /* 파트별 리버브 비중 */
 const WET = {
   timpani: 0.46, potlid: 0.40, fanchoir: 0.52, triangle: 0.50, piano: 0.34,
-  harp: 0.40, horn: 0.38, violin: 0.34, cello: 0.34, contrabass: 0.30, choir: 0.58,
+  harp: 0.62, horn: 0.38, violin: 0.34, cello: 0.34, contrabass: 0.30, choir: 0.58,
+  flute: 0.42,
+};
+
+/* ── 샘플 재생 후처리 (v1.6 음색 교정) ──
+   플루트: 사운드폰트 원음이 가진 2.5~4kHz의 얇고 찌르는 성분을 눌러 따뜻하게,
+           고음의 치찰음도 부드럽게 깎고, 아주 옅은 비브라토를 더한다.
+   하프:   플럭 어택의 중저역 딱딱함을 덜고, 몸통(저역)을 올려 콘서트 하프의 울림으로. */
+const SAMPLE_FX = {
+  flute: { lp: 5200, lpQ: 0.5, dip: [2700, 0.85, -2.8], hs: [6400, 0.6, -2.2], vibHz: 5.1, vibCents: 7 },
+  harp: { lp: 7600, lpQ: 0.4, dip: [1450, 0.8, -1.6], ls: [240, 0.7, 1.9], hs: [5200, 0.6, -2.0] },
 };
 
 /* ── 커스텀 파형(신스 폴백용 배음 진폭표) ── */
@@ -387,8 +397,8 @@ const VOICE = {
 
 /* ── 파트별 음량 균형 ── */
 const TRIM = {
-  violin: 1.05, cello: 1.0, contrabass: 1.05, flute: 1.05, oboe: 1.0, clarinet: 1.0,
-  trumpet: 1.0, horn: 1.0, harp: 1.05, piano: 0.95, timpani: 1.0,
+  violin: 1.05, cello: 1.0, contrabass: 1.05, flute: 0.98, oboe: 1.0, clarinet: 1.0,
+  trumpet: 1.0, horn: 1.0, harp: 1.28, piano: 0.95, timpani: 1.0,
   chicken: 1.35, potlid: 1.25, triangle: 1.15, recorder: 1.05, fanchoir: 1.0, choir: 1.0,
 };
 
@@ -659,6 +669,8 @@ export class OrchestraAudio {
 
     const m = clamp(members || 1, 1, 12);
     const isS = !!SUSTAIN[inst];
+    const fx = SAMPLE_FX[inst];
+    const isHarp = inst === 'harp';
     // 단원 수 → 겹 수(최대 2겹). 노드를 늘리는 대신 리버브·EQ로 두께를 낸다
     const layers = (m >= 4 && p >= 2 && room.count < MAX_VOICES - 8 && room.count < HARD_VOICES) ? 2 : 1;
     const spreadCents = 3 + m * 1.6;
@@ -671,12 +683,15 @@ export class OrchestraAudio {
     const bufDur = hit.buf.duration;
     const natural = bufDur / rateBase;
     // 지속 악기는 음 길이 그대로, 타현·타악은 샘플의 자연 감쇠까지
-    const hold = Math.max(0.10, Math.min(dur, isS ? 12 : Math.min(2.8, natural)));
+    // 하프는 짧은 음도 줄이 살아 있게 길게 울린다(콘서트 하프의 잔향)
+    const hold = isHarp
+      ? Math.max(0.36, Math.min(natural * 0.94, Math.max(dur * 1.9, 1.6)))
+      : Math.max(0.10, Math.min(dur, isS ? 12 : Math.min(2.8, natural)));
     // 레가토 테일 — 음이 끝난 뒤에도 다음 음과 겹쳐 감쇠한다(뚝 끊김 제거)
-    const over = isS ? clamp(dur * 0.34, 0.045, 0.13) : clamp(dur * 0.16, 0.0, 0.05);
+    const over = isHarp ? 0.5 : (isS ? clamp(dur * 0.34, 0.045, 0.13) : clamp(dur * 0.16, 0.0, 0.05));
     // 어택은 음 길이에 비례: 16분음파는 8~13ms, 긴 음은 18~24ms
-    const atk = clamp(dur * 0.12, 0.008, 0.024);
-    const relTC = isS ? clamp(0.05 + hold * 0.012, 0.05, 0.075) : clamp(0.06 + hold * 0.05, 0.07, 0.16);
+    const atk = isHarp ? 0.007 : clamp(dur * 0.12, 0.008, 0.024);
+    const relTC = isHarp ? 0.34 : (isS ? clamp(0.05 + hold * 0.012, 0.05, 0.075) : clamp(0.06 + hold * 0.05, 0.07, 0.16));
     const needLoop = isS && natural < hold + over + 0.06;
     const lp0 = (hit.ls != null ? hit.ls : 0.42) * bufDur;
     const lp1 = (hit.le != null ? hit.le : 0.86) * bufDur;
@@ -705,7 +720,28 @@ export class OrchestraAudio {
       const stopAt = end + relTC * 4.2 + 0.04;
       const pn = ctx.createStereoPanner();
       pn.pan.value = clamp((PAN[partId] ?? 0) + (layers > 1 ? (i - 0.5) * 0.16 : 0), -1, 1);
-      src.connect(g); g.connect(pn); pn.connect(out);
+      src.connect(g);
+      // 악기별 음색 후처리 — 플루트의 얇은 고음·하프의 딱딱한 플럭을 다듬는다
+      let post = g;
+      if (fx) {
+        const lp = biquad(ctx, 'lowpass', fx.lp, fx.lpQ); post.connect(lp); post = lp;
+        if (fx.dip) { const d = biquad(ctx, 'peaking', fx.dip[0], fx.dip[1], fx.dip[2]); post.connect(d); post = d; }
+        if (fx.ls) { const ls = biquad(ctx, 'lowshelf', fx.ls[0], fx.ls[1], fx.ls[2]); post.connect(ls); post = ls; }
+        if (fx.hs) { const hs = biquad(ctx, 'highshelf', fx.hs[0], fx.hs[1], fx.hs[2]); post.connect(hs); post = hs; }
+      }
+      post.connect(pn); pn.connect(out);
+      // 플루트: 아주 옅은 비브라토를 서서히 넣어 숨결처럼 노래하게
+      if (fx && fx.vibCents) {
+        try {
+          const lfo = ctx.createOscillator(); lfo.type = 'sine';
+          lfo.frequency.setValueAtTime(fx.vibHz * rnd(0.97, 1.03), st);
+          const lg = ctx.createGain();
+          lg.gain.setValueAtTime(0, st);
+          lg.gain.linearRampToValueAtTime(fx.vibCents, st + Math.min(0.55, Math.max(0.18, hold * 0.5)));
+          lfo.connect(lg); lg.connect(src.detune);
+          lfo.start(st); lfo.stop(stopAt);
+        } catch (e) { }
+      }
       src.start(st);
       src.stop(stopAt);
       const rec = {
@@ -764,8 +800,26 @@ function getMel(piece) {
   return MAP_CACHE.get(piece);
 }
 
+/* 플루트 옥타브 정리 — 곡의 선율이 높은 음역에 몰려 있으면 한 옥타브 내려
+   플루트의 따뜻한 중음역(5옥타브)에서 노래하게 한다. 곡마다 한 번만 계산해
+   같은 곡 안에서는 항상 같은 옥타브를 쓴다(음마다 튀지 않게). */
+const FLUTE_OCT = new WeakMap();
+function fluteOctave(piece) {
+  let v = FLUTE_OCT.get(piece);
+  if (v !== undefined) return v;
+  const mel = piece.mel || [];
+  let sum = 0, n = 0;
+  for (const m of mel) { sum += noteToMidi(m[1]); n++; }
+  const avg = n ? sum / n : 72;
+  v = 0;
+  while (avg + v > 76 && v > -12) v -= 12;
+  while (avg + v < 60 && v < 12) v += 12;
+  FLUTE_OCT.set(piece, v);
+  return v;
+}
+
 const ROLE_GAIN = {
-  melody: 1.12, harmony: 0.5, bass: 0.72, subbass: 0.45, arp: 0.40, chordal: 0.34,
+  melody: 1.12, harmony: 0.5, bass: 0.72, subbass: 0.45, arp: 0.54, chordal: 0.34,
   rhythm: 0.8, fanfare: 0.62, squeak: 0.58, clang: 0.5, ting: 0.45, cracks: 0.46, choir: 0.32,
   grandchoir: 0.42,
 };
@@ -791,10 +845,19 @@ export function notesForStep(piece, step, part) {
   const out = [];
 
   switch (role) {
-    case 'melody':
-      // 선율은 악보 그대로. 플루트만 너무 낮은 음을 한 옥타브 올려 부른다.
-      if (m) out.push({ midi: (part.id === 'flute' && m.midi < 60) ? m.midi + 12 : m.midi, dur: m.dur });
+    case 'melody': {
+      // 선율은 악보 그대로. 플루트만 곡의 음역에 맞춰 옥타브를 정해 부른다.
+      if (m) {
+        let md = m.midi;
+        if (part.id === 'flute') {
+          md += fluteOctave(piece);
+          if (md < 55) md += 12;
+          if (md > 93) md -= 12;
+        }
+        out.push({ midi: md, dur: m.dur });
+      }
       break;
+    }
     case 'harmony':
       if (sIB % 4 === 0) {
         const idx = part.id === 'horn' ? 0 : part.id === 'oboe' ? 2 : 1;
@@ -809,10 +872,15 @@ export function notesForStep(piece, step, part) {
       if (sIB === 0) out.push({ midi: noteToMidi(chord.root + '1'), dur: spb - 2 });
       break;
     case 'arp': {
-      const seq = [0, 1, 2, 1, 3, 2, 1, 2];
+      /* 실제 하프 주법 — 왼손 저음이 마디를 받치고, 오른손이 화음을 물결처럼 굴린다.
+         같은 세기로 통통 튀던 8분음표 대신, 오르내리는 선과 여리게~부드러운 강약을 준다. */
+      const idxs = [0, 1, 2, 1];
+      const vel = [1.00, 0.68, 0.86, 0.60, 0.96, 0.66, 0.82, 0.58];
+      if (sIB === 0) out.push({ midi: tones[0], dur: Math.min(10, spb - 2), vel: 1.0 });
       if (sIB % 2 === 0) {
-        const idx = seq[(sIB / 2) % seq.length] % tones.length;
-        out.push({ midi: tones[idx] + 12, dur: 2 });
+        const k = sIB / 2;
+        const oct = (k === 3 || k === 7) ? 24 : 12;
+        out.push({ midi: tones[idxs[k % 4] % tones.length] + oct, dur: Math.max(4, 9 - k), vel: vel[k] });
       }
       break;
     }

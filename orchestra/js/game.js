@@ -1,8 +1,8 @@
-/* ===== 그랜드 오케스트라 v1.5 — game.js =====
+/* ===== 그랜드 오케스트라 v1.6 — game.js =====
    상태·성장·합주 편성·무한 연주·저장·UI */
-import { PARTS, PART_BY_ID, PIECES, PIECE_BY_ID, HALLS, ROLE_LABEL } from './data.js?v=1.8';
-import { OrchestraAudio, Sequencer } from './audio.js?v=1.8';
-import { Stage } from './scene.js?v=1.8';
+import { PARTS, PART_BY_ID, PIECES, PIECE_BY_ID, HALLS, ROLE_LABEL } from './data.js?v=1.9';
+import { OrchestraAudio, Sequencer } from './audio.js?v=1.9';
+import { Stage } from './scene.js?v=1.9';
 
 const $ = (id) => document.getElementById(id);
 const SAVE_KEY = 'grandOrchestra.v1.2';
@@ -252,6 +252,7 @@ function upgradeHall() {
 /* ── 연주 (멈출 때까지 계속) ── */
 const perf = { active: false, start: 0, bars: 0, lastBar: -1 };
 let fading = false, switching = false;
+let switchTimer = 0, switchStartTimer = 0;
 function nowT() { return audio.ctx ? audio.ctx.currentTime : performance.now() / 1000; }
 function currentPiece() { return PIECE_BY_ID[state.piece] || PIECES[0]; }
 function currentBpm() { return state.bpm[state.piece] || currentPiece().bpm; }
@@ -307,21 +308,26 @@ function haltPerformance(silent, after) {
 function switchPieceSmoothly(id) {
   const piece = PIECE_BY_ID[id];
   if (!piece) return;
-  if (switching) return;
-  switching = true;
-  if (!perf.active) { switching = false; return; }
-  if (audio.ctx) audio.fade(0.0001, 0.32);
-  setTimeout(() => {
-    seq.stop();
-    visQ.length = 0; beatQ.length = 0;
-    perf.active = false; updatePlayBtn();
-    if (stage) stage.setPlaying(false);
-    setTimeout(async () => {
-      await startPerformance();
-      switching = false;
-      toast(`『${piece.title}』 — 1마디부터 다시 연주합니다`, 1800);
-    }, 200);
-  }, 370);
+  if (!perf.active && !switching) return;
+  // 연타 대응 — 이전 전환 타이머를 모두 취소하고 새 곡 기준으로 다시 예약한다
+  clearTimeout(switchTimer); clearTimeout(switchStartTimer);
+  const wasSwitching = switching;
+  if (!switching) {
+    switching = true;
+    if (audio.ctx) audio.fade(0.0001, 0.32);
+    switchTimer = setTimeout(() => {
+      seq.stop();
+      visQ.length = 0; beatQ.length = 0;
+      perf.active = false; updatePlayBtn();
+      if (stage) stage.setPlaying(false);
+    }, 370);
+  }
+  // 페이드아웃이 끝나고 1.5초 쉼 — 홀에 여운이 남는 사이 다음 곡이 시작된다
+  switchStartTimer = setTimeout(async () => {
+    await startPerformance();
+    switching = false;
+    toast(`『${PIECE_BY_ID[state.piece].title}』 — 1마디부터 다시 연주합니다`, 1800);
+  }, (wasSwitching ? 0 : 370) + 2000);
 }
 
 function floatGain(gold, fame) {

@@ -1,12 +1,17 @@
 /* ===== 그랜드 오케스트라 — scene.js =====
    Three.js 콘서트홀 · 반원 계단식 무대 · 3D 단원 · 조명/이펙트 · 카메라 */
-import * as THREE from './three.module.js?v=1.8';
-import { PART_BY_ID, PARTS } from './data.js?v=1.8';
-import { makePalette, buildCharacter } from './model.js?v=1.8';
+import * as THREE from './three.module.js?v=1.9';
+import { PART_BY_ID, PARTS } from './data.js?v=1.9';
+import { makePalette, buildCharacter } from './model.js?v=1.9';
 
 const D2R = Math.PI / 180;
 const _q = new THREE.Quaternion();
 const _e = new THREE.Euler();
+const _m4 = new THREE.Matrix4();
+const _v3a = new THREE.Vector3();
+const _sv3 = new THREE.Vector3(1, 1, 1);
+const _qa = new THREE.Quaternion();
+const _ea = new THREE.Euler();
 const CONDUCTOR_Z = -10.55;  // 지휘대 위치(무대 앞, 객석과 가장 가까운 곳)
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -487,18 +492,55 @@ export class Stage {
   _seats(rows) {
     if (this.seatGroup) { this.scene.remove(this.seatGroup); this.seatGroup.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
     const G = new THREE.Group(); this.seatGroup = G; this.scene.add(G);
-    const seatGeo = new THREE.BoxGeometry(0.62, 0.5, 0.62);
-    const headGeo = new THREE.SphereGeometry(0.19, 7, 6);
-    const bodyGeo = new THREE.BoxGeometry(0.42, 0.62, 0.34);
-    const seatMat = new THREE.MeshStandardMaterial({ color: 0x4a0f1d, roughness: 0.9 });
-    const headMat = new THREE.MeshStandardMaterial({ color: 0x1a1416, roughness: 0.9 });
-    const bodyMat = new THREE.MeshStandardMaterial({ color: 0x0e0f15, roughness: 0.95 });
     const cols = 17;
     const total = rows * cols;
-    const seats = new THREE.InstancedMesh(seatGeo, seatMat, total);
-    const heads = new THREE.InstancedMesh(headGeo, headMat, total);
+
+    /* ── 좌석: 붉은 벨벳 등받이·쿠션 + 금장 팔걸이 (골판지 블록 → 극장 좌석) ── */
+    const velvet = new THREE.MeshStandardMaterial({ color: 0x6b1527, roughness: 0.82, metalness: 0.03 });
+    const velvetDeep = new THREE.MeshStandardMaterial({ color: 0x4a0d1b, roughness: 0.88, metalness: 0.02 });
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xc7a04a, roughness: 0.34, metalness: 0.88 });
+    const backGeo = new THREE.BoxGeometry(0.64, 0.62, 0.11);
+    const cushGeo = new THREE.BoxGeometry(0.60, 0.12, 0.54);
+    const armGeo = new THREE.BoxGeometry(0.05, 0.08, 0.52);
+    const seatBack = new THREE.InstancedMesh(backGeo, velvet, total);
+    const seatCush = new THREE.InstancedMesh(cushGeo, velvetDeep, total);
+    const armL = new THREE.InstancedMesh(armGeo, goldMat, total);
+    const armR = new THREE.InstancedMesh(armGeo, goldMat, total);
+
+    /* ── 관객: 둥근 머리 · 어깨 · 몸통 + 옷·피부·머리색 다양화 ── */
+    const bodyGeo = new THREE.CapsuleGeometry(0.125, 0.20, 3, 10);
+    const headGeo = new THREE.SphereGeometry(0.125, 12, 9);
+    const hairGeo = new THREE.SphereGeometry(0.132, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.62);
+    const shirtGeo = new THREE.BoxGeometry(0.15, 0.10, 0.06);
+    const armGeo2 = new THREE.CapsuleGeometry(0.042, 0.20, 2, 6);
+    const bodyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.72, metalness: 0.04 });
+    const headMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.62, metalness: 0.0 });
+    const hairMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.86, metalness: 0.0 });
+    const shirtMat = new THREE.MeshStandardMaterial({ color: 0xf6f1e6, roughness: 0.85 });
+    const armMat2 = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.75 });
     const bodies = new THREE.InstancedMesh(bodyGeo, bodyMat, total);
+    const heads = new THREE.InstancedMesh(headGeo, headMat, total);
+    const hairs = new THREE.InstancedMesh(hairGeo, hairMat, total);
+    const shirts = new THREE.InstancedMesh(shirtGeo, shirtMat, total);
+    const arms = new THREE.InstancedMesh(armGeo2, armMat2, total * 2);
+    bodies.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    heads.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    hairs.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    shirts.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    arms.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    arms.visible = true;
+
+    const C = new THREE.Color();
+    const rnd = (a, b) => a + Math.random() * (b - a);
+    // 정장·드레스 색 (네이비·버건디·차콜·크림·딥그린·보라·브라운)
+    const CLOTH = [0x1f2a44, 0x3a1420, 0x2b2b31, 0xe6dcc4, 0x17352a, 0x35203f, 0x3d2a1c,
+      0x243a5e, 0x55202e, 0x1a1a20, 0xd8c9a6, 0x2e4636, 0x5a3b22, 0x8c2f3a];
+    const SKIN = [0xf1cfae, 0xe8bd96, 0xd9a877, 0xc28a5c, 0xa86f45, 0x8a552f, 0xf6dcc2];
+    const HAIR = [0x1b1512, 0x2c2018, 0x3c2a1c, 0x6b4a2a, 0x8d6a3f, 0x9c948a, 0x4a3a52, 0x1f1a22];
     const m = new THREE.Matrix4();
+    const p = new THREE.Vector3();
+    const q = new THREE.Quaternion();
+    const s = new THREE.Vector3(1, 1, 1);
     const people = [];
     let i = 0;
     for (let r0 = 0; r0 < rows; r0++) {
@@ -507,20 +549,123 @@ export class Stage {
         const x = (c0 - (cols - 1) / 2) * spread;
         const z = -11.9 - r0 * 1.78;
         const y = r0 * 0.46;
-        m.makeTranslation(x, y + 0.25, z); seats.setMatrixAt(i, m);
-        m.makeTranslation(x, y + 0.82, z); bodies.setMatrixAt(i, m);
-        m.makeTranslation(x, y + 1.32, z + 0.02); heads.setMatrixAt(i, m);
-        if ((c0 + r0) % 3 !== 0) people.push({ x, y, z });
+        // 좌석
+        m.makeTranslation(x, y + 0.04, z);
+        seatCush.setMatrixAt(i, m);
+        m.makeTranslation(x, y + 0.44, z - 0.26);
+        seatBack.setMatrixAt(i, m);
+        m.makeTranslation(x - 0.34, y + 0.24, z + 0.01);
+        armL.setMatrixAt(i, m);
+        m.makeTranslation(x + 0.34, y + 0.24, z + 0.01);
+        armR.setMatrixAt(i, m);
+        // 사람 (세 칸에 둘은 착석 — 빈자리도 자연스럽게)
+        const seated = (c0 + r0) % 3 !== 0;
+        const cloth = new THREE.Color(CLOTH[(c0 * 7 + r0 * 3) % CLOTH.length]);
+        const skin = new THREE.Color(SKIN[(c0 * 5 + r0 * 2) % SKIN.length]);
+        const hair = new THREE.Color(HAIR[(c0 * 3 + r0 * 5) % HAIR.length]);
+        const style = ((c0 * 3 + r0) % 5 === 0) ? 'nod' : 'sway';   // 5명 중 1명만 끄덕끄덕
+        const ph = Math.random() * Math.PI * 2;
+        const rate = rnd(0.42, 0.62) * (style === 'nod' ? 1.0 : 1.0);
+        const scale = rnd(0.94, 1.06);
+        if (seated) {
+          bodies.setColorAt(i, cloth);
+          heads.setColorAt(i, skin);
+          hairs.setColorAt(i, hair);
+          shirts.setColorAt(i, C.set(0xf6f1e6));
+          arms.setColorAt(i * 2, cloth);
+          arms.setColorAt(i * 2 + 1, cloth);
+        }
+        people.push({ i, x, y, z, ph, rate, style, scale, seated });
         i++;
       }
     }
-    seats.instanceMatrix.needsUpdate = true;
-    heads.instanceMatrix.needsUpdate = true;
+    [seatBack, seatCush, armL, armR].forEach(mm => { mm.instanceMatrix.needsUpdate = true; });
+    [bodies, heads, hairs, shirts, arms].forEach(mm => { if (mm.instanceColor) mm.instanceColor.needsUpdate = true; });
+    G.add(seatBack, seatCush, armL, armR, bodies, heads, hairs, shirts, arms);
+
+    this.seatMeshes = { seats: seatBack, heads, bodies, hairs, shirts, arms, rows, total };
+    this.audience = people.filter(p => p.seated);
+    this.audienceAll = people;
+    // 착석 위치 기본값 (첫 프레임 전에도 보이게)
+    this._poseAudience(0, true);
+  }
+
+  /* 관객 자세 갱신 — 대부분은 좌우로 살랑살랑(sway), 일부는 박자에 맞춰 작게 끄덕(nod) */
+  _poseAudience(t, init) {
+    const sm = this.seatMeshes; if (!sm) return;
+    const { bodies, heads, hairs, shirts, arms } = sm;
+    const beat = this.maestroPeriod ? t / this.maestroPeriod : t * 1.6;
+    const appl = this.applauseT > 0 ? clamp(this.applauseT / 1.6, 0, 1) : 0;
+    const pv = _v3a, qv = _qa, sv = _sv3;
+    for (const pr of (this.audienceAll || [])) {
+      const on = pr.seated;
+      const breathe = Math.sin(t * 1.2 + pr.ph) * 0.008;
+      let roll = 0, yaw = 0, pitch = 0, lift = 0;
+      if (on) {
+        if (pr.style === 'nod') {
+          // 끄덕끄덕 — 박에 맞춰 작게 고개만
+          pitch = Math.sin(beat * Math.PI * 2 + pr.ph) * 0.085 * (this.playing ? 1 : 0.35);
+          roll = Math.sin(t * 0.7 + pr.ph) * 0.02;
+        } else {
+          // 좌우로 부드럽게 살랑 — 상체와 머리가 함께 기운다
+          const w = Math.sin(t * pr.rate * 2 + pr.ph);
+          roll = w * 0.075 * (this.playing ? 1 : 0.55);
+          yaw = Math.sin(t * pr.rate * 1.3 + pr.ph * 1.7) * 0.05;
+          pitch = Math.sin(t * pr.rate * 0.9 + pr.ph) * 0.025;
+          lift = Math.abs(w) * 0.006;
+        }
+      }
+      const yb = pr.y + 0.74 + breathe + lift;
+      // 몸통
+      if (on) {
+        pv.set(pr.x + Math.sin(roll) * 0.05, yb, pr.z + 0.05);
+        qv.setFromEuler(_ea.set(pitch * 0.4, yaw, roll));
+        sv.set(pr.scale * 1.22, pr.scale, pr.scale * 0.92);
+        _m4.compose(pv, qv, sv);
+        bodies.setMatrixAt(pr.i, _m4);
+        // 목깃/셔츠 포인트
+        pv.set(pr.x + Math.sin(roll) * 0.08, yb + 0.145, pr.z + 0.105);
+        _m4.compose(pv, qv, sv);
+        shirts.setMatrixAt(pr.i, _m4);
+        // 머리
+        pv.set(pr.x + Math.sin(roll + yaw) * 0.115, yb + 0.315, pr.z + 0.095);
+        qv.setFromEuler(_ea.set(pitch + 0.05, yaw * 1.3, roll * 1.15));
+        sv.set(pr.scale, pr.scale, pr.scale);
+        _m4.compose(pv, qv, sv);
+        heads.setMatrixAt(pr.i, _m4);
+        // 머리카락 (머리 위 반구)
+        pv.set(pr.x + Math.sin(roll + yaw) * 0.118, yb + 0.335, pr.z + 0.088);
+        qv.setFromEuler(_ea.set(pitch + 0.05, yaw * 1.3, roll * 1.15));
+        _m4.compose(pv, qv, sv);
+        hairs.setMatrixAt(pr.i, _m4);
+        // 팔 — 평소엔 무릎 위에, 박수 칠 땐 올려 친다
+        const clap = appl > 0.01 ? (Math.sin(t * 15 + pr.ph) * 0.5 + 0.5) : 0;
+        const axA = -0.42 - clap * 0.62;
+        const azA = 0.34 + clap * 0.06;
+        pv.set(pr.x - 0.145 * pr.scale, yb + 0.09, pr.z + 0.05);
+        qv.setFromEuler(_ea.set(axA, 0, azA));
+        _m4.compose(pv, qv, sv);
+        arms.setMatrixAt(pr.i * 2, _m4);
+        pv.set(pr.x + 0.145 * pr.scale, yb + 0.09, pr.z + 0.05);
+        qv.setFromEuler(_ea.set(axA, 0, -azA));
+        _m4.compose(pv, qv, sv);
+        arms.setMatrixAt(pr.i * 2 + 1, _m4);
+      } else {
+        sv.set(0.0001, 0.0001, 0.0001);
+        _m4.compose(pv.set(0, -50, 0), qv.identity(), sv);
+        bodies.setMatrixAt(pr.i, _m4);
+        heads.setMatrixAt(pr.i, _m4);
+        hairs.setMatrixAt(pr.i, _m4);
+        shirts.setMatrixAt(pr.i, _m4);
+        arms.setMatrixAt(pr.i * 2, _m4);
+        arms.setMatrixAt(pr.i * 2 + 1, _m4);
+      }
+    }
     bodies.instanceMatrix.needsUpdate = true;
-    G.add(seats, heads, bodies);
-    this.seatMeshes = { seats, heads, bodies, rows };
-    this.peopleJitter = new Float32Array(total * 2);
-    for (let k = 0; k < total * 2; k++) this.peopleJitter[k] = Math.random() * Math.PI * 2;
+    heads.instanceMatrix.needsUpdate = true;
+    hairs.instanceMatrix.needsUpdate = true;
+    shirts.instanceMatrix.needsUpdate = true;
+    arms.instanceMatrix.needsUpdate = true;
   }
 
   _stage() {
@@ -944,7 +1089,7 @@ export class Stage {
     this.glowPulse = Math.max(0, (this.glowPulse || 0) - dt * 2.2);
     if (this.keyLight) this.keyLight.intensity = 96 + this.heat * 46 + Math.sin(t * 1.6) * 5;
 
-    // ── 지휘자: 템포·다이내믹에 맞춘 지휘 동작 ──
+    // ── 지휘자: 4박자의 실제 지휘 패턴 (내려-안-밖-올려) + 왼손 표현 ──
     if (this.maestro) {
       const ch = this.maestro;
       const period = this.maestroPeriod || 0.62;
@@ -954,26 +1099,55 @@ export class Stage {
       const dyn = this.dyn == null ? 0.6 : this.dyn;
       const playing = this.playing;
       const amp = (playing ? 1 : 0.34) * (0.55 + dyn * 0.9);
-      // 이크투스(타점)가 박 시작에 오도록: 빠르게 내려왔다가 천천히 올라간다
-      const rise = Math.pow(clamp(ph, 0, 1), 0.6);
-      const sweep = Math.sin(clamp(ph, 0, 1) * Math.PI);
-      const dir = (this.maestroBeatIdx % 2) ? -1 : 1;
-      const downbeat = this.maestroBeatIdx === 0 ? 1.35 : 1;
-      const offR = _e.set(
-        (-0.52 + rise * 0.72) * amp * downbeat,
-        sweep * 0.10 * amp * dir,
-        (0.16 - rise * 0.26) * amp * dir * downbeat
-      );
-      ch.armR.quaternion.copy(ch.armR.userData.base).multiply(_q.setFromEuler(offR));
-      ch.foreR.quaternion.copy(ch.foreR.userData.base)
-        .multiply(_q.setFromEuler(_e.set(-0.28 * amp * (1 - rise * 0.6), 0, 0)));
-      ch.armL.quaternion.copy(ch.armL.userData.base)
-        .multiply(_q.setFromEuler(_e.set(0.10 * amp * sweep - 0.05 * amp, 0, 0.10 * amp * (1 - rise))));
-      ch.body.rotation.y = Math.sin(t * 0.55) * 0.05 * amp + sweep * 0.03 * amp * dir;
-      ch.body.rotation.z = Math.sin(t * 0.9) * 0.02 * amp;
-      ch.head.rotation.y = Math.sin(t * 0.31) * 0.18 * amp - 0.06 * amp * dir;
-      ch.head.rotation.x = -0.04 + Math.sin(t * 0.7) * 0.03 * amp;
-      ch.body.position.y = Math.sin(t * 1.6) * 0.012 * amp;
+      // 박마다 오른손 궤적 — 아래(이크투스)→안→밖→위
+      const beats = (this.maestroBeats || 4) === 3 ? 3 : (this.maestroBeats === 2 ? 2 : 4);
+      const PATHS = {
+        4: [[-0.62, 0.02, 0.10], [-0.30, 0.20, -0.06], [-0.34, -0.20, 0.05], [0.16, 0.02, -0.04]],
+        3: [[-0.60, 0.02, 0.10], [-0.22, -0.22, 0.02], [0.12, 0.16, -0.05]],
+        2: [[-0.56, 0.04, 0.08], [0.10, -0.02, -0.04]],
+      };
+      const path = PATHS[beats] || PATHS[4];
+      const idx = clamp(this.maestroBeatIdx | 0, 0, path.length - 1);
+      const nxt = path[(idx + 1) % path.length];
+      const cur = path[idx];
+      // 이크투스는 빠르게 꺾고, 그 뒤는 천천히 정점으로 — ease-out 보간
+      const p = clamp(ph, 0, 1);
+      const ease = 1 - Math.pow(1 - p, 2.3);
+      const lerp = (a, b) => a + (b - a) * ease;
+      // 손목 유연성 — 목표 자세로 서서히 따라간다(급하게 튀지 않게)
+      const tgtX = lerp(cur[0], nxt[0]) * amp;
+      const tgtY = lerp(cur[1], nxt[1]) * amp;
+      const tgtZ = lerp(cur[2], nxt[2]) * amp;
+      const k = 1 - Math.exp(-dt * 12);
+      const mR = ch._cR || (ch._cR = { x: tgtX, y: tgtY, z: tgtZ });
+      mR.x += (tgtX - mR.x) * k; mR.y += (tgtY - mR.y) * k; mR.z += (tgtZ - mR.z) * k;
+      ch.armR.quaternion.copy(ch.armR.userData.base).multiply(_q.setFromEuler(_e.set(mR.x, mR.y, mR.z)));
+      // 오른팔 팔꿈치: 이크투스에서 살짝 펴지고 올라갈 때 접힌다
+      const wR = -0.30 * amp * (1 - ease * 0.55) - mR.x * 0.22;
+      ch.foreR.quaternion.copy(ch.foreR.userData.base).multiply(_q.setFromEuler(_e.set(wR, 0, mR.z * 0.35)));
+      // 왼손: 감정 유도 — 크레센도에서 천천히 열리며 떠오른다
+      const lT = t + 0.6;
+      const lX = (-0.24 + Math.sin(lT * 0.9) * 0.10 + dyn * 0.22) * amp;
+      const lY = (Math.sin(lT * 0.55) * 0.16 + (playing ? 0.04 : 0)) * amp;
+      const lZ = (0.16 + Math.cos(lT * 0.7) * 0.06 + dyn * 0.10) * amp;
+      const mL = ch._cL || (ch._cL = { x: lX, y: lY, z: lZ });
+      mL.x += (lX - mL.x) * k; mL.y += (lY - mL.y) * k; mL.z += (lZ - mL.z) * k;
+      ch.armL.quaternion.copy(ch.armL.userData.base).multiply(_q.setFromEuler(_e.set(mL.x, mL.y, mL.z)));
+      if (ch.foreL) ch.foreL.quaternion.copy(ch.foreL.userData.base).multiply(_q.setFromEuler(_e.set(-0.18 * amp + Math.sin(t * 0.8) * 0.06 * amp, 0, 0)));
+      // 상체 — 손이 가는 쪽으로 살짝 돌고 기운다
+      const bY = (mR.y * 0.55 - 0.04) + Math.sin(t * 0.35) * 0.03 * amp;
+      const bZ = (-mR.z * 0.22) + Math.sin(t * 0.5) * 0.015 * amp;
+      const mb = ch._cB || (ch._cB = { y: bY, z: bZ });
+      mb.y += (bY - mb.y) * k * 0.6; mb.z += (bZ - mb.z) * k * 0.6;
+      ch.body.rotation.y = mb.y;
+      ch.body.rotation.z = mb.z;
+      ch.body.position.y = Math.sin(t * 1.4) * 0.010 * amp + (playing ? Math.sin(this.maestroPh / period * Math.PI) * 0.012 * amp : 0);
+      // 고개 — 손끝을 따라간다
+      const hY = clamp(mR.y * 1.2, -0.3, 0.3) + Math.sin(t * 0.27) * 0.10 * amp;
+      const hX = -0.05 - mR.x * 0.10 + Math.sin(t * 0.61) * 0.025 * amp;
+      const mh = ch._cH || (ch._cH = { x: hX, y: hY });
+      mh.x += (hX - mh.x) * k * 0.7; mh.y += (hY - mh.y) * k * 0.7;
+      ch.head.rotation.x = mh.x; ch.head.rotation.y = mh.y;
       if (this.batonTip) {
         this.batonTip.material.emissiveIntensity = 2.2 + this.beatPhase * 3.4 + amp * 0.6;
       }
@@ -1017,33 +1191,74 @@ export class Stage {
         c.body.rotation.z = Math.sin(t * 1.5 + ph) * 0.018;
         c.body.rotation.x = 0;
         let ax = 0, ay = 0, az = 0, fx = 0, bx = 0, by = 0, bz = 0;
+        const bp = this.maestroPeriod || 0.62;
         switch (c.style) {
-          case 'bow':
-            ax = Math.sin(t * 6.2 + ph) * 0.13 * (0.35 + pul) - pul * 0.05;
-            az = Math.sin(t * 6.2 + ph) * 0.05;
-            bx = Math.sin(t * 5.0 + ph) * 0.05;
+          case 'bow': {
+            // 현악기 — 두 박에 한 번 부드럽게 활을 긋고, 상체가 함께 흔들린다
+            const stroke = Math.sin(t * (Math.PI / (bp * 1.9)) + ph);
+            const bowLift = Math.sin(t * (Math.PI / (bp * 3.8)) + ph * 1.7);
+            ax = stroke * 0.15 * (0.6 + pul) - pul * 0.03;
+            az = stroke * 0.06 + bowLift * 0.02;
+            fx = stroke * 0.10;
+            bx = Math.sin(t * 1.1 + ph) * 0.035;
+            by = Math.sin(t * 0.55 + ph) * 0.03;
+            c.body.rotation.z = Math.sin(t * 0.9 + ph) * 0.03 + stroke * 0.012;
+            c.body.rotation.y = Math.sin(t * 0.42 + ph) * 0.035;
+            c.head.rotation.y = Math.sin(t * 0.37 + ph) * 0.05 + stroke * 0.02;
             break;
-          case 'wind':
-            c.head.rotation.x = -0.05 + Math.sin(t * 2.4 + ph) * 0.035;
-            c.body.rotation.x = Math.sin(t * 1.8 + ph) * 0.012;
-            ax = Math.sin(t * 3.1 + ph) * 0.02; bx = Math.sin(t * 3.4 + ph) * 0.02;
+          }
+          case 'wind': {
+            // 관악기 — 숨을 모아 불 때 상체가 살짝 앞으로, 길게 부는 동안 호흡이 흔들린다
+            const breath = Math.sin(t * 1.9 + ph);
+            c.head.rotation.x = -0.05 + breath * 0.03 + pul * 0.03;
+            c.body.rotation.x = breath * 0.012 + pul * 0.02;
+            c.body.rotation.z = Math.sin(t * 0.6 + ph) * 0.025;
+            c.body.scale.y = 1 + breath * 0.004 + pul * 0.006;
+            ax = Math.sin(t * 1.5 + ph) * 0.03 - pul * 0.04;
+            bx = Math.sin(t * 1.7 + ph + 0.9) * 0.03;
+            ay = Math.sin(t * 0.8 + ph) * 0.03;
             break;
-          case 'brass':
-            ax = -pul * 0.10 + Math.sin(t * 3.0 + ph) * 0.02;
-            c.head.rotation.x = -0.06 + pul * 0.05;
+          }
+          case 'brass': {
+            // 금관 — 악센트마다 벨을 살짝 쳐들고, 힘을 실을 때 뒤로 젖힌다
+            ax = -pul * 0.16 + Math.sin(t * 2.2 + ph) * 0.025;
+            az = pul * 0.05;
+            c.head.rotation.x = -0.06 - pul * 0.05;
+            c.body.rotation.x = -pul * 0.035 + Math.sin(t * 1.3 + ph) * 0.01;
+            c.body.rotation.z = Math.sin(t * 0.7 + ph) * 0.02;
             break;
-          case 'strike':
-            ax = -pul * 0.75; bx = -pul * 0.55;
-            ay = pul * 0.12;
+          }
+          case 'strike': {
+            // 팀파니 — 왼손/오른손 교대 타격
+            const alt = ((this.maestroBeatIdx | 0) % 2) === 0;
+            const hit = Math.pow(clamp(this.beatPhase || 0, 0, 1), 1.6);
+            if (alt) { ax = -hit * 0.85; ay = hit * 0.10; }
+            else { bx = -hit * 0.80; by = -hit * 0.10; }
+            c.body.rotation.z = (alt ? -1 : 1) * hit * 0.03;
+            c.head.rotation.x = hit * 0.06;
             break;
-          case 'pluck':
-            az = 0.06 * Math.sin(t * 5.5 + ph) * (0.4 + pul);
-            bz = -0.05 * Math.sin(t * 5.5 + ph + 1.2) * (0.4 + pul);
+          }
+          case 'pluck': {
+            // 하프 — 두 손이 번갈아 줄을 뜯는다(아르페지오 물결)
+            const w1 = Math.sin(t * (Math.PI / (bp * 0.9)) + ph);
+            const w2 = Math.sin(t * (Math.PI / (bp * 0.9)) + ph + Math.PI);
+            az = w1 * 0.10 * (0.5 + pul);
+            bz = w2 * 0.10 * (0.5 + pul);
+            fx = Math.max(0, w1) * 0.12; bx = Math.max(0, -w2) * 0.12;
+            c.body.rotation.z = Math.sin(t * 0.8 + ph) * 0.03;
+            c.body.rotation.y = Math.sin(t * 0.45 + ph) * 0.04;
+            c.head.rotation.x = -0.10 + Math.sin(t * 1.4 + ph) * 0.03;
             break;
-          case 'keys':
-            ax = Math.sin(t * 7 + ph) * 0.05; bx = Math.sin(t * 7 + ph + 2.1) * 0.05;
-            ay = pul * 0.06;
+          }
+          case 'keys': {
+            // 피아노 — 양손이 다른 리듬으로 건반을 오간다
+            ax = Math.sin(t * 3.1 + ph) * 0.06 - pul * 0.05;
+            bx = Math.sin(t * 3.4 + ph + 1.9) * 0.06 - pul * 0.04;
+            ay = pul * 0.05; by = -pul * 0.05;
+            c.body.rotation.z = Math.sin(t * 1.2 + ph) * 0.025;
+            c.head.rotation.x = -0.08 + Math.sin(t * 0.9 + ph) * 0.02;
             break;
+          }
           case 'squeeze':
             az = pul * 0.20; bz = -pul * 0.20;
             if (c.inst.chook) c.inst.chook.rotation.z = Math.sin(t * 11) * 0.10 * (0.2 + pul);
@@ -1056,17 +1271,22 @@ export class Stage {
             c.body.rotation.x = Math.sin(t * 2.2 + ph) * 0.02;
             c.body.scale.y = 1 + Math.sin(t * 4.8 + ph) * 0.005;
             break;
-          case 'sing':
-            // 합창단: 악보를 든 채 숨쉬듯 상체를 흔들고, 박에 맞춰 입을 크게 벌린다
+          case 'sing': {
+            // 합창단 — 감정을 싣고 좌우로 크게 살랑거린다
+            const sway = Math.sin(t * 1.15 + ph);
             c.head.rotation.x = -0.14 + Math.sin(t * 2.4 + ph) * 0.05 + pul * 0.06;
-            c.head.rotation.y = Math.sin(t * 1.15 + ph) * 0.05;
-            c.body.rotation.x = Math.sin(t * 1.7 + ph) * 0.018;
+            c.head.rotation.y = sway * 0.10;
+            c.head.rotation.z = sway * 0.06;
+            c.body.rotation.x = Math.sin(t * 1.7 + ph) * 0.018 - pul * 0.03;
+            c.body.rotation.z = sway * 0.055;
+            c.body.rotation.y = Math.sin(t * 0.6 + ph) * 0.04;
             c.body.scale.y = 1 + Math.sin(t * 3.2 + ph) * 0.006 + pul * 0.008;
             if (c.mouth) {
               const open = 0.45 + 0.55 * Math.max(pul, this.playing ? 0.35 + 0.3 * Math.sin(t * 9 + ph) : 0.15);
               c.mouth.scale.set(1.05, 0.35 + open * 0.9, 0.5);
             }
             break;
+          }
           default: break;
         }
         c.armR.quaternion.copy(c.armR.userData.base).multiply(_q.setFromEuler(_e.set(ax, ay, az)));
@@ -1096,6 +1316,11 @@ export class Stage {
       r.m.material.opacity = Math.max(0, 0.45 * (1 - p));
       if (r.life <= 0) r.m.visible = false;
     });
+    if (this.seatMeshes && (this.audienceAll && this.audienceAll.length)) {
+      // 모바일 부담을 줄이려 30Hz 정도로만 갱신
+      this._audT = (this._audT || 0) + dt;
+      if (this._audT > 0.033) { this._audT = 0; this._poseAudience(t, false); }
+    }
     if (this.dust) this.dust.rotation.y = t * 0.02;
     if (this.applauseT > 0) this.applauseT -= dt;
 
