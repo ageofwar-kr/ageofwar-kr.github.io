@@ -1,4 +1,4 @@
-/* ===== 그랜드 오케스트라 — data.js =====
+/* ===== 그랜드 오케스트라 v1.5 — data.js =====
    파트(악기) 정의 · 레퍼토리 · 콘서트홀 등급 · 음악 데이터 */
 
 export const NOTE_OFFSETS = { C: 0, 'C#': 1, Db: 1, D: 2, 'D#': 3, Eb: 3, E: 4, F: 5, 'F#': 6, Gb: 6, G: 7, 'G#': 8, Ab: 8, A: 9, 'A#': 10, Bb: 10, B: 11 };
@@ -50,6 +50,8 @@ export const PARTS = [
     desc: '88개의 건반으로 화음의 뼈대를 세웁니다.' },
   { id: 'contrabass', name: '콘트라베이스', en: 'Contrabass', family: 'strings', emoji: '🎸', color: '#a8763f', brand: 'bass', role: 'subbass', row: 1, deg: 49, max: 4, cost: 500,
     desc: '들리지 않을 듯 깔리지만, 없으면 무대가 휑합니다.' },
+  { id: 'choir', name: '합창단', en: 'Concert Choir', family: 'voice', emoji: '🎼', color: '#d8c79a', brand: 'choir', role: 'grandchoir', row: 3, max: 12, cost: 620, chorus: true,
+    desc: '무대 맨 뒤 합창단석에서 긴 화음으로 홀을 감싸는 웅장한 성악 합창단. 클라이맥스에서는 선율까지 함께 부릅니다.' },
   // 병맛 스페셜
   { id: 'chicken', name: '고무 닭 소프라노', en: 'Rubber Chicken Soprano', family: 'special', emoji: '🐔', color: '#f2d06b', brand: 'chicken', role: 'squeak', row: 0, deg: 38, max: 4, cost: 150, goofy: true,
     desc: '삑— 꼬끼오. 진지한 연미복 차림으로 선율 사이를 비집고 듭니다.' },
@@ -262,5 +264,5 @@ export const HALLS = [
 export const ROLE_LABEL = {
   melody: '선율', harmony: '화음', bass: '저음', subbass: '저음', arp: '아르페지오',
   chordal: '화음', rhythm: '리듬', fanfare: '팡파르', squeak: '삑삑 선율', clang: '금속 타격',
-  ting: '딩', cracks: '삑사리 선율', choir: '아아아 합창',
+  ting: '딩', cracks: '삑사리 선율', choir: '아아아 합창', grandchoir: '합창',
 };

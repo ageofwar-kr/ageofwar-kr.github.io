@@ -1,8 +1,8 @@
 /* ===== 그랜드 오케스트라 — scene.js =====
    Three.js 콘서트홀 · 반원 계단식 무대 · 3D 단원 · 조명/이펙트 · 카메라 */
-import * as THREE from './three.module.js?v=1.7';
-import { PART_BY_ID, PARTS } from './data.js?v=1.7';
-import { makePalette, buildCharacter } from './model.js?v=1.7';
+import * as THREE from './three.module.js?v=1.8';
+import { PART_BY_ID, PARTS } from './data.js?v=1.8';
+import { makePalette, buildCharacter } from './model.js?v=1.8';
 
 const D2R = Math.PI / 180;
 const _q = new THREE.Quaternion();
@@ -425,6 +425,63 @@ export class Stage {
     }
     // 관객석 (레벨별 확장)
     this._seats(look.seats);
+    // 무대 맨 뒤 합창단석(계단) — 악기 배치와 겹치지 않는 뒤쪽 공간
+    this._choirRisers();
+  }
+
+  /* ── 합창단석: 무대 맨 뒤 계단 세 단(호 모양) + 금장 앞면 ──
+     악기석(3단)보다 안쪽(뒤) 반원에 올려 단원과 절대 겹치지 않는다. */
+  _choirRisers() {
+    if (this.choirGroup) {
+      this.scene.remove(this.choirGroup);
+      this.choirGroup.traverse(o => { if (o.geometry) o.geometry.dispose(); });
+    }
+    const G = new THREE.Group(); this.choirGroup = G; this.scene.add(G);
+    const wood = new THREE.MeshStandardMaterial({ color: 0x5c3a22, roughness: 0.8, metalness: 0.03 });
+    const gold = new THREE.MeshStandardMaterial({ color: 0xc9a24a, metalness: 0.95, roughness: 0.32 });
+    const A = 1.32;
+    // 1단은 이미 있는 맨 윗단(1.5~2.4, y=1.38)을 쓰고, 그 뒤로 두 단을 더 올린다
+    const RISERS = [
+      { ri: 0.62, ro: 1.52, y: 1.84 },
+      { ri: 0.02, ro: 0.62, y: 2.30 },
+    ];
+    RISERS.forEach(r => {
+      const slab = arcSlab(r.ri, r.ro, -A - 0.04, A + 0.04, r.y, 0.46, wood, 48);
+      G.add(slab);
+      const edge = new THREE.Mesh(new THREE.TorusGeometry(r.ro - 0.015, 0.045, 5, 52, A * 2), gold);
+      edge.position.y = r.y + 0.44;
+      edge.rotation.x = Math.PI / 2;
+      edge.rotation.z = -A;
+      G.add(edge);
+    });
+    // 합창단석 뒤쪽 난간(양끝 기동 + 가로대)
+    [-1, 1].forEach(sd => {
+      const x = Math.sin(A * sd) * 2.45, z = -Math.cos(A * sd) * 2.45;
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 1.35, 8), gold);
+      post.position.set(x, 2.35, z);
+      G.add(post);
+    });
+    this.choirRiserRows = RISERS;
+  }
+
+  /* 합창단 슬롯 — 계단 3줄(6+4+2=12명). 악기석보다 안쪽 반원이라 겹치지 않는다 */
+  choirSlots() {
+    if (this._choirSlotCache) return this._choirSlotCache;
+    const ROWS = [
+      { r: 2.02, y: 1.38, n: 6 },
+      { r: 1.28, y: 1.84, n: 4 },
+      { r: 0.58, y: 2.30, n: 2 },
+    ];
+    const A = 1.32;
+    const out = [];
+    ROWS.forEach((row, ri) => {
+      for (let i = 0; i < row.n; i++) {
+        const ang = -A + (i + 0.5) * (2 * A / row.n);
+        out.push({ x: Math.sin(ang) * row.r, y: row.y, z: -Math.cos(ang) * row.r, ang, ring: ri, choir: ri });
+      }
+    });
+    this._choirSlotCache = out;
+    return out;
   }
 
   _seats(rows) {
@@ -628,7 +685,8 @@ export class Stage {
   _layout(list) {
     const slots = this._slots();
     const W = { piano: 3, timpani: 2, harp: 2, contrabass: 1.5, cello: 1.2, potlid: 1.3, fanchoir: 1.2 };
-    const queue = list.filter(p => p.unlocked && p.members > 0)
+    // 합창단은 악기석(3단)이 아니라 맨 뒤 합창단석에 따로 앉는다
+    const queue = list.filter(p => p.unlocked && p.members > 0 && !(PART_BY_ID[p.id] && PART_BY_ID[p.id].chorus))
       .slice().sort((a, b) => (PART_BY_ID[a.id].row - PART_BY_ID[b.id].row));
     // 1단계: 파트별로 들어갈 단과 슬롯 수를 정한다 (모자라면 윗단으로)
     const plan = [];
@@ -704,14 +762,14 @@ export class Stage {
         const c = entry.chars.pop(); entry.group.remove(c.root); entry.count--;
       }
       entry.part = p;
-      const spots = layout.get(p.id) || [];
+      const spots = (def.chorus ? this.choirSlots() : layout.get(p.id)) || [];
       entry.chars.forEach((c, i) => {
         const s = spots[i] || spots[spots.length - 1];
         if (!s) return;
         c.root.position.set(s.x, s.y, s.z);
         const dx = 0 - s.x, dz = CONDUCTOR_Z - s.z;
         c.root.rotation.y = Math.atan2(dx, dz);
-        const sc = def.id === 'piano' ? 1.06 : 1.24;
+        const sc = def.id === 'piano' ? 1.06 : (def.chorus ? 1.16 : 1.24);
         c.root.scale.setScalar(sc);
         c.homeX = s.x; c.homeZ = s.z; c.homeY = s.y;
       });
@@ -997,6 +1055,17 @@ export class Stage {
             c.head.rotation.x = -0.22 + Math.sin(t * 4.6 + ph) * 0.06;
             c.body.rotation.x = Math.sin(t * 2.2 + ph) * 0.02;
             c.body.scale.y = 1 + Math.sin(t * 4.8 + ph) * 0.005;
+            break;
+          case 'sing':
+            // 합창단: 악보를 든 채 숨쉬듯 상체를 흔들고, 박에 맞춰 입을 크게 벌린다
+            c.head.rotation.x = -0.14 + Math.sin(t * 2.4 + ph) * 0.05 + pul * 0.06;
+            c.head.rotation.y = Math.sin(t * 1.15 + ph) * 0.05;
+            c.body.rotation.x = Math.sin(t * 1.7 + ph) * 0.018;
+            c.body.scale.y = 1 + Math.sin(t * 3.2 + ph) * 0.006 + pul * 0.008;
+            if (c.mouth) {
+              const open = 0.45 + 0.55 * Math.max(pul, this.playing ? 0.35 + 0.3 * Math.sin(t * 9 + ph) : 0.15);
+              c.mouth.scale.set(1.05, 0.35 + open * 0.9, 0.5);
+            }
             break;
           default: break;
         }

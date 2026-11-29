@@ -1,32 +1,46 @@
-/* ===== 그랜드 오케스트라 v1.2 — audio.js =====
+/* ===== 그랜드 오케스트라 v1.5 — audio.js =====
    실제 오케스트라 악기 샘플(MusyngKite 사운드폰트) 기반 합주 엔진 + 신스 폴백
 
    · 단원 수(1~6명)에 따라 실제 섹션처럼 겹쳐 연주한다:
      1명 = 단일 샘플(솔로) → 2~3명 = 디튠·타임 더블링 2겹 → 4명 이상 = 3겹 + 저역 보강
    · 콘서트홀 컨볼루션 리버브·파트별 스테레오 패닝·컴프/리미터 유지
    · 샘플을 아직 못 받았거나 재생이 실패하면 기존 신스 보이스로 즉시 대체(무음 없음)
+
+   v1.5 레가토 개편
+   · 레가토 테일: 음이 끝난 뒤에도 45~130ms 더 겹쳐 지수적으로 감쇠해 다음 음 어택과 크로스페이드
+   · 어택 자동 조절: 음 길이에 비례(16분음표 8~13ms, 긴 음 24ms)
+   · 선율 보호: 동시 발음 상한에 걸리면 반주를 비켜 세우고 선율은 절대 생략하지 않는다
+   · 긴 음에서 샘플이 짧아도 뚝 끊기지 않게 샘플별 크로스페이드 루프 지점을 사용
 */
-import { chordTones, noteToMidi, midiToFreq, PART_BY_ID } from './data.js?v=1.7';
-import { SAMPLE_NOTES } from './samples.js?v=1.7';
+import { chordTones, noteToMidi, midiToFreq, PART_BY_ID } from './data.js?v=1.8';
+import { SAMPLE_NOTES } from './samples.js?v=1.8';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rnd = (a, b) => a + Math.random() * (b - a);
 
 /* 동시에 울릴 수 있는 최대 발음 수 — 모바일 오디오 스레드가 밀리지 않는 선 */
-const MAX_VOICES = 22;
+const MAX_VOICES = 24;
+const HARD_VOICES = 56;      // 선율 보호용 절대 상한(넘으면 겹 수만 줄인다)
+
+/* 역할 → 발음 우선순위 (3=선율, 2=저음·리듬·합창, 1=반주) */
+const ROLE_PRIO = {
+  melody: 3, grandchoir: 3, cracks: 2, squeak: 2, bass: 2, subbass: 2, rhythm: 2, fanfare: 2,
+  choir: 1, harmony: 1, arp: 1, chordal: 1, clang: 1, ting: 1,
+};
+export function rolePriority(role) { return ROLE_PRIO[role] || 1; }
 
 /* ── 파트 → 샘플 악기 ── */
 const INSTR = {
   violin: 'violin', cello: 'cello', contrabass: 'contrabass', flute: 'flute',
   oboe: 'oboe', clarinet: 'clarinet', trumpet: 'trumpet', horn: 'horn',
   harp: 'harp', piano: 'piano', timpani: 'timpani', recorder: 'recorder',
-  fanchoir: 'fanchoir',
+  fanchoir: 'fanchoir', choir: 'choir',
   chicken: 'chicken', potlid: 'potlid', triangle: 'triangle',
 };
 /* 자연스럽게 길게 이어지는(루프가 필요한) 악기 */
 const SUSTAIN = {
   violin: 1, cello: 1, contrabass: 1, flute: 1, oboe: 1, clarinet: 1,
-  trumpet: 1, horn: 1, recorder: 1, fanchoir: 1,
+  trumpet: 1, horn: 1, recorder: 1, fanchoir: 1, choir: 1,
 };
 /* 병맛 단발 샘플: 파일 하나를 음높이만 바꿔 쓴다 */
 const ONE_SHOT = { chicken: 'samples/special/chicken.wav', potlid: 'samples/special/potlid.wav', triangle: 'samples/special/triangle.wav' };
@@ -37,13 +51,13 @@ const ONE_SHOT_BASE = { chicken: 84, potlid: 54, triangle: 84 };
 const PAN = {
   violin: -0.42, cello: 0.34, contrabass: 0.48, flute: -0.30, oboe: -0.16,
   clarinet: 0.14, horn: 0.30, trumpet: 0.42, harp: -0.50, piano: 0.0,
-  timpani: 0.22, recorder: -0.36, fanchoir: -0.10,
+  timpani: 0.22, recorder: -0.36, fanchoir: -0.10, choir: 0.0,
   chicken: 0.38, potlid: 0.46, triangle: -0.44,
 };
 /* 파트별 리버브 비중 */
 const WET = {
   timpani: 0.46, potlid: 0.40, fanchoir: 0.52, triangle: 0.50, piano: 0.34,
-  harp: 0.40, horn: 0.38, violin: 0.34, cello: 0.34, contrabass: 0.30,
+  harp: 0.40, horn: 0.38, violin: 0.34, cello: 0.34, contrabass: 0.30, choir: 0.58,
 };
 
 /* ── 커스텀 파형(신스 폴백용 배음 진폭표) ── */
@@ -99,7 +113,8 @@ function noiseBurst(ctx, dest, t, dur, freq, q, peak) {
 function section(ctx, out, midi, t, dur, vel, cfg) {
   const f = midiToFreq(midi);
   const peak = (cfg.peak || 0.16) * vel;
-  const attack = clamp(cfg.attack || 0.07, 0.025, Math.max(0.03, dur * 0.75));
+  // 어택도 음 길이에 비례 — 짧은 16분음파가 뭉개지거나 둔탁해지지 않게
+  const attack = clamp(cfg.attack || 0.07, 0.006, Math.max(0.008, Math.min(dur * 0.22, 0.07)));
   const release = cfg.release || 0.42;
   const cut = cfg.cutoff || 2200;
 
@@ -154,7 +169,7 @@ function section(ctx, out, midi, t, dur, vel, cfg) {
   p.linearRampToValueAtTime(peak * 0.62, t + attack * 0.55);
   p.linearRampToValueAtTime(peak, t + attack);
   p.setTargetAtTime(peak * 0.92, t + attack, Math.max(0.9, dur * 2.2));
-  const rel = t + Math.max(dur, attack * 1.05);
+  const rel = t + Math.max(dur, attack * 1.05) + Math.min(0.10, dur * 0.3);
   p.setTargetAtTime(0.0001, rel, release / 3.4);
   return { filt, g, f };
 }
@@ -357,7 +372,15 @@ const VOICE = {
     section(ctx, out, midi, t, dur, vel, {
       wave: 'choir', voices: 5, spread: 12, attack: 0.55, release: 0.9,
       cutoff: 2400, q: 0.6, bodyFreq: 760, bodyGain: 7, harsh: -3,
-      vib: 12, vibRate: 5.6, peak: 0.095, breath: 0.006, breathFreq: 1200,
+      vib: 12, vibRate: 5.6, peak: 0.085, breath: 0.006, breathFreq: 1200,
+    });
+  },
+  /* 신스 폴백 합창단 — 샘플을 못 받았을 때도 웅장한 '아—' 화음이 나가게 */
+  choir(ctx, out, midi, t, dur, vel) {
+    section(ctx, out, midi, t, dur, vel, {
+      wave: 'choir', voices: 6, spread: 16, attack: 0.30, release: 0.85,
+      cutoff: 2600, q: 0.6, bodyFreq: 700, bodyGain: 6, harsh: -3.5,
+      vib: 10, vibRate: 4.8, peak: 0.105, breath: 0.014, breathFreq: 1700,
     });
   },
 };
@@ -366,7 +389,7 @@ const VOICE = {
 const TRIM = {
   violin: 1.05, cello: 1.0, contrabass: 1.05, flute: 1.05, oboe: 1.0, clarinet: 1.0,
   trumpet: 1.0, horn: 1.0, harp: 1.05, piano: 0.95, timpani: 1.0,
-  chicken: 1.35, potlid: 1.25, triangle: 1.15, recorder: 1.05, fanchoir: 1.0,
+  chicken: 1.35, potlid: 1.25, triangle: 1.15, recorder: 1.05, fanchoir: 1.0, choir: 1.0,
 };
 
 /* ── 샘플 뱅크: 악기별 음원을 받아 디코드해 두고, 가장 가까운 음을 골라 쓴다 ── */
@@ -438,10 +461,16 @@ export class OrchestraAudio {
     this.bank = new SampleBank();
     this.buses = {};
     this.grand = 0.25;
+    this.stats = { skipped: {}, ducked: 0, played: 0, voices: 0 };
   }
   get sampleStats() {
     return { total: this.bank.stats.total, loaded: this.bank.stats.loaded, failed: this.bank.stats.failed,
              sets: Object.keys(this.bank.sets).length, failedKeys: Object.keys(this.bank.failed) };
+  }
+  get voiceStats() {
+    const r = this._room(this.ctx ? this.ctx.currentTime : 0);
+    return { active: r.count, skipped: { ...this.stats.skipped }, ducked: this.stats.ducked,
+             played: this.stats.played, maxVoices: this.stats.maxVoices || 0 };
   }
   async ensure() {
     // 재생 준비는 사용자 제스처를 기다리지 않는다(resume 프라미스가 제스처까지 pending이라
@@ -455,6 +484,11 @@ export class OrchestraAudio {
     let ctx;
     try { ctx = new AC({ latencyHint: 'playback' }); }
     catch (e) { throw new Error('audio-blocked'); }
+    this._buildGraph(ctx);
+    return ctx;
+  }
+  /* 오디오 그래프 구성 — 실시간 ctx는 물론 검증용 OfflineAudioContext에도 그대로 붙일 수 있다 */
+  _buildGraph(ctx) {
     this.ctx = ctx;
 
     // 신호 흐름: 파트 → (dry | 홀 리버브) → 톤/EQ → 컴프 → 리미터 → 마스터
@@ -567,11 +601,11 @@ export class OrchestraAudio {
   }
 
   /* ── 음 하나 재생: 샘플이 있으면 샘플, 없으면 신스 ── */
-  play(partId, midi, t, dur, vel = 1, members = 1) {
+  play(partId, midi, t, dur, vel = 1, members = 1, prio = 1) {
     if (!this.ctx) return;
     const inst = INSTR[partId];
     if (inst && this.bank.has(inst)) {
-      try { this._playSample(partId, inst, midi, t, dur, vel, members); return; } catch (e) {
+      try { this._playSample(partId, inst, midi, t, dur, vel, members, prio); return; } catch (e) {
         (window.__audioErrs = window.__audioErrs || []).push('sample:' + partId + ':' + (e && e.message));
       }
     }
@@ -586,24 +620,48 @@ export class OrchestraAudio {
   _room(now) {
     const v = this._voices || (this._voices = []);
     let w = 0;
-    for (let i = 0; i < v.length; i++) if (v[i] > now) v[w++] = v[i];
+    for (let i = 0; i < v.length; i++) if (v[i].end > now) v[w++] = v[i];
     v.length = w;
     return { list: v, count: w };
   }
+  /* 자리가 모자랄 때 낮은 우선순위(반주) 음부터 조용히 비켜 세운다 — 선율은 절대 지우지 않는다 */
+  _duck(room, want, alreadyCounted, now) {
+    if (room.count <= want) return;
+    let n = 0;
+    const cand = room.list.filter(e => e.prio <= 1 && e.end > now + 0.05)
+      .sort((a, b) => (a.prio - b.prio) || (b.end - a.end));
+    for (const e of cand) {
+      if (room.count <= want) break;
+      try { e.duck(); } catch (err) { }
+      const i = room.list.indexOf(e);
+      if (i >= 0) { room.list.splice(i, 1); room.count--; n++; }
+    }
+    this.stats.ducked += n;
+  }
 
-  _playSample(partId, inst, midi, t, dur, vel, members) {
+  _playSample(partId, inst, midi, t, dur, vel, members, prio = 1) {
     const ctx = this.ctx, bank = this.bank;
     const hit = bank.pick(inst, midi);
-    if (!hit) return;
+    if (!hit) return false;
     const now = ctx.currentTime;
     const room = this._room(now);
-    // 동시 발음 상한: 넘으면 새 음을 건너뛰어 오디오 스레드를 지킨다
-    if (room.count >= MAX_VOICES) return;
+    const p = prio || 1;
+    if (room.count >= MAX_VOICES) {
+      if (p >= 3) {
+        // 선율은 생략하지 않는다 — 반주를 잠시 비켜 세우고 자리를 비운다
+        this._duck(room, MAX_VOICES - 1, now);
+      } else if (p >= 2) {
+        if (room.count >= MAX_VOICES + 8) { this.stats.skipped[partId] = (this.stats.skipped[partId] || 0) + 1; return false; }
+      } else {
+        this.stats.skipped[partId] = (this.stats.skipped[partId] || 0) + 1;
+        return false;
+      }
+    }
 
-    const m = clamp(members || 1, 1, 8);
+    const m = clamp(members || 1, 1, 12);
+    const isS = !!SUSTAIN[inst];
     // 단원 수 → 겹 수(최대 2겹). 노드를 늘리는 대신 리버브·EQ로 두께를 낸다
-    const layers = (m >= 4 && room.count < MAX_VOICES - 6) ? 2 : 1;
-    const isSustain = !!SUSTAIN[inst];
+    const layers = (m >= 4 && p >= 2 && room.count < MAX_VOICES - 8 && room.count < HARD_VOICES) ? 2 : 1;
     const spreadCents = 3 + m * 1.6;
     const jitter = 0.004 + m * 0.002;
     const peak = clamp(vel, 0.03, 1.4);
@@ -613,8 +671,16 @@ export class OrchestraAudio {
     const rateBase = Math.pow(2, (midi - hit.midi) / 12);
     const bufDur = hit.buf.duration;
     const natural = bufDur / rateBase;
-    const rel = isSustain ? 0.20 : 0.30;
-    const total = Math.max(0.12, Math.min(dur, isSustain ? 12 : Math.min(2.6, natural)));
+    // 지속 악기는 음 길이 그대로, 타현·타악은 샘플의 자연 감쇠까지
+    const hold = Math.max(0.10, Math.min(dur, isS ? 12 : Math.min(2.8, natural)));
+    // 레가토 테일 — 음이 끝난 뒤에도 다음 음과 겹쳐 감쇠한다(뚝 끊김 제거)
+    const over = isS ? clamp(dur * 0.34, 0.045, 0.13) : clamp(dur * 0.16, 0.0, 0.05);
+    // 어택은 음 길이에 비례: 16분음파는 8~13ms, 긴 음은 18~24ms
+    const atk = clamp(dur * 0.12, 0.008, 0.024);
+    const relTC = isS ? clamp(0.05 + hold * 0.012, 0.05, 0.075) : clamp(0.06 + hold * 0.05, 0.07, 0.16);
+    const needLoop = isS && natural < hold + over + 0.06;
+    const lp0 = (hit.ls != null ? hit.ls : 0.42) * bufDur;
+    const lp1 = (hit.le != null ? hit.le : 0.86) * bufDur;
 
     for (let i = 0; i < layers; i++) {
       const src = ctx.createBufferSource();
@@ -622,27 +688,45 @@ export class OrchestraAudio {
       const cents = i === 0 ? rnd(-1.2, 1.2) : rnd(spreadCents * 0.5, spreadCents) * (i % 2 ? -1 : 1);
       const rate = rateBase * Math.pow(2, cents / 1200);
       src.playbackRate.value = rate;
-      if (isSustain && natural < total + 0.08) {
+      if (needLoop && lp1 > lp0 + 0.2) {
         src.loop = true;
-        src.loopStart = bufDur * 0.40;
-        src.loopEnd = bufDur * 0.92;
+        src.loopStart = lp0;
+        src.loopEnd = lp1;
       }
       const g = ctx.createGain();
       const st = t0 + (i === 0 ? 0 : rnd(jitter * 0.4, jitter));
-      const atk = isSustain ? 0.022 : 0.004;
-      const end = st + total;
-      // 부드러운 페이드인 → 유지 → 정확히 0까지 페이드아웃(클릭·팝 없음)
+      const end = st + hold + over;
+      // 부드러운 어택 → 누르는 동안 거의 일정 → 지수 릴리즈(다음 음과 크로스페이드)
       g.gain.setValueAtTime(0.0001, st);
       g.gain.linearRampToValueAtTime(v, st + atk);
-      g.gain.setTargetAtTime(v * 0.90, st + atk, Math.max(0.8, total * 1.6));
-      g.gain.linearRampToValueAtTime(0, end + rel);
-      const p = ctx.createStereoPanner();
-      p.pan.value = clamp((PAN[partId] ?? 0) + (layers > 1 ? (i - 0.5) * 0.16 : 0), -1, 1);
-      src.connect(g); g.connect(p); p.connect(out);
+      g.gain.setTargetAtTime(v * 0.97, st + atk, Math.max(0.55, hold * 1.8));
+      if (g.gain.cancelAndHoldAtTime) g.gain.cancelAndHoldAtTime(end);
+      else g.gain.setValueAtTime(v * 0.95, end);
+      g.gain.setTargetAtTime(0.00005, end, relTC);
+      const stopAt = end + relTC * 4.2 + 0.04;
+      const pn = ctx.createStereoPanner();
+      pn.pan.value = clamp((PAN[partId] ?? 0) + (layers > 1 ? (i - 0.5) * 0.16 : 0), -1, 1);
+      src.connect(g); g.connect(pn); pn.connect(out);
       src.start(st);
-      src.stop(end + rel + 0.03);
-      room.list.push(end + rel + 0.05);
+      src.stop(stopAt);
+      const rec = {
+        end: stopAt, prio: p, partId,
+        duck: () => {
+          const tn = ctx.currentTime;
+          try {
+            if (g.gain.cancelAndHoldAtTime) g.gain.cancelAndHoldAtTime(tn);
+            else g.gain.cancelScheduledValues(tn);
+            g.gain.setTargetAtTime(0.00005, tn, 0.014);
+            src.stop(tn + 0.10);
+          } catch (e) { }
+        },
+      };
+      room.list.push(rec);
+      room.count++;
+      this.stats.played++;
+      if (room.count > (this.stats.maxVoices || 0)) this.stats.maxVoices = room.count;
     }
+    return true;
   }
 
   applause(strength = 0.6) {
@@ -684,6 +768,7 @@ function getMel(piece) {
 const ROLE_GAIN = {
   melody: 1.12, harmony: 0.5, bass: 0.72, subbass: 0.45, arp: 0.40, chordal: 0.34,
   rhythm: 0.8, fanfare: 0.62, squeak: 0.58, clang: 0.5, ting: 0.45, cracks: 0.46, choir: 0.32,
+  grandchoir: 0.42,
 };
 
 /* 한 스텝(16분음표)에서 파트가 낼 음 목록 */
@@ -760,6 +845,22 @@ export function notesForStep(piece, step, part) {
     case 'choir':
       if (sIB === 0) [0, 1, 2].forEach(i => out.push({ midi: tones[Math.min(i, tones.length - 1)] + 12, dur: 4, vel: 0.9 }));
       break;
+    /* 정통 합창단: 마디마다 긴 화음을 깔고, 클라이맥스(악센트)에서는 선율을 한 옥타브 아래에서 함께 부른다 */
+    case 'grandchoir': {
+      if (sIB === 0) {
+        const voice = [0, 1, 2];
+        voice.forEach((vi, k) => {
+          const md = tones[Math.min(vi, tones.length - 1)] + 12;
+          out.push({ midi: md, dur: spb - 1, vel: 0.52 + k * 0.04 });
+        });
+        // 베이스 성부는 옥타브 아래로 두껍게
+        out.push({ midi: tones[0] + 0, dur: spb - 1, vel: 0.44 });
+      }
+      if (m && sIB % 8 === 0 && (accent || bar % 4 === 0)) {
+        out.push({ midi: m.midi - 12, dur: Math.min(8, Math.max(2, m.dur)), vel: 0.78 });
+      }
+      break;
+    }
     default: break;
   }
   const g = ROLE_GAIN[role] ?? 0.6;
@@ -798,8 +899,9 @@ export class Sequencer {
   _tick() {
     if (!this.running || !this.piece) return;
     const ctx = this.audio.ctx;
-    // 탭이 오래 멈춰 있었으면 밀린 음을 몰아치지 않고 현재 시각으로 당긴다
-    if (this.nextTime < ctx.currentTime - 1.5) {
+    // 탭이 멈춰 있었거나 메인 스레드가 밀렸으면, 밀린 음을 몰아치지 않고 현재 시각으로 당긴다
+    // (밀린 스텝을 그대로 예약하면 모든 음이 '지금'에 몰려 화음처럼 뭉치고 그 뒤가 비는 '뚝' 현상이 생긴다)
+    if (this.nextTime < ctx.currentTime - 0.12) {
       const skip = Math.ceil((ctx.currentTime - this.nextTime) / this.stepDur);
       this.step += skip;
       this.nextTime += skip * this.stepDur;
@@ -832,7 +934,8 @@ export class Sequencer {
       if (g <= 0.001) continue;
       notes.forEach(n => {
         const durSec = Math.max(0.12, n.dur * this.stepDur);
-        this.audio.play(part.id, n.midi, t, durSec, n.vel * g, part.members || 1);
+        const role = part.role || (PART_BY_ID[part.id] && PART_BY_ID[part.id].role);
+        this.audio.play(part.id, n.midi, t, durSec, n.vel * g, part.members || 1, rolePriority(role));
         if (n.vel * g > 0.06) {
           this.hooks.onNote && this.hooks.onNote({ time: t, partId: part.id, vel: n.vel * g, midi: n.midi });
         }

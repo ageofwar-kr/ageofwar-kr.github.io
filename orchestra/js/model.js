@@ -3,8 +3,8 @@
    · 손에 쥐는 도구(활·채·지휘봉)는 손 본에 붙여 팔을 따라 자연스럽게 움직인다.
    · 얼굴은 머리 구체 텍스처로 처리해 드로우콜을 늘리지 않는다.
 */
-import * as THREE from './three.module.js?v=1.7';
-import { PART_BY_ID } from './data.js?v=1.7';
+import * as THREE from './three.module.js?v=1.8';
+import { PART_BY_ID } from './data.js?v=1.8';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const D2R = Math.PI / 180;
@@ -296,6 +296,32 @@ function buildInstrument(partId, pal) {
       beater.position.set(0.06, 0.12, 0); beater.rotation.z = -0.35; hand.R.add(beater);
       return { group: g, kind: 'triangle', tri, hand };
     }
+    /* ── 합창단: 두 손으로 받쳐 든 악보 폴더 ── */
+    case 'choir': {
+      const folder = new THREE.Group();
+      const coverMat = new THREE.MeshStandardMaterial({ color: 0x14161f, roughness: 0.5, metalness: 0.1 });
+      const pageMat = new THREE.MeshStandardMaterial({ color: 0xfbf6e6, roughness: 0.9 });
+      [-1, 1].forEach(sd => {
+        const panel = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.018, 0.36), coverMat);
+        panel.position.set(sd * 0.125, 0, 0);
+        panel.rotation.z = -sd * 0.13;
+        folder.add(panel);
+        const page = new THREE.Mesh(new THREE.BoxGeometry(0.225, 0.006, 0.325), pageMat);
+        page.position.set(sd * 0.125, 0.013, 0);
+        page.rotation.z = -sd * 0.13;
+        folder.add(page);
+        // 오선 다섯 줄
+        for (let k = 0; k < 5; k++) {
+          const ln = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.0018, 0.004), coverMat);
+          ln.position.set(sd * 0.125, 0.017, -0.09 + k * 0.042);
+          ln.rotation.z = -sd * 0.13;
+          folder.add(ln);
+        }
+      });
+      folder.rotation.x = -0.95;      // 가슴 앞에서 위로 받쳐 들어 악보가 보이게
+      g.add(folder);
+      return { group: g, kind: 'choir', folder };
+    }
     case 'fanchoir': {
       const fan = new THREE.Group();
       const base = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.21, 0.05, 12), pal.black); fan.add(base);
@@ -423,6 +449,12 @@ const POSES = {
     poleL: [-0.50, 0.86, 0.0], poleR: [0.50, 0.86, 0.0],
     style: 'choir',
   },
+  choir: {
+    pos: [0, 1.06, 0.32], dir: [1, 0, 0], roll: 0,
+    L: [-0.21, 1.02, 0.34], R: [0.21, 1.02, 0.34],
+    poleL: [-0.48, 0.78, 0.02], poleR: [0.48, 0.78, 0.02],
+    style: 'sing',
+  },
 };
 const DEFAULT_POSE = {
   pos: [0, 1.05, 0.28], dir: [1, 0, 0], roll: 0,
@@ -484,6 +516,16 @@ export function buildCharacter(partId, pal, variant, opts = {}) {
   hair.scale.set(1.02, 0.88, 1.02); hair.position.y = 0.046; head.add(hair);
   const hairBack = new THREE.Mesh(new THREE.SphereGeometry(0.124, 10, 8), hairM);
   hairBack.scale.set(1.0, 1.02, 0.62); hairBack.position.set(0, -0.012, -0.062); head.add(hairBack);
+  // 입 — 노래할 때 벌어진다(합창단만)
+  let mouth = null;
+  if (part.family === 'voice') {
+    const mo = new THREE.Mesh(new THREE.SphereGeometry(0.036, 8, 6),
+      new THREE.MeshStandardMaterial({ color: 0x3d0f13, roughness: 0.55 }));
+    mo.position.set(0, -0.042, 0.108);
+    mo.scale.set(1.05, 0.5, 0.5);
+    head.add(mo);
+    mouth = mo;
+  }
 
   // 팔 (어깨 → 팔꿈치 → 손)
   const armL = new THREE.Group(); armL.position.set(-0.19, 1.14, 0); body.add(armL);
@@ -497,6 +539,30 @@ export function buildCharacter(partId, pal, variant, opts = {}) {
   const foreR = limb(pal, 0.041, ARM_L2, pal.coat); foreR.position.y = -ARM_L1; upperR.add(foreR);
   const handR = new THREE.Mesh(new THREE.SphereGeometry(0.038, 8, 6), bare ? tone : pal.glove);
   handR.position.y = -ARM_L2; foreR.add(handR);
+
+  // 합창단 예복(긴 로브) — 다리 대신 바닥까지 내려오는 옷자락과 금장 스톨
+  if (part.family === 'voice') {
+    legs.visible = false;
+    tail.visible = false;
+    const gownMat = new THREE.MeshStandardMaterial({ color: 0x6e152c, roughness: 0.72, metalness: 0.04 });
+    const gown = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.40, 1.22, 16), gownMat);
+    gown.position.y = 0.61; body.add(gown);
+    const hem = new THREE.Mesh(new THREE.TorusGeometry(0.395, 0.016, 6, 24), pal.gold);
+    hem.position.y = 0.035; hem.rotation.x = Math.PI / 2; body.add(hem);
+    // 앞여밈(흰 줄) + 금장 스톨
+    const placket = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.98, 0.02), pal.ivory);
+    placket.position.set(0, 0.72, 0.375); body.add(placket);
+    const stole = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.92, 0.03), pal.gold);
+    stole.position.set(0, 0.76, 0.395); body.add(stole);
+    // 넓은 소매
+    [upperL, upperR].forEach(u => { u.scale.set(1.32, 1.0, 1.32); u.children[0].material = gownMat; });
+    [foreL, foreR].forEach(f => { f.scale.set(1.18, 1.0, 1.18); f.children[0].material = gownMat; });
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.125, 0.022, 6, 18), pal.ivory);
+    collar.position.set(0, 1.20, 0.01); collar.rotation.x = Math.PI / 2; body.add(collar);
+    // 어깨 망토 같은 금장 띠
+    const cape = new THREE.Mesh(new THREE.CylinderGeometry(0.215, 0.30, 0.26, 16, 1, true), gownMat);
+    cape.position.y = 1.10; body.add(cape);
+  }
 
   // 악기
   const inst = bare ? { group: new THREE.Group(), kind: 'none', hand: {} } : buildInstrument(partId, pal);
@@ -535,8 +601,8 @@ export function buildCharacter(partId, pal, variant, opts = {}) {
   if (pose.aimR) { aimForearm(foreR, new THREE.Vector3(pose.aimR[0], pose.aimR[1], pose.aimR[2])); foreR.userData.base.copy(foreR.quaternion); }
   if (pose.aimL) { aimForearm(foreL, new THREE.Vector3(pose.aimL[0], pose.aimL[1], pose.aimL[2])); foreL.userData.base.copy(foreL.quaternion); }
 
-  // 악보대 (일부 파트만, 낮게·작게)
-  if (!bare && !['piano', 'harp', 'timpani', 'potlid', 'flute', 'contrabass'].includes(partId) && variant % 2 === 0) {
+  // 악보대 (일부 파트만, 낮게·작게) — 합창단은 악보를 손에 들고 부르므로 제외
+  if (!bare && !['piano', 'harp', 'timpani', 'potlid', 'flute', 'contrabass', 'choir'].includes(partId) && variant % 2 === 0) {
     const stand = new THREE.Group();
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.52, 5), pal.black);
     pole.position.y = 0.26; stand.add(pole);
@@ -551,7 +617,7 @@ export function buildCharacter(partId, pal, variant, opts = {}) {
   if (bare) { head.rotation.y = -0.0; }
 
   return {
-    root, body, head, armL, armR, foreL, foreR, handL, handR, inst,
+    root, body, head, armL, armR, foreL, foreR, handL, handR, inst, mouth,
     style: pose.style, pose, part, phase: Math.random() * Math.PI * 2, pulse: 0, glow: 0, seed: Math.random(),
     bare,
   };
