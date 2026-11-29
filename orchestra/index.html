@@ -215,7 +215,10 @@
   .big-play:hover{filter:brightness(1.06);}
   .big-play:active{transform:scale(.98);}
   .big-play.stop{background:linear-gradient(180deg,#3a2230,#241620); color:#f0b8a8; border-color:rgba(224,121,111,.5); box-shadow:none;}
-  .gold-chip{cursor:pointer; -webkit-user-select:none; user-select:none;}
+  .gold-chip{cursor:pointer; -webkit-user-select:none; user-select:none; position:relative;}
+  .gain-pop{position:absolute; left:50%; top:-2px; transform:translateX(-50%); font-size:11px; color:var(--gold-2);
+    white-space:nowrap; pointer-events:none; animation:gainup 1.6s ease-out forwards; text-shadow:0 0 10px rgba(0,0,0,.7);}
+  @keyframes gainup{0%{opacity:0; transform:translate(-50%,4px);}12%{opacity:1;}100%{opacity:0; transform:translate(-50%,-22px);}}
   .gold-chip.inf b{color:var(--gold-2); text-shadow:0 0 12px rgba(255,214,140,.55);}
   .sw{
     display:flex; align-items:center; gap:7px; border:1px solid var(--line); background:rgba(255,255,255,.04);

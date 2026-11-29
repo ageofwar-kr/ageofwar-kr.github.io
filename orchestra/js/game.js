@@ -278,11 +278,22 @@ function stopPerformance(silent = false) {
   if (stage) stage.setPlaying(false);
   perf.active = false;
   updatePlayBtn();
+  if (nowT() - perf.start > 20) { state.shows++; save(); }
   if (!silent) {
     if (audio.ctx) audio.applause(0.5);
     if (stage) { stage.applaud(); for (let i = 0; i < 4; i++) stage.beat(1); }
     toast(`연주를 멈췄습니다 · ${ensembleNow().members}명 편성`, 2200);
   }
+}
+
+function floatGain(gold, fame) {
+  const chip = $('goldChip');
+  if (!chip) return;
+  const el = document.createElement('span');
+  el.className = 'gain-pop';
+  el.textContent = `+${fmt(gold)}◈` + (fame ? ` +${fame}★` : '');
+  chip.appendChild(el);
+  setTimeout(() => el.remove(), 1700);
 }
 
 function updatePlayBtn() {
@@ -575,8 +586,22 @@ function uiTick() {
   }
   while (beatQ.length && beatQ[0].time <= t) {
     const e = beatQ.shift();
-    if (e.bar !== perf.lastBar) perf.lastBar = e.bar;
+    if (e.bar !== perf.lastBar) {
+      perf.lastBar = e.bar;
+      if (perf.active && e.beat === 0) perf.bars = (perf.bars || 0) + 1;
+    }
     if (stage) stage.beat(1, e.beat, e.beats);
+  }
+  // 연주하는 동안 골드·명성이 쌓인다 (8마디마다) — 편성이 클수록 더 많이
+  if (perf.active && perf.bars >= 8) {
+    perf.bars = 0;
+    const en = ensembleNow();
+    const mult = HALLS[state.hall].mult;
+    const gold = Math.round((en.members * 0.8 + en.count * 1.5) * mult);
+    const fame = Math.round(mult);
+    state.gold += gold; state.fame += fame;
+    renderStats(); save();
+    floatGain(gold, fame);
   }
   // 무대 조명 밝기
   const e = ensembleNow();
@@ -600,8 +625,8 @@ window.__orchestra = {
   startPerformance, stopPerformance, renderAll,
   addGold(n) { state.gold += n; renderAll(); save(); },
   unlockAll() { PARTS.forEach(p => { if (!state.parts[p.id]) state.parts[p.id] = { members: 1, on: true, boost: 1, solo: false }; }); renderAll(); save(); ensureSamples(); },
-  setAllMembers(n) { Object.values(state.parts).forEach(p => { p.members = clamp(n, 1, 6); }); renderAll(); syncStage(); applyEnsemble(); save(); },
-  maxAll() { Object.entries(state.parts).forEach(([id, p]) => { p.members = PART_BY_ID[id].max; }); renderAll(); syncStage(); applyEnsemble(); save(); },
+  setAllMembers(n) { Object.values(state.parts).forEach(p => { p.members = clamp(n, 1, 6); }); renderAll(); syncStage(); applyPartsToSeq(); applyEnsemble(); save(); },
+  maxAll() { Object.entries(state.parts).forEach(([id, p]) => { p.members = PART_BY_ID[id].max; }); renderAll(); syncStage(); applyPartsToSeq(); applyEnsemble(); save(); },
   ensemble: ensembleNow,
   setInfinite, setAllPieces, secretModal,
   energyValue() { return energy; },
