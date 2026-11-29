@@ -1,11 +1,11 @@
-/* ===== 그랜드 오케스트라 — game.js =====
-   상태·성장·합주 편성·공연 루프·저장·UI */
+/* ===== 그랜드 오케스트라 v1.2 — game.js =====
+   상태·성장·합주 편성·무한 연주·저장·UI */
 import { PARTS, PART_BY_ID, PIECES, PIECE_BY_ID, HALLS, ROLE_LABEL } from './data.js';
 import { OrchestraAudio, Sequencer } from './audio.js';
 import { Stage } from './scene.js';
 
 const $ = (id) => document.getElementById(id);
-const SAVE_KEY = 'grandOrchestra.v1.0';
+const SAVE_KEY = 'grandOrchestra.v1.2';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const fmt = (n) => Math.round(n).toLocaleString('ko-KR');
 
@@ -14,20 +14,21 @@ function defaultState() {
   const parts = {};
   PARTS.forEach(p => { if (p.start) parts[p.id] = { members: p.start, on: true, boost: 1, solo: false }; });
   return {
-    v: 1, gold: 220, fame: 0, hall: 0, parts,
-    pieces: ['fate'], piece: 'fate', bpm: {}, dyn: 58, best: {}, shows: 0, tutorial: false,
+    v: 2, gold: 220, fame: 0, hall: 0, parts,
+    pieces: ['fate'], piece: 'fate', bpm: {}, dyn: 58, shows: 0, tutorial: false,
+    inf: false, allPieces: false, goldBefore: null, fameBefore: null, piecesBefore: null,
   };
 }
 function loadState() {
   const base = defaultState();
   try {
-    const raw = localStorage.getItem(SAVE_KEY);
+    // v1.1 저장과 호환
+    const raw = localStorage.getItem(SAVE_KEY) || localStorage.getItem('grandOrchestra.v1.0');
     if (!raw) return base;
     const s = JSON.parse(raw);
     if (!s || typeof s !== 'object') return base;
     const merged = { ...base, ...s };
     merged.parts = { ...base.parts, ...(s.parts || {}) };
-    // 잠금 상태 보정
     Object.keys(merged.parts).forEach(id => {
       const p = merged.parts[id]; if (!p || !PART_BY_ID[id]) { delete merged.parts[id]; return; }
       p.members = clamp(parseInt(p.members, 10) || 1, 1, PART_BY_ID[id].max);
@@ -41,7 +42,8 @@ function loadState() {
     merged.fame = Math.max(0, Math.round(+merged.fame || 0));
     merged.hall = clamp(parseInt(merged.hall, 10) || 0, 0, HALLS.length - 1);
     merged.shows = Math.max(0, parseInt(merged.shows, 10) || 0);
-    merged.best = merged.best && typeof merged.best === 'object' ? merged.best : {};
+    merged.inf = !!merged.inf;
+    merged.allPieces = !!merged.allPieces;
     return merged;
   } catch (e) { return base; }
 }
@@ -52,6 +54,32 @@ function save() {
   saveTimer = setTimeout(() => {
     try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch (e) { }
   }, 250);
+}
+
+/* ── 비밀 모드: 돈 무한 / 곡 전부 잠금해제 ── */
+function hasGold(n) { return state.inf || state.gold >= n; }
+function payGold(n) { if (!state.inf) state.gold -= n; }
+function hasFame(n) { return state.inf || state.fame >= n; }
+function setInfinite(on) {
+  if (on && !state.inf) { state.goldBefore = state.gold; state.fameBefore = state.fame; }
+  state.inf = !!on;
+  if (!on && state.goldBefore != null) { state.gold = state.goldBefore; state.fame = state.fameBefore; }
+  state.goldBefore = on ? state.goldBefore : null;
+  save(); renderAll();
+}
+function setAllPieces(on) {
+  if (on && !state.allPieces) {
+    state.piecesBefore = state.pieces.slice();
+    state.pieces = PIECES.map(p => p.id);
+  } else if (!on && state.allPieces) {
+    const back = (state.piecesBefore || ['fate']).filter(id => PIECE_BY_ID[id]);
+    state.pieces = back.length ? back : ['fate'];
+    if (!state.pieces.includes('fate')) state.pieces.unshift('fate');
+    if (!state.pieces.includes(state.piece)) state.piece = 'fate';
+    state.piecesBefore = null;
+  }
+  state.allPieces = !!on;
+  save(); renderAll(); applyPartsToSeq();
 }
 
 /* ── 오디오 / 무대 ── */
@@ -75,14 +103,13 @@ try {
 /* ── 시퀀서 ── */
 const visQ = [], beatQ = [];
 const seq = new Sequencer(audio, {
-  onNote: (e) => { if (visQ.length < 200) visQ.push(e); },
-  onBeat: (e) => { if (beatQ.length < 40) beatQ.push(e); },
+  onNote: (e) => { if (visQ.length < 240) visQ.push(e); },
+  onBeat: (e) => { if (beatQ.length < 60) beatQ.push(e); },
 });
 
 function liveParts() {
   return PARTS.filter(p => state.parts[p.id]).map(p => {
     const s = state.parts[p.id];
-    // role을 빼고 넘기면 audio.js의 편곡기가 파트를 알아보지 못해 무음이 된다
     return { id: p.id, role: p.role, on: s.on, unlocked: true, members: s.members, boost: s.boost, solo: s.solo };
   });
 }
@@ -97,57 +124,45 @@ function soloActive() { return liveParts().some(p => p.solo); }
 function gainOf(p) {
   if (soloActive() && !p.solo) return 0;
   const b = p.boost >= 3 ? 1.7 : p.boost === 2 ? 1.32 : 1;
-  return (0.42 + p.members * 0.085) * b;
+  // 단원이 많을수록 합주 음량도 커진다
+  return (0.52 + p.members * 0.062) * b;
+}
+function ensembleNow() {
+  const on = liveParts().filter(p => p.on);
+  return { count: on.length, members: on.reduce((a, p) => a + p.members, 0) };
+}
+function applyEnsemble() {
+  const e = ensembleNow();
+  if (stage) stage.setEnsemble(e.count, e.members);
+  audio.setGrand(stage ? stage.grand : clamp((e.count - 3) / 13, 0, 1) * 0.55 + clamp((e.members - 5) / 32, 0, 1) * 0.45);
+  return e;
 }
 
-/* ── 박자 시계 ── */
-const beat = { last: 0, interval: 0.6, count: 0, bar: 0, beats: 4, idle: 0, nextIdle: 0 };
-function nowT() { return audio.ctx ? audio.ctx.currentTime : performance.now() / 1000; }
-function currentPiece() { return PIECE_BY_ID[state.piece] || PIECES[0]; }
-function currentBpm() { return state.bpm[state.piece] || currentPiece().bpm; }
-
-/* ── 합주 상태 ── */
-const perf = { active: false, mode: 'show', start: 0, duration: 45, bars: 0, lastBar: -1, practiceGold: 0 };
-let energy = 0.15;   // 무대 조명 밝기용 내부 값(화면 게이지 없음)
-
-/* 연주 완성도: 선율·저음·화음·리듬이 고루 차고, 단원이 많고 강화가 높을수록 올라간다 */
-const CORE_ROLES = ['melody', 'bass', 'harmony', 'rhythm'];
-function showQuality() {
-  const parts = liveParts().filter(p => p.on);
-  if (!parts.length) return 0;
-  const roles = new Set(parts.map(p => p.role));
-  const roleCov = CORE_ROLES.filter(r => roles.has(r)).length / CORE_ROLES.length;
-  const total = parts.reduce((a, p) => a + p.members, 0);
-  const size = clamp((total - 6) / 26, 0, 1);
-  const boost = parts.reduce((a, p) => a + (p.boost - 1) * p.members, 0) / Math.max(1, total) / 2;
-  const solo = soloActive() ? 0.05 : 0;
-  return clamp(roleCov * 0.45 + size * 0.45 + boost * 0.1 + solo, 0, 1);
-}
-function starsFor(q) { return q >= 0.85 ? 5 : q >= 0.68 ? 4 : q >= 0.5 ? 3 : q >= 0.32 ? 2 : 1; }
-function qualityHint(q) {
-  const parts = liveParts().filter(p => p.on);
-  const roles = new Set(parts.map(p => p.role));
-  const missing = CORE_ROLES.filter(r => !roles.has(r));
-  const label = { melody: '선율', bass: '저음', harmony: '화음', rhythm: '리듬' };
-  if (missing.length) return `${missing.map(r => label[r]).join('·')} 파트를 더하면 완성도가 올라갑니다.`;
-  const total = parts.reduce((a, p) => a + p.members, 0);
-  if (total < 18) return '단원을 더 모으면 합주가 두터워집니다.';
-  if (q < 0.85) return '강화와 솔로를 섞으면 완성도가 한 단계 더 올라갑니다.';
-  return '완벽한 편성입니다. 공연을 시작하세요.';
-}
-
-/* ── 오디오 보장 ── */
+/* ── 오디오 보장 / 샘플 준비 ── */
 let audioStarting = null;
 function ensureAudio() {
   if (audio.ctx && audio.ctx.state === 'running') return Promise.resolve(audio.ctx);
   if (!audioStarting) {
     audioStarting = audio.ensure().then(() => {
       audio.setDynamics(state.dyn / 100);
+      applyEnsemble();
       audioStarting = null;
       return audio.ctx;
     }).catch(e => { audioStarting = null; throw e; });
   }
   return audioStarting;
+}
+let sampleJob = null;
+function ensureSamples() {
+  const ids = PARTS.filter(p => state.parts[p.id]).map(p => p.id);
+  if (!ids.length) return Promise.resolve();
+  if (!sampleJob) {
+    sampleJob = audio.prepare(ids).catch(() => null).then(() => {
+      sampleJob = null;
+      window.__samplesReady = audio.sampleStats;
+    });
+  }
+  return sampleJob;
 }
 
 /* ── 액션 ── */
@@ -161,7 +176,7 @@ function toast(msg, ms = 2200) {
 function setPart(id, patch) {
   const p = state.parts[id]; if (!p) return;
   Object.assign(p, patch);
-  save(); syncStage(); applyPartsToSeq(); renderPlay(); renderMembers(); renderStats(); renderEnsemble();
+  save(); syncStage(); applyPartsToSeq(); renderPlay(); renderMembers(); renderStats(); applyEnsemble();
 }
 function togglePart(id) { const p = state.parts[id]; if (p) setPart(id, { on: !p.on }); }
 function toggleSolo(id) {
@@ -169,23 +184,26 @@ function toggleSolo(id) {
   const any = soloActive();
   if (!any) { PARTS.forEach(q => { if (state.parts[q.id]) state.parts[q.id].solo = (q.id === id); }); }
   else { p.solo = !p.solo; }
-  save(); syncStage(); applyPartsToSeq(); renderPlay(); renderEnsemble();
+  save(); syncStage(); applyPartsToSeq(); renderPlay(); applyEnsemble();
 }
 function cycleBoost(id) {
   const p = state.parts[id]; if (!p) return;
   setPart(id, { boost: p.boost >= 3 ? 1 : p.boost + 1 });
-  applyPartsToSeq();
 }
-function applyPartsToSeq() { if (seq.running) seq.setParts(liveParts()); }
+function applyPartsToSeq() { if (seq.running) seq.setParts(liveParts()); stageBeatParams(); }
+function stageBeatParams() {
+  if (stage) { stage.setBpm(currentBpm()); stage.setDynamics(state.dyn / 100); }
+}
 
 function memberCost(def, members) { return Math.round((def.cost ? def.cost * 0.52 : 78) * (0.8 + members * 0.62)); }
 
 function unlockPart(id) {
   const def = PART_BY_ID[id]; if (!def || state.parts[id]) return;
-  if (state.gold < def.cost) { toast('골드가 부족합니다.'); return; }
-  state.gold -= def.cost;
+  if (!hasGold(def.cost)) { toast('골드가 부족합니다.'); return; }
+  payGold(def.cost);
   state.parts[id] = { members: 1, on: true, boost: 1, solo: false };
-  save(); syncStage(); applyPartsToSeq(); renderAll();
+  save(); syncStage(); applyPartsToSeq(); renderAll(); applyEnsemble();
+  ensureSamples();
   toast(`${def.name} 단원이 무대에 올랐습니다!`);
   if (audio.ctx) audio.ding('ok');
   if (stage) stage.note(id, 0.9);
@@ -195,119 +213,82 @@ function addMember(id) {
   if (!def || !p) return;
   if (p.members >= def.max) { toast('이 파트는 최대 인원입니다.'); return; }
   const cost = memberCost(def, p.members);
-  if (state.gold < cost) { toast('골드가 부족합니다.'); return; }
-  state.gold -= cost; p.members++;
-  save(); syncStage(); applyPartsToSeq(); renderAll();
+  if (!hasGold(cost)) { toast('골드가 부족합니다.'); return; }
+  payGold(cost); p.members++;
+  save(); syncStage(); applyPartsToSeq(); renderAll(); applyEnsemble();
   toast(`${def.name} +1 단원 (${p.members}/${def.max})`);
 }
 function selectPiece(id) {
-  if (!state.pieces.includes(id)) { return; }
-  if (perf.active) { stopPerformance(true); toast('공연을 중단하고 곡을 바꿨습니다.'); }
+  if (!state.pieces.includes(id)) return;
   state.piece = id;
   if (!state.bpm[id]) state.bpm[id] = PIECE_BY_ID[id].bpm;
-  save(); renderAll(); applyPartsToSeq();
+  save();
+  if (perf.active) seq.setPiece(PIECE_BY_ID[id], state.bpm[id]);
+  renderAll(); stageBeatParams();
+  if (perf.active) toast(`『${PIECE_BY_ID[id].title}』로 이어서 연주합니다`, 1600);
 }
 function unlockPiece(id) {
   const piece = PIECE_BY_ID[id]; if (!piece || state.pieces.includes(id)) return;
-  if (state.fame < piece.fameReq) { toast(`명성 ${piece.fameReq} 필요`); return; }
-  if (state.gold < piece.cost) { toast('골드가 부족합니다.'); return; }
-  state.gold -= piece.cost; state.pieces.push(id);
+  if (!hasFame(piece.fameReq)) { toast(`명성 ${piece.fameReq} 필요`); return; }
+  if (!hasGold(piece.cost)) { toast('골드가 부족합니다.'); return; }
+  payGold(piece.cost); state.pieces.push(id);
   save(); renderAll(); toast(`『${piece.title}』 레퍼토리 해금!`);
 }
 function upgradeHall() {
   const next = HALLS[state.hall + 1];
   if (!next) { toast('이미 최고 등급 콘서트홀입니다.'); return; }
-  if (state.fame < next.fameReq) { toast(`명성 ${next.fameReq} 필요`); return; }
-  if (state.gold < next.cost) { toast('골드가 부족합니다.'); return; }
-  state.gold -= next.cost; state.hall++;
-  if (stage) { stage.setHall(state.hall); }
-  save(); renderAll();
+  if (!hasFame(next.fameReq)) { toast(`명성 ${next.fameReq} 필요`); return; }
+  if (!hasGold(next.cost)) { toast('골드가 부족합니다.'); return; }
+  payGold(next.cost); state.hall++;
+  if (stage) { stage.setHall(state.hall); stage._stage(); stage._conductor(); }
+  save(); renderAll(); applyEnsemble();
   toast(`${next.name}으로 이전했습니다!`);
   if (audio.ctx) audio.applause(0.8);
 }
 
-/* ── 공연 ── */
-async function startPerformance(mode = 'show') {
+/* ── 연주 (멈출 때까지 계속) ── */
+const perf = { active: false, start: 0, bars: 0, lastBar: -1 };
+function nowT() { return audio.ctx ? audio.ctx.currentTime : performance.now() / 1000; }
+function currentPiece() { return PIECE_BY_ID[state.piece] || PIECES[0]; }
+function currentBpm() { return state.bpm[state.piece] || currentPiece().bpm; }
+
+async function startPerformance() {
   if (perf.active) return;
   try { await ensureAudio(); } catch (e) { toast('이 브라우저에서 소리를 낼 수 없습니다.'); return; }
-  const parts = liveParts();
-  if (!parts.some(p => p.on)) {
-    if (state.parts.violin) state.parts.violin.on = true;
+  if (!liveParts().some(p => p.on)) {
+    if (state.parts.violin) { state.parts.violin.on = true; renderAll(); }
     else { toast('먼저 단원을 해금하세요.'); return; }
   }
+  ensureSamples();
   const piece = currentPiece();
-  if (perf.active) return;
-  perf.active = true; perf.mode = mode; perf.start = nowT();
-  perf.duration = mode === 'show' ? 45 : 0;
-  perf.bars = 0; perf.lastBar = -1; perf.practiceGold = 0;
-  beat.last = nowT() + 0.12;
-  beat.interval = 60 / currentBpm();
-  beat.beats = piece.beats;
+  perf.active = true; perf.start = nowT(); perf.bars = 0; perf.lastBar = -1;
   audio.setDynamics(state.dyn / 100);
+  applyEnsemble();
+  stageBeatParams();
   seq.start(piece, currentBpm(), liveParts(), gainOf);
   if (stage) stage.setPlaying(true);
   updatePlayBtn();
   $('stageHint').classList.add('hide');
-  if (mode === 'show') toast('공연 시작 — 관객이 숨을 죽입니다', 2200);
-  else toast('자유 연습 — 템포와 다이내믹을 마음껏 시험해 보세요', 2600);
+  toast('연주 시작 — 멈출 때까지 계속됩니다', 2400);
 }
 
 function stopPerformance(silent = false) {
   if (!perf.active) return;
   seq.stop();
   if (stage) stage.setPlaying(false);
-  const wasShow = perf.mode === 'show';
-  const q = showQuality();
   perf.active = false;
   updatePlayBtn();
-  if (silent) return;
-  if (wasShow) finishShow(q);
-  else {
-    toast(`연습 종료 · 연주 완성도 ${Math.round(q * 100)}% (별 ${starsFor(q)}개 예상)`, 3200);
-    if (perf.practiceGold > 0) toast(`연습 보상 +${perf.practiceGold} 골드`, 2600);
-    renderAll();
+  if (!silent) {
+    if (audio.ctx) audio.applause(0.5);
+    if (stage) { stage.applaud(); for (let i = 0; i < 4; i++) stage.beat(1); }
+    toast(`연주를 멈췄습니다 · ${ensembleNow().members}명 편성`, 2200);
   }
-}
-
-function finishShow(q) {
-  const stars = starsFor(q);
-  const hallMult = HALLS[state.hall].mult;
-  const starMult = 0.72 + stars * 0.13;
-  const gold = Math.max(20, Math.round((40 + q * 150) * hallMult * starMult));
-  const fame = Math.max(1, Math.round(gold * 0.2 + stars * 2.2));
-  state.gold += gold; state.fame += fame; state.shows++;
-  const piece = currentPiece();
-  const prev = state.best[piece.id] || 0;
-  if (stars > prev) state.best[piece.id] = stars;
-  const parts = liveParts().filter(p => p.on);
-  const members = parts.reduce((a, p) => a + p.members, 0);
-  save();
-  if (audio.ctx) audio.applause(stars / 5);
-  if (stage) { stage.applaud(); stage.setHeat(1); for (let i = 0; i < 6; i++) stage.beat(1); }
-  renderAll();
-  const starsHtml = [1, 2, 3, 4, 5].map(i => `<i data-s="${i}">★</i>`).join('');
-  showModal(`
-    <div style="text-align:center">
-      <div style="font-size:10px;letter-spacing:.22em;color:var(--gold)">공연 종료 · ${HALLS[state.hall].name}</div>
-      <h2 class="serif" style="margin-top:6px">${piece.title}</h2>
-      <div class="result-stars">${starsHtml}</div>
-      <div class="lead" style="margin-bottom:0">관객 기립 박수 · 연주 완성도 ${Math.round(q * 100)}% · ${parts.length}파트 ${members}명</div>
-    </div>
-    <div class="rew">
-      <div><b>+${fmt(gold)}</b><span>골드</span></div>
-      <div><b>+${fmt(fame)}</b><span>명성</span></div>
-    </div>
-    <button class="btn gold wide" data-act="close">감사합니다, 앙코르!</button>
-  `);
-  document.querySelectorAll('.result-stars i').forEach((el, i) => {
-    setTimeout(() => { if (i < stars) el.classList.add('on'); }, 160 + i * 170);
-  });
 }
 
 function updatePlayBtn() {
   const b = $('playBtn');
-  if (perf.active) { b.textContent = perf.mode === 'show' ? '■ 공연 중지' : '■ 연습 종료'; b.classList.add('stop'); }
-  else { b.textContent = perf.mode === 'show' ? '▶ 공연 시작' : '▶ 연습 시작'; b.classList.remove('stop'); }
+  if (perf.active) { b.textContent = '■ 연주 중지'; b.classList.add('stop'); }
+  else { b.textContent = '▶ 연주 시작'; b.classList.remove('stop'); }
 }
 
 /* ── 모달 ── */
@@ -321,13 +302,13 @@ $('modal').addEventListener('click', (e) => { if (e.target.id === 'modal') close
 function helpModal() {
   showModal(`
     <h2 class="serif">연주 안내</h2>
-    <div class="lead">웅장한 3D 콘서트홀에서 단원을 모으고, 파트를 조율해 나만의 오케스트라를 완성하세요.</div>
+    <div class="lead">3D 콘서트홀에서 단원을 모으고, 파트를 조율해 나만의 오케스트라를 완성하세요.</div>
     <ul>
-      <li><b>파트</b> — 악기별 ON/OFF·솔로·강화(1~3단계)로 합주를 조합합니다. 저음·화음·리듬이 고루 차면 <b>연주 완성도</b>가 올라갑니다.</li>
-      <li><b>연주 완성도</b> — 하단에 표시됩니다. 공연을 마치면 이 값으로 별점과 보상(골드·명성)이 정해집니다.</li>
+      <li><b>연주</b> — <b>연주 시작</b>을 누르면 <b>연주 중지</b>까지 곡이 계속 이어집니다. 연주 중에 곡·단원·파트를 바꿔도 멈추지 않고 바로 반영됩니다.</li>
+      <li><b>파트</b> — 악기별 ON/OFF·솔로·강화(1~3단계)로 합주를 조합합니다. 단원이 늘수록 실제 섹션처럼 소리가 두터워지고 무대도 화려해집니다.</li>
       <li><b>템포·다이내믹</b> — BPM과 p~ff 셈여림을 실시간으로 바꿔 합주를 다듬습니다.</li>
       <li><b>병맛 스페셜</b> — 고무 닭, 냄비 뚜껑 심벌즈, 삑사리 리코더, 혼신의 트라이앵글, 선풍기 콰이어까지. 진지한 클래식에 섞어보세요.</li>
-      <li><b>성장</b> — 보상으로 단원 해금, 인원 증원, 레퍼토리, 콘서트홀 등급을 올립니다. 진행은 자동 저장됩니다.</li>
+      <li><b>성장</b> — 공연 보상으로 단원 해금·증원, 레퍼토리, 콘서트홀 등급을 올립니다. 진행은 자동 저장됩니다.</li>
       <li><b>카메라</b> — 무대를 드래그해 회전, 휠·핀치로 확대. 상단의 객석/무대/조감 버튼으로 시점 전환.</li>
     </ul>
     <div style="display:flex;gap:8px">
@@ -337,10 +318,26 @@ function helpModal() {
   `);
 }
 
+/* 비밀 패널 — 골드 배지를 5번 연타하면 열린다 */
+function secretModal() {
+  const row = (act, on, title, sub) => `
+    <div class="card" style="align-items:center">
+      <div class="cm"><div class="ct">${title}</div><div class="cd">${sub}</div></div>
+      <button class="sw ${on ? 'on' : ''}" data-act="${act}"><i></i><span>${on ? 'ON' : 'OFF'}</span></button>
+    </div>`;
+  showModal(`
+    <div style="font-size:10px;letter-spacing:.22em;color:var(--gold)">SECRET</div>
+    <h2 class="serif" style="font-size:19px;margin:4px 0 12px">비밀 설정</h2>
+    ${row('tog-inf', state.inf, '돈 무한', state.inf ? '골드·명성 ∞ · 해금 비용 없음' : '일반 골드·명성으로 동작 중')}
+    ${row('tog-pieces', state.allPieces, '곡 전부 잠금해제', state.allPieces ? '레퍼토리 5곡 모두 열림' : '해금한 곡만 연주 가능')}
+    <button class="btn ghost wide" data-act="close" style="margin-top:6px">닫기</button>
+  `);
+}
+
 /* ── 렌더 ── */
 function renderStats() {
-  $('goldVal').textContent = fmt(state.gold);
-  $('fameVal').textContent = fmt(state.fame);
+  $('goldVal').textContent = state.inf ? '∞' : fmt(state.gold);
+  $('fameVal').textContent = state.inf ? '∞' : fmt(state.fame);
   $('hallVal').textContent = HALLS[state.hall].name;
   const p = currentPiece();
   $('npMood').textContent = p.mood;
@@ -351,6 +348,7 @@ function renderStats() {
   $('bpmRange').value = bpm;
   $('dynRange').value = state.dyn;
   $('dynVal').textContent = dynLabel(state.dyn);
+  const g = $('goldChip'); if (g) g.classList.toggle('inf', state.inf);
 }
 function dynLabel(v) {
   if (v < 22) return 'pp'; if (v < 40) return 'p'; if (v < 58) return 'mp';
@@ -379,8 +377,9 @@ function renderPlay() {
   const classic = PARTS.filter(p => !p.goofy && state.parts[p.id]);
   const goofy = PARTS.filter(p => p.goofy && state.parts[p.id]);
   const locked = PARTS.filter(p => !state.parts[p.id]);
+  const e = ensembleNow();
   let html = '';
-  html += `<div class="sec-title"><b>파트</b> ${classic.length + goofy.length}개 편성</div>`;
+  html += `<div class="sec-title"><b>파트</b> ${classic.length + goofy.length}개 · ${e.members}명</div>`;
   html += classic.map(partRow).join('');
   if (goofy.length) {
     html += `<div class="sec-title" style="margin-top:14px"><b style="color:#f0a79f">병맛 스페셜</b> 진지한 턱시도</div>`;
@@ -392,11 +391,8 @@ function renderPlay() {
       <div class="cd">단원 탭에서 새 악기를 해금하고 무대를 채우세요.</div></div>
       <button class="btn" data-act="tab" data-tab="members">단원</button></div>`;
   }
-  const q = showQuality();
-  html += `<div class="sec-title" style="margin-top:14px"><b>연주 완성도</b> ${Math.round(q * 100)}%</div>
-    <div class="card"><div class="ce">🎼</div><div class="cm">
-      <div class="ct">예상 별점 <span class="stars">${'★'.repeat(starsFor(q))}${'☆'.repeat(5 - starsFor(q))}</span></div>
-      <div class="cd">${qualityHint(q)}</div></div></div>`;
+  html += `<div class="lead" style="font-size:11px;color:var(--muted);margin-top:12px;line-height:1.6">
+    연주는 <b style="color:var(--gold-2)">연주 중지</b>를 누를 때까지 이어집니다. 연주 중에도 파트를 바꿀 수 있어요.</div>`;
   $('tab-play').innerHTML = html;
 }
 
@@ -404,7 +400,7 @@ function renderMembers() {
   const cards = PARTS.map(p => {
     const s = state.parts[p.id];
     if (!s) {
-      const can = state.gold >= p.cost;
+      const can = hasGold(p.cost);
       return `<div class="card locked">
         <div class="ce">${p.emoji}</div>
         <div class="cm"><div class="ct">${p.name}${p.goofy ? '<span class="tag">B급</span>' : ''}</div>
@@ -423,7 +419,7 @@ function renderMembers() {
         <div class="cd">${p.desc}</div></div>
       <div style="text-align:right">
         <div class="price">${s.members}/${p.max}명</div>
-        <button class="btn" style="margin-top:6px" data-act="addmember" data-part="${p.id}" ${full || state.gold < cost ? 'disabled' : ''}>
+        <button class="btn" style="margin-top:6px" data-act="addmember" data-part="${p.id}" ${full || !hasGold(cost) ? 'disabled' : ''}>
           ${full ? '최대' : '+1 · ◈' + fmt(cost)}
         </button>
       </div>
@@ -432,7 +428,7 @@ function renderMembers() {
   $('tab-members').innerHTML = `
     <div class="sec-title"><b>단원 해금 · 증원</b></div>
     <div class="lead" style="font-size:11px;color:var(--muted);margin:-2px 0 10px;line-height:1.6">
-      인원이 늘수록 소리가 풍성해지고 무대의 단원이 늘어납니다. 병맛 단원도 똑같이 연미복을 입고 스포트라이트를 받습니다.</div>
+      인원이 늘수록 실제 섹션처럼 소리가 두터워지고 무대의 단원이 늘어납니다. 병맛 단원도 똑같이 연미복을 입고 스포트라이트를 받습니다.</div>
     ${cards}`;
 }
 
@@ -440,14 +436,13 @@ function renderRepo() {
   const html = PIECES.map(p => {
     const owned = state.pieces.includes(p.id);
     const on = state.piece === p.id;
-    const best = state.best[p.id] || 0;
     if (owned) {
       return `<button class="piece ${on ? 'on' : ''}" data-act="piece" data-piece="${p.id}">
-        <div class="pt"><span>${p.title}</span><span class="stars">${'★'.repeat(best)}${'☆'.repeat(5 - best)}</span></div>
-        <div class="ps">${p.sub} · ${p.key} · ${p.bpm} BPM${on ? ' · <b style="color:var(--gold-2)">연주 중</b>' : ''}</div>
+        <div class="pt"><span>${p.title}</span><span style="font-size:10.5px;color:var(--muted)">${p.bpm} BPM</span></div>
+        <div class="ps">${p.sub} · ${p.key}${on ? ' · <b style="color:var(--gold-2)">연주 중</b>' : ''}</div>
       </button>`;
     }
-    const okFame = state.fame >= p.fameReq, okGold = state.gold >= p.cost;
+    const okFame = hasFame(p.fameReq), okGold = hasGold(p.cost);
     return `<div class="piece">
       <div class="pt"><span style="color:var(--muted)">${p.title}</span><span class="price">◈ ${fmt(p.cost)}</span></div>
       <div class="ps">${p.sub} · ${p.key}</div>
@@ -456,45 +451,37 @@ function renderRepo() {
     </div>`;
   }).join('');
   $('tab-repo').innerHTML = `<div class="sec-title"><b>레퍼토리</b> ${state.pieces.length}/${PIECES.length}곡</div>${html}
-    <div class="lead" style="font-size:11px;color:var(--muted);margin-top:8px;line-height:1.6">곡마다 조성·박자·템포가 다릅니다. 병맛 단원을 켜면 같은 곡도 전혀 다른 공연이 됩니다.</div>`;
+    <div class="lead" style="font-size:11px;color:var(--muted);margin-top:8px;line-height:1.6">곡마다 조성·박자·템포가 다릅니다. 연주 중에 곡을 바꾸면 다음 마디부터 이어집니다.</div>`;
 }
 
 function renderHall() {
   const h = HALLS[state.hall], next = HALLS[state.hall + 1];
   const rows = HALLS.map((x, i) => `<div class="card" style="${i === state.hall ? 'border-color:rgba(242,215,149,.6);background:rgba(217,178,95,.1)' : i > state.hall ? 'opacity:.5' : ''}">
       <div class="ce">${i === state.hall ? '🏛' : i > state.hall ? '🔒' : '✓'}</div>
-      <div class="cm"><div class="ct">${x.name}</div><div class="cd">${x.sub} · 관객 ${fmt(x.cap)}석 · 보상 ×${x.mult.toFixed(2)}</div></div>
+      <div class="cm"><div class="ct">${x.name}</div><div class="cd">${x.sub} · 관객 ${fmt(x.cap)}석 · 규모 ×${x.mult.toFixed(2)}</div></div>
     </div>`).join('');
   let up = '';
   if (next) {
-    const ok = state.fame >= next.fameReq && state.gold >= next.cost;
+    const ok = hasFame(next.fameReq) && hasGold(next.cost);
     up = `<button class="btn gold wide" data-act="hallup" ${ok ? '' : 'disabled'} style="margin-top:6px">
       ${next.name}으로 이전 · ◈${fmt(next.cost)} / ★${next.fameReq}</button>
-      ${ok ? '' : `<div class="lead" style="text-align:center;font-size:10.5px;margin:6px 0 0">${state.fame < next.fameReq ? `명성 ${next.fameReq - state.fame} 부족` : `골드 ${fmt(next.cost - state.gold)} 부족`}</div>`}`;
+      ${ok ? '' : `<div class="lead" style="text-align:center;font-size:10.5px;margin:6px 0 0">${hasFame(next.fameReq) ? `골드 ${fmt(next.cost - state.gold)} 부족` : `명성 ${next.fameReq - state.fame} 부족`}</div>`}`;
   } else {
-    up = `<div class="lead" style="text-align:center;font-size:11px">최고 등급 콘서트홀입니다. 보상 ×${h.mult.toFixed(2)}</div>`;
+    up = `<div class="lead" style="text-align:center;font-size:11px">최고 등급 콘서트홀입니다.</div>`;
   }
   $('tab-hall').innerHTML = `<div class="sec-title"><b>콘서트홀</b> ${h.name}</div>
     <div class="card" style="flex-direction:column;align-items:flex-start;gap:4px">
       <div class="ct" style="font-size:14px">${h.name}</div>
-      <div class="cd">관객 정원 ${fmt(h.cap)}석 · 공연 보상 ×${h.mult.toFixed(2)} · 지금까지 공연 ${state.shows}회</div>
+      <div class="cd">관객 정원 ${fmt(h.cap)}석 · 연주 ${state.shows}회</div>
     </div>
     ${up}
     <div class="sec-title" style="margin-top:16px"><b>등급</b></div>${rows}`;
 }
 
-function renderEnsemble() {
-  const parts = liveParts().filter(p => p.on);
-  const members = parts.reduce((a, p) => a + p.members, 0);
-  const q = showQuality();
-  $('ensParts').textContent = parts.length;
-  $('ensMembers').textContent = members;
-  $('qualityFill').style.width = (q * 100).toFixed(1) + '%';
-  $('qualityVal').textContent = Math.round(q * 100) + '%';
-  $('ensBeat').textContent = `${currentPiece().beats}/4`;
+function renderAll() {
+  renderStats(); renderPlay(); renderMembers(); renderRepo(); renderHall();
+  syncStage(); applyEnsemble();
 }
-
-function renderAll() { renderStats(); renderPlay(); renderMembers(); renderRepo(); renderHall(); renderEnsemble(); syncStage(); }
 
 /* ── 이벤트 ── */
 document.addEventListener('click', (e) => {
@@ -503,19 +490,23 @@ document.addEventListener('click', (e) => {
   const act = el.dataset.act;
   const id = el.dataset.part, pid = el.dataset.piece;
   switch (act) {
-    case 'toggle': ensureAudio(); togglePart(id); break;
-    case 'solo': ensureAudio(); toggleSolo(id); break;
-    case 'boost': ensureAudio(); cycleBoost(id); break;
-    case 'unlock': ensureAudio(); unlockPart(id); break;
+    case 'toggle': ensureAudio(); ensureSamples(); togglePart(id); break;
+    case 'solo': ensureAudio(); ensureSamples(); toggleSolo(id); break;
+    case 'boost': ensureAudio(); ensureSamples(); cycleBoost(id); break;
+    case 'unlock': ensureAudio(); ensureSamples(); unlockPart(id); break;
     case 'addmember': addMember(id); break;
-    case 'piece': ensureAudio(); selectPiece(pid); break;
+    case 'piece': ensureAudio(); ensureSamples(); selectPiece(pid); break;
     case 'unlockpiece': unlockPiece(pid); break;
     case 'hallup': upgradeHall(); break;
     case 'tab': switchTab(el.dataset.tab); break;
     case 'close': closeModal(); break;
+    case 'tog-inf': setInfinite(!state.inf); secretModal(); break;
+    case 'tog-pieces': setAllPieces(!state.allPieces); secretModal(); break;
     case 'reset':
       if (confirm('진행 상황을 모두 지우고 처음부터 시작할까요?')) {
-        localStorage.removeItem(SAVE_KEY); state = defaultState(); closeModal(); renderAll(); toast('새로운 시즌을 시작합니다.');
+        localStorage.removeItem(SAVE_KEY); localStorage.removeItem('grandOrchestra.v1.0');
+        state = defaultState(); closeModal(); renderAll();
+        toast('새로운 시즌을 시작합니다.');
       }
       break;
   }
@@ -536,124 +527,82 @@ $('helpBtn').addEventListener('click', helpModal);
 
 $('playBtn').addEventListener('click', () => {
   if (perf.active) stopPerformance();
-  else startPerformance(perf.mode);
+  else startPerformance();
 });
 
-document.querySelectorAll('.mode-row button').forEach(b => b.addEventListener('click', () => {
-  if (perf.active) return;
-  perf.mode = b.dataset.mode;
-  document.querySelectorAll('.mode-row button').forEach(x => x.classList.toggle('on', x === b));
-  updatePlayBtn();
-}));
+/* 골드 배지 5연타 → 비밀 패널 */
+(() => {
+  const chip = $('goldChip');
+  if (!chip) return;
+  let taps = [];
+  chip.addEventListener('click', () => {
+    const now = performance.now();
+    taps = taps.filter(t => now - t < 2200);
+    taps.push(now);
+    if (taps.length >= 5) { taps = []; secretModal(); }
+  });
+})();
 
 $('bpmRange').addEventListener('input', (e) => {
   const v = clamp(parseInt(e.target.value, 10) || 96, 50, 180);
-  state.bpm[state.piece] = v; $('bpmVal').textContent = v; seq.setBpm(v); save();
+  state.bpm[state.piece] = v; $('bpmVal').textContent = v; seq.setBpm(v); if (stage) stage.setBpm(v); save();
 });
 $('bpmUp').addEventListener('click', () => {
   const v = clamp(currentBpm() + 4, 50, 180);
-  state.bpm[state.piece] = v; $('bpmRange').value = v; $('bpmVal').textContent = v; seq.setBpm(v); save();
+  state.bpm[state.piece] = v; $('bpmRange').value = v; $('bpmVal').textContent = v; seq.setBpm(v); if (stage) stage.setBpm(v); save();
 });
 $('bpmDown').addEventListener('click', () => {
   const v = clamp(currentBpm() - 4, 50, 180);
-  state.bpm[state.piece] = v; $('bpmRange').value = v; $('bpmVal').textContent = v; seq.setBpm(v); save();
+  state.bpm[state.piece] = v; $('bpmRange').value = v; $('bpmVal').textContent = v; seq.setBpm(v); if (stage) stage.setBpm(v); save();
 });
 $('dynRange').addEventListener('input', (e) => {
   const v = clamp(parseInt(e.target.value, 10) || 0, 0, 100);
   state.dyn = v; $('dynVal').textContent = dynLabel(v);
   if (audio.ctx) audio.setDynamics(v / 100);
+  if (stage) stage.setDynamics(v / 100);
   save();
 });
-
 document.querySelectorAll('input[type=range]').forEach(r => r.addEventListener('pointerdown', () => ensureAudio()));
 
 /* ── 메인 루프 ── */
+let energy = 0.15;
 function uiTick() {
   requestAnimationFrame(uiTick);
   const t = nowT();
-  // 예약된 시각이 지난 음표/박자 처리
   while (visQ.length && visQ[0].time <= t) {
     const e = visQ.shift();
     if (stage) stage.note(e.partId, clamp(e.vel, 0.2, 1.2));
   }
   while (beatQ.length && beatQ[0].time <= t) {
     const e = beatQ.shift();
-    beat.last = e.time;
-    beat.interval = seq.stepDur * 2;
-    beat.count++;
-    beat.beats = e.beats;
-    if (!perf.active) {
-      perf.lastBar = e.bar;
-    }
-    if (e.bar !== perf.lastBar) {
-      perf.lastBar = e.bar;
-      if (perf.active && perf.mode === 'practice') {
-        perf.bars++;
-        if (perf.bars % 8 === 0) {
-          perf.practiceGold += 6; state.gold += 6; save();
-          toast('연습 보상 +6 골드', 1400);
-        }
-      }
-    }
-    if (stage) stage.beat(1);
-    updateBeatLamp(e.beat);
+    if (e.bar !== perf.lastBar) perf.lastBar = e.bar;
+    if (stage) stage.beat(1, e.beat, e.beats);
   }
-  // 연주 중이 아닐 때: 메트로놈
-  if (!perf.active) {
-    const interval = 60 / currentBpm();
-    if (!beat.nextIdle) beat.nextIdle = t + interval;
-    if (t >= beat.nextIdle) {
-      beat.last = beat.nextIdle;
-      beat.interval = interval;
-      beat.nextIdle += interval;
-      beat.count++;
-      if (stage) stage.beat(0.6);
-      updateBeatLamp(beat.count % currentPiece().beats);
-    }
-  }
-
-  // 무대 조명 밝기(편성이 클수록·연주 중일수록 밝아진다) — 화면 게이지는 없음
-  const activeCount = liveParts().filter(p => p.on).length;
-  const target = 0.12 + activeCount * 0.045 + (perf.active ? 0.28 : 0) + (soloActive() ? 0.08 : 0);
+  // 무대 조명 밝기
+  const e = ensembleNow();
+  const target = 0.10 + e.count * 0.03 + clamp(e.members / 40, 0, 1) * 0.35 + (perf.active ? 0.26 : 0) + (soloActive() ? 0.06 : 0);
   energy += (clamp(target, 0, 1) - energy) * 0.02;
   if (stage) stage.setHeat(energy);
-
-  // 공연 타이머
-  if (perf.active) {
-    const el = nowT() - perf.start;
-    if (perf.mode === 'show') {
-      const p = clamp(el / perf.duration, 0, 1);
-      $('timerFill').style.width = (p * 100).toFixed(1) + '%';
-      if (el >= perf.duration) stopPerformance();
-    } else {
-      $('timerFill').style.width = '100%';
-    }
-  } else {
-    $('timerFill').style.width = '0%';
-  }
-}
-function updateBeatLamp(b) {
-  const row = $('beatRow'), n = currentPiece().beats;
-  if (row.children.length !== n) {
-    row.innerHTML = Array.from({ length: n }, () => '<i></i>').join('');
-  }
-  Array.from(row.children).forEach((el, i) => el.classList.toggle('on', i === ((b % n) + n) % n));
 }
 
 /* ── 시작 ── */
 state.bpm[state.piece] = state.bpm[state.piece] || currentPiece().bpm;
 renderAll();
 updatePlayBtn();
-updateBeatLamp(0);
 uiTick();
 save();
+// 첫 화면에서 미리 샘플을 받아 둔다(무음 구간 없이 바로 연주)
+setTimeout(() => { ensureSamples(); }, 900);
 
 /* 테스트/디버그 훅 */
 window.__orchestra = {
   get state() { return state; }, audio, seq, perf, stage,
-  startPerformance, stopPerformance, renderAll, showQuality, starsFor,
+  startPerformance, stopPerformance, renderAll,
   addGold(n) { state.gold += n; renderAll(); save(); },
-  unlockAll() { PARTS.forEach(p => { if (!state.parts[p.id]) state.parts[p.id] = { members: 1, on: true, boost: 1, solo: false }; }); renderAll(); save(); },
+  unlockAll() { PARTS.forEach(p => { if (!state.parts[p.id]) state.parts[p.id] = { members: 1, on: true, boost: 1, solo: false }; }); renderAll(); save(); ensureSamples(); },
+  setAllMembers(n) { Object.values(state.parts).forEach(p => { p.members = clamp(n, 1, 6); }); renderAll(); syncStage(); applyEnsemble(); save(); },
+  maxAll() { Object.entries(state.parts).forEach(([id, p]) => { p.members = PART_BY_ID[id].max; }); renderAll(); syncStage(); applyEnsemble(); save(); },
+  ensemble: ensembleNow,
+  setInfinite, setAllPieces, secretModal,
   energyValue() { return energy; },
-  quality() { return showQuality(); },
 };

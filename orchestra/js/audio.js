@@ -1,16 +1,49 @@
-/* ===== 그랜드 오케스트라 v1.1 — audio.js =====
-   콘서트홀 오케스트라 합주 엔진 (Web Audio)
-   · 앙상블 디튠(파트당 5성부) + 바디 공명 + 완만한 활 어택/긴 서스테인
-   · 톱니파 대신 배음 세기를 조절한 커스텀 파형으로 고역 찌걱임 제거
-   · 콘서트홀 컨볼루션 리버브 · 마스터 EQ(2~4kHz 억제, 중저역 보강) · 컴프/리미터 */
+/* ===== 그랜드 오케스트라 v1.2 — audio.js =====
+   실제 오케스트라 악기 샘플(MusyngKite 사운드폰트) 기반 합주 엔진 + 신스 폴백
+
+   · 단원 수(1~6명)에 따라 실제 섹션처럼 겹쳐 연주한다:
+     1명 = 단일 샘플(솔로) → 2~3명 = 디튠·타임 더블링 2겹 → 4명 이상 = 3겹 + 저역 보강
+   · 콘서트홀 컨볼루션 리버브·파트별 스테레오 패닝·컴프/리미터 유지
+   · 샘플을 아직 못 받았거나 재생이 실패하면 기존 신스 보이스로 즉시 대체(무음 없음)
+*/
 import { chordTones, noteToMidi, midiToFreq, PART_BY_ID } from './data.js';
+import { SAMPLE_NOTES } from './samples.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rnd = (a, b) => a + Math.random() * (b - a);
 
-/* ── 커스텀 파형(배음 진폭표) ─────────────────────────────────────────
-   소스 단계에서 고역 배음을 깎아 두면, 로우패스로 억지로 눌렀을 때 생기는
-   "뚝뚝 끊기고 얇은" 소리 대신 두께가 남는다. */
+/* ── 파트 → 샘플 악기 ── */
+const INSTR = {
+  violin: 'violin', cello: 'cello', contrabass: 'contrabass', flute: 'flute',
+  oboe: 'oboe', clarinet: 'clarinet', trumpet: 'trumpet', horn: 'horn',
+  harp: 'harp', piano: 'piano', timpani: 'timpani', recorder: 'recorder',
+  fanchoir: 'fanchoir',
+  chicken: 'chicken', potlid: 'potlid', triangle: 'triangle',
+};
+/* 자연스럽게 길게 이어지는(루프가 필요한) 악기 */
+const SUSTAIN = {
+  violin: 1, cello: 1, contrabass: 1, flute: 1, oboe: 1, clarinet: 1,
+  trumpet: 1, horn: 1, recorder: 1, fanchoir: 1,
+};
+/* 병맛 단발 샘플: 파일 하나를 음높이만 바꿔 쓴다 */
+const ONE_SHOT = { chicken: 'samples/special/chicken.wav', potlid: 'samples/special/potlid.wav', triangle: 'samples/special/triangle.wav' };
+/* 병맛 단발 샘플의 기준 음높이 */
+const ONE_SHOT_BASE = { chicken: 84, potlid: 54, triangle: 84 };
+
+/* 파트별 좌우 배치(무대 각도 → 패닝) */
+const PAN = {
+  violin: -0.42, cello: 0.34, contrabass: 0.48, flute: -0.30, oboe: -0.16,
+  clarinet: 0.14, horn: 0.30, trumpet: 0.42, harp: -0.50, piano: 0.0,
+  timpani: 0.22, recorder: -0.36, fanchoir: -0.10,
+  chicken: 0.38, potlid: 0.46, triangle: -0.44,
+};
+/* 파트별 리버브 비중 */
+const WET = {
+  timpani: 0.46, potlid: 0.40, fanchoir: 0.52, triangle: 0.50, piano: 0.34,
+  harp: 0.40, horn: 0.38, violin: 0.34, cello: 0.34, contrabass: 0.30,
+};
+
+/* ── 커스텀 파형(신스 폴백용 배음 진폭표) ── */
 const H = {
   string:  [1, .56, .40, .27, .20, .155, .122, .098, .080, .066, .055, .046, .039, .033, .028, .024],
   violin:  [1, .50, .38, .26, .19, .148, .118, .094, .076, .062, .051, .042, .035, .029, .024, .020],
@@ -59,10 +92,7 @@ function noiseBurst(ctx, dest, t, dur, freq, q, peak) {
   src.start(t); src.stop(t + dur + 0.02);
 }
 
-/* ── 관현악 섹션 보이스(공통 엔진) ───────────────────────────────────
-   여러 오실레이터를 살짝 어긋나게 겹쳐 "여러 명이 같이 켜는" 두께를 만들고,
-   어택을 40~110ms로 늘여 뚝 끊기는 삐빅감을 없앤다. 서스테인은 아주 완만하게만
-   감쇠시켜 음이 이어지게 한다. */
+/* ── 신스 폴백 섹션 보이스 ── */
 function section(ctx, out, midi, t, dur, vel, cfg) {
   const f = midiToFreq(midi);
   const peak = (cfg.peak || 0.16) * vel;
@@ -76,7 +106,6 @@ function section(ctx, out, midi, t, dur, vel, cfg) {
   filt.frequency.linearRampToValueAtTime(cut, t + attack * 1.8);
   filt.frequency.setTargetAtTime(cut * 0.84, t + attack * 1.8, Math.max(0.5, dur * 1.5));
   const body = biquad(ctx, 'peaking', cfg.bodyFreq || 420, 0.85, cfg.bodyGain ?? 4.5);
-  // 휴대폰 스피커에서 유독 쨍한 2.6~3.4kHz 띠를 파트 단계에서 미리 눌러 둔다
   const deHarsh = biquad(ctx, 'peaking', 2950, 1.05, cfg.harsh ?? -5);
   const g = ctx.createGain(); g.gain.value = 0.0001;
   filt.connect(body); body.connect(deHarsh); deHarsh.connect(g); g.connect(out);
@@ -84,13 +113,10 @@ function section(ctx, out, midi, t, dur, vel, cfg) {
   const w = waveFor(ctx, cfg.wave || 'string');
   const n = cfg.voices || 5;
   const spread = cfg.spread ?? 6;
-  // 성부 가중치: 한 명(수석)이 중심을 잡고 주변이 살짝 겹친다.
-  // 모두 같은 크기로 겹치면 느린 맥놀이로 음량이 크게 일렁여 '떨리는 신스'처럼 들린다.
   const wts = [];
   let wsq = 0;
   for (let i = 0; i < n; i++) { const v = Math.pow(0.62, i) * rnd(0.9, 1.1); wts.push(v); wsq += v * v; }
   const mix = gainNode(ctx, filt, 1 / Math.sqrt(wsq));
-  const oscs = [];
   const stop = t + Math.max(dur, attack) + release * 2.4 + 0.06;
   for (let i = 0; i < n; i++) {
     const o = ctx.createOscillator();
@@ -100,11 +126,8 @@ function section(ctx, out, midi, t, dur, vel, cfg) {
     o.detune.setValueAtTime(base, t);
     const og = gainNode(ctx, mix, wts[i]);
     o.connect(og);
-    oscs.push(o);
     const s0 = t + Math.min(0.02, dur * 0.16) * (i / Math.max(1, n - 1));
     o.start(s0); o.stop(stop);
-    // 연주자마다 다른 비브라토(위상·속도·깊이) — 한 LFO를 공유하면 느린 맥놀이로
-    // 음량이 크게 일렁이므로, 성부별로 따로 흔들어 자연스러운 합주 떨림을 만든다.
     if (cfg.vib) {
       const rate = (cfg.vibRate || 5.1) * rnd(0.9, 1.1);
       const lfo = ctx.createOscillator(); lfo.type = 'sine';
@@ -116,20 +139,17 @@ function section(ctx, out, midi, t, dur, vel, cfg) {
       lfo.start(s0 + rnd(0, 1 / rate)); lfo.stop(stop);
     }
   }
-  // 저역 보강용 서브(옥타브 아래 사인) — 작은 스피커에서도 몸통이 느껴지게
   if (cfg.sub) {
     const s = ctx.createOscillator(); s.type = 'sine'; s.frequency.setValueAtTime(f * 0.5, t);
     const sg = gainNode(ctx, mix, cfg.sub);
     s.connect(sg); s.start(t); s.stop(stop);
   }
-  // 숨결/활 소음
   if (cfg.breath) noiseBurst(ctx, g, t, 0.16, cfg.breathFreq || 2400, 0.9, cfg.breath * vel);
 
   const p = g.gain;
   p.setValueAtTime(0.0001, t);
   p.linearRampToValueAtTime(peak * 0.62, t + attack * 0.55);
   p.linearRampToValueAtTime(peak, t + attack);
-  // 긴 시간상수 서스테인(음이 끊기지 않고 이어지도록)
   p.setTargetAtTime(peak * 0.92, t + attack, Math.max(0.9, dur * 2.2));
   const rel = t + Math.max(dur, attack * 1.05);
   p.setTargetAtTime(0.0001, rel, release / 3.4);
@@ -339,18 +359,86 @@ const VOICE = {
   },
 };
 
-/* ── 파트별 음량 균형(합주에서 서로 묻히지 않게) ── */
+/* ── 파트별 음량 균형 ── */
 const TRIM = {
-  violin: 0.9, cello: 1.0, contrabass: 1.05, flute: 0.9, oboe: 1.7, clarinet: 1.15,
-  trumpet: 1.95, horn: 1.0, harp: 0.9, piano: 0.8, timpani: 0.85,
-  chicken: 1.9, potlid: 3.0, triangle: 3.4, recorder: 1.1, fanchoir: 1.2,
+  violin: 1.05, cello: 1.0, contrabass: 1.05, flute: 1.05, oboe: 1.0, clarinet: 1.0,
+  trumpet: 1.0, horn: 1.0, harp: 1.05, piano: 0.95, timpani: 1.0,
+  chicken: 1.35, potlid: 1.25, triangle: 1.15, recorder: 1.05, fanchoir: 1.0,
 };
+
+/* ── 샘플 뱅크: 악기별 음원을 받아 디코드해 두고, 가장 가까운 음을 골라 쓴다 ── */
+class SampleBank {
+  constructor() {
+    this.sets = {};          // inst → [{midi, buf}]
+    this.loading = {};       // inst → Promise
+    this.failed = {};
+    this.stats = { total: 0, loaded: 0, failed: 0 };
+  }
+  has(inst) { return !!(this.sets[inst] && this.sets[inst].length); }
+  /* 병맛 단발 샘플 */
+  async loadOneShot(ctx, key, url) {
+    if (this.sets[key] || this.loading[key]) return this.loading[key];
+    this.loading[key] = (async () => {
+      try {
+        const r = await fetch(url, { cache: 'force-cache' });
+        if (!r.ok) throw new Error(r.status);
+        const buf = await ctx.decodeAudioData(await r.arrayBuffer());
+        this.sets[key] = [{ midi: ONE_SHOT_BASE[key] || 72, buf }];
+        this.stats.loaded++;
+      } catch (e) { this.failed[key] = String(e && e.message || e); this.stats.failed++; }
+      this.stats.total++;
+    })();
+    return this.loading[key];
+  }
+  /* 악기 하나의 음원 묶음 */
+  async loadSet(ctx, inst) {
+    if (this.has(inst) || this.loading[inst]) return this.loading[inst];
+    const notes = SAMPLE_NOTES[inst];
+    if (!notes) return;
+    this.loading[inst] = (async () => {
+      const out = [];
+      await Promise.all(notes.map(async (n) => {
+        this.stats.total++;
+        try {
+          const r = await fetch(`samples/${inst}/${n.n}.mp3`, { cache: 'force-cache' });
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          const buf = await ctx.decodeAudioData(await r.arrayBuffer());
+          out.push({ midi: n.m, buf });
+          this.stats.loaded++;
+        } catch (e) {
+          this.stats.failed++;
+          this.failed[inst] = String(e && e.message || e);
+        }
+      }));
+      out.sort((a, b) => a.midi - b.midi);
+      if (out.length) this.sets[inst] = out;
+    })();
+    return this.loading[inst];
+  }
+  pick(inst, midi) {
+    const arr = this.sets[inst];
+    if (!arr || !arr.length) return null;
+    let best = arr[0], bd = 1e9;
+    for (let i = 0; i < arr.length; i++) {
+      const d = Math.abs(arr[i].midi - midi);
+      if (d < bd) { bd = d; best = arr[i]; }
+    }
+    return best;
+  }
+}
 
 /* ── 오디오 엔진 ── */
 export class OrchestraAudio {
   constructor() {
     this.ctx = null; this.master = null; this.rev = null; this.dry = null; this.wet = null;
     this.filter = null; this.comp = null; this.limit = null; this.dyn = 0.55; this.ready = false;
+    this.bank = new SampleBank();
+    this.buses = {};
+    this.grand = 0.25;
+  }
+  get sampleStats() {
+    return { total: this.bank.stats.total, loaded: this.bank.stats.loaded, failed: this.bank.stats.failed,
+             sets: Object.keys(this.bank.sets).length, failedKeys: Object.keys(this.bank.failed) };
   }
   async ensure() {
     if (this.ctx) { if (this.ctx.state === 'suspended') { try { await this.ctx.resume(); } catch (e) { } } return this.ctx; }
@@ -360,26 +448,26 @@ export class OrchestraAudio {
     this.ctx = ctx;
 
     // 신호 흐름: 파트 → (dry | 홀 리버브) → 톤/EQ → 컴프 → 리미터 → 마스터
-    this.filter = biquad(ctx, 'lowpass', 9000, 0.55);          // 다이내믹에 따라 열리는 밝기
-    const eqLow = biquad(ctx, 'lowshelf', 200, 0.7); eqLow.gain.value = 1.5;    // 중저역 보강
-    const eqMid = biquad(ctx, 'peaking', 3200, 0.9); eqMid.gain.value = -2.5;   // 삥삥거리는 대역만 살짝 억제
-    const eqHigh = biquad(ctx, 'highshelf', 7000, 0.6); eqHigh.gain.value = -0.5;
+    this.filter = biquad(ctx, 'lowpass', 12000, 0.55);
+    const eqLow = biquad(ctx, 'lowshelf', 190, 0.7); eqLow.gain.value = 1.2;
+    const eqMid = biquad(ctx, 'peaking', 3200, 0.9); eqMid.gain.value = -1.2;
+    const eqHigh = biquad(ctx, 'highshelf', 7500, 0.6); eqHigh.gain.value = 0.6;
     this.eqMid = eqMid;
 
     this.comp = ctx.createDynamicsCompressor();
-    this.comp.threshold.value = -20; this.comp.knee.value = 26; this.comp.ratio.value = 3;
-    this.comp.attack.value = 0.008; this.comp.release.value = 0.26;
+    this.comp.threshold.value = -13; this.comp.knee.value = 20; this.comp.ratio.value = 2.0;
+    this.comp.attack.value = 0.008; this.comp.release.value = 0.22;
 
     this.limit = ctx.createDynamicsCompressor();
-    this.limit.threshold.value = -3.5; this.limit.knee.value = 0; this.limit.ratio.value = 18;
-    this.limit.attack.value = 0.002; this.limit.release.value = 0.12;
+    this.limit.threshold.value = -2.5; this.limit.knee.value = 0; this.limit.ratio.value = 20;
+    this.limit.attack.value = 0.0018; this.limit.release.value = 0.1;
 
     this.master = ctx.createGain(); this.master.gain.value = 0.0;
-    this.dry = ctx.createGain(); this.dry.gain.value = 0.84;
+    this.dry = ctx.createGain(); this.dry.gain.value = 0.86;
     this.wet = ctx.createGain(); this.wet.gain.value = 0.36;
     this.rev = ctx.createConvolver();
-    this.rev.buffer = this._impulse(ctx, 3.1, 2.6);
-    const revLp = biquad(ctx, 'lowpass', 4200, 0.5);            // 홀 잔향 고역을 부드럽게
+    this.rev.buffer = this._impulse(ctx, 3.4, 2.5);
+    const revLp = biquad(ctx, 'lowpass', 5200, 0.5);
 
     this.dry.connect(this.filter);
     this.rev.connect(revLp); revLp.connect(this.wet); this.wet.connect(this.filter);
@@ -397,10 +485,8 @@ export class OrchestraAudio {
       const d = buf.getChannelData(ch);
       for (let i = 0; i < len; i++) {
         const p = i / len;
-        const env = Math.pow(1 - p, decay);
-        d[i] = (Math.random() * 2 - 1) * env * (ch ? 0.9 : 1);
+        d[i] = (Math.random() * 2 - 1) * Math.pow(1 - p, decay) * (ch ? 0.9 : 1);
       }
-      // 초기 반사음으로 홀감 강화
       [0.019, 0.031, 0.047, 0.071, 0.093, 0.127].forEach((sec, k) => {
         const idx = Math.floor(sec * rate) + ch * 37;
         if (idx < len) d[idx] += (k % 2 ? -1 : 1) * (0.46 - k * 0.06);
@@ -408,15 +494,60 @@ export class OrchestraAudio {
     }
     return buf;
   }
+  /* 파트 버스(패닝 + 리버브 송신) — 한 번만 만들어 재사용 */
+  busFor(partId) {
+    if (this.buses[partId]) return this.buses[partId];
+    const ctx = this.ctx;
+    const g = ctx.createGain();
+    g.gain.value = (TRIM[partId] ?? 1) * 0.9;
+    const pan = ctx.createStereoPanner();
+    pan.pan.value = PAN[partId] ?? 0;
+    g.connect(pan);
+    pan.connect(this.dry);
+    const wet = ctx.createGain();
+    wet.gain.value = WET[partId] ?? 0.34;
+    pan.connect(wet); wet.connect(this.rev);
+    this.buses[partId] = g;
+    return g;
+  }
+
+  /* ── 샘플 미리 받기 ── */
+  async prepare(partIds) {
+    await this.ensure();
+    const ctx = this.ctx;
+    const setKeys = new Set();
+    partIds.forEach(id => {
+      const inst = INSTR[id];
+      if (!inst) return;
+      if (ONE_SHOT[inst]) this.loadOneShot(ctx, inst, ONE_SHOT[inst]);
+      else setKeys.add(inst);
+    });
+    await Promise.all([...setKeys].map(k => this.bank.loadSet(ctx, k)));
+    return this.sampleStats;
+  }
+
   setDynamics(v) {
     this.dyn = clamp(v, 0, 1);
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
-    const g = 0.55 + this.dyn * 0.4;
-    this.master.gain.cancelScheduledValues(t);
-    this.master.gain.setTargetAtTime(g, t, 0.08);
-    this.filter.frequency.setTargetAtTime(4800 + this.dyn * 4000, t, 0.12);
-    this.wet.gain.setTargetAtTime(0.30 + (1 - this.dyn) * 0.16, t, 0.2);
+    this._applyMaster(t);
+    this.filter.frequency.setTargetAtTime(5200 + this.dyn * 6800, t, 0.12);
+    this.wet.gain.setTargetAtTime(0.26 + (1 - this.dyn) * 0.12 + this.grand * 0.18, t, 0.25);
+  }
+  /* 편성 규모 → 홀 공간감 */
+  setGrand(g) {
+    this.grand = clamp(g, 0, 1);
+    if (this.ctx) {
+      const t = this.ctx.currentTime;
+      this.wet.gain.setTargetAtTime(0.26 + (1 - this.dyn) * 0.10 + this.grand * 0.30, t, 0.3);
+      // 편성이 클수록 홀 전체를 채우는 음량으로
+      this._applyMaster(t);
+    }
+  }
+  _applyMaster(t) {
+    if (!this.ctx) return;
+    const g = (0.55 + this.dyn * 0.30) * (0.80 + this.grand * 0.55);
+    this.master.gain.setTargetAtTime(g, t || this.ctx.currentTime, 0.15);
   }
   fade(level, dur = 0.2) {
     if (!this.ctx) return;
@@ -424,16 +555,86 @@ export class OrchestraAudio {
     this.master.gain.cancelScheduledValues(t);
     this.master.gain.setTargetAtTime(level, t, dur / 3);
   }
-  play(partId, midi, t, dur, vel = 1) {
-    if (!this.ctx || !VOICE[partId]) return;
-    const v = clamp(vel, 0.04, 1.3) * (TRIM[partId] ?? 0.9);
-    const wetAmt = partId === 'timpani' ? 0.5 : partId === 'potlid' ? 0.42
-      : partId === 'fanchoir' ? 0.6 : partId === 'triangle' ? 0.55 : 0.34;
-    const bus = this.ctx.createGain();
-    bus.connect(gainNode(this.ctx, this.dry, 1));
-    bus.connect(gainNode(this.ctx, this.rev, wetAmt));
-    try { VOICE[partId](this.ctx, bus, midi, t, dur, v); } catch (e) { (window.__audioErrs = window.__audioErrs || []).push(partId + ': ' + (e && e.message)); }
+
+  /* ── 음 하나 재생: 샘플이 있으면 샘플, 없으면 신스 ── */
+  play(partId, midi, t, dur, vel = 1, members = 1) {
+    if (!this.ctx) return;
+    const inst = INSTR[partId];
+    if (inst && this.bank.has(inst)) {
+      try { this._playSample(partId, inst, midi, t, dur, vel, members); return; } catch (e) {
+        (window.__audioErrs = window.__audioErrs || []).push('sample:' + partId + ':' + (e && e.message));
+      }
+    }
+    if (!VOICE[partId]) return;
+    const tr = TRIM[partId] ?? 0.9;
+    try { VOICE[partId](this.ctx, this.busFor(partId), midi, t, dur, clamp(vel, 0.04, 1.3) * tr); } catch (e) {
+      (window.__audioErrs = window.__audioErrs || []).push(partId + ': ' + (e && e.message));
+    }
   }
+
+  _playSample(partId, inst, midi, t, dur, vel, members) {
+    const ctx = this.ctx, bank = this.bank;
+    const hit = bank.pick(inst, midi);
+    if (!hit) return;
+    const m = clamp(members || 1, 1, 8);
+    // 단원 수 → 겹 수 (1명: 솔로, 2~3명: 2겹, 4명 이상: 3겹)
+    const layers = m <= 1 ? 1 : m <= 3 ? 2 : 3;
+    const spreadCents = 2.5 + m * 1.9;            // 앙상블 디튠 폭
+    const jitter = 0.006 + m * 0.0035;            // 사람마다 다른 타이밍(초)
+    const peak = clamp(vel, 0.03, 1.4);
+    const v = peak / Math.sqrt(layers) * 0.96;
+    const out = this.busFor(partId);
+    const now = ctx.currentTime;
+    const t0 = Math.max(t, now + 0.003);
+    const rateBase = Math.pow(2, (midi - hit.midi) / 12);
+    const bufDur = hit.buf.duration;
+    const natural = bufDur / rateBase;
+    const isSustain = !!SUSTAIN[inst];
+    const rel = isSustain ? 0.16 : 0.32;
+    const total = Math.max(0.12, Math.min(dur, isSustain ? 12 : Math.min(2.6, natural)));
+
+    for (let i = 0; i < layers; i++) {
+      const src = ctx.createBufferSource();
+      src.buffer = hit.buf;
+      const cents = i === 0 ? rnd(-1.5, 1.5) : rnd(spreadCents * 0.45, spreadCents) * (i % 2 ? -1 : 1);
+      const rate = rateBase * Math.pow(2, cents / 1200);
+      src.playbackRate.value = rate;
+      if (isSustain && natural < total + 0.08) {
+        // 자연 길이보다 길게 이어야 하면, 안정 구간을 루프한다
+        src.loop = true;
+        src.loopStart = bufDur * 0.42;
+        src.loopEnd = bufDur * 0.94;
+      }
+      const g = ctx.createGain();
+      const st = t0 + (i === 0 ? 0 : rnd(jitter * 0.35, jitter));
+      const atk = isSustain ? 0.014 : 0.004;
+      g.gain.setValueAtTime(0.0001, st);
+      g.gain.linearRampToValueAtTime(v, st + atk);
+      g.gain.setTargetAtTime(v * 0.94, st + atk, Math.max(0.8, total * 1.5));
+      const end = st + total;
+      g.gain.setTargetAtTime(0.0001, end, rel / 2.8);
+      // 살짝 좌우로 흩뿌려 섹션 폭을 만든다
+      const p = ctx.createStereoPanner();
+      p.pan.value = clamp((PAN[partId] ?? 0) + (layers > 1 ? (i - (layers - 1) / 2) * 0.12 : 0), -1, 1);
+      src.connect(g); g.connect(p); p.connect(out);
+      src.start(st);
+      src.stop(end + rel + 0.08);
+    }
+    // 저역 보강: 단원이 많을수록 한 옥타브 아래를 얇게 깔아 무게를 준다
+    if (m >= 4 && isSustain && midi > 40) {
+      const src = ctx.createBufferSource();
+      src.buffer = hit.buf;
+      src.playbackRate.value = rateBase * 0.5;
+      const g = ctx.createGain();
+      const st = t0 + 0.012;
+      g.gain.setValueAtTime(0.0001, st);
+      g.gain.linearRampToValueAtTime(v * (0.18 + m * 0.03), st + 0.03);
+      g.gain.setTargetAtTime(0.0001, st + Math.max(0.2, total), rel / 2.5);
+      src.connect(g); g.connect(out);
+      src.start(st); src.stop(st + total + rel + 0.1);
+    }
+  }
+
   applause(strength = 0.6) {
     if (!this.ctx) return;
     const ctx = this.ctx, t = ctx.currentTime + 0.02;
@@ -573,19 +774,33 @@ export class Sequencer {
   }
   setBpm(bpm) { this.bpm = clamp(bpm, 40, 200); }
   setParts(parts) { this.parts = parts; }
+  /* 연주 도중 곡 바꾸기: 다음 마디 시작에 자연스럽게 갈아탄다 */
+  setPiece(piece, bpm) {
+    this.pendingPiece = piece;
+    if (bpm) this.bpm = clamp(bpm, 40, 200);
+  }
   get stepDur() { return 60 / this.bpm / 2; }
   _tick() {
     if (!this.running || !this.piece) return;
     const ctx = this.audio.ctx;
-    const horizon = ctx.currentTime + 0.22;
+    // 탭이 오래 멈춰 있었으면 밀린 음을 몰아치지 않고 현재 시각으로 당긴다
+    if (this.nextTime < ctx.currentTime - 1.5) {
+      const skip = Math.ceil((ctx.currentTime - this.nextTime) / this.stepDur);
+      this.step += skip;
+      this.nextTime += skip * this.stepDur;
+    }
+    // 메인 스레드가 무거워도 끊기지 않도록 1초 앞까지 미리 예약한다
+    const horizon = ctx.currentTime + 1.0;
     let guard = 0;
-    while (this.nextTime < horizon && guard++ < 64) {
+    while (this.nextTime < horizon && guard++ < 128) {
       this._scheduleStep(this.step, this.nextTime);
       this.nextTime += this.stepDur;
       this.step++;
     }
   }
   _scheduleStep(step, t) {
+    if (this.pendingPiece && (step % (this.piece.beats * 2)) === 0) {
+      this.piece = this.pendingPiece; this.pendingPiece = null; }
     const piece = this.piece;
     const spb = piece.beats * 2;
     const sIB = step % spb;
@@ -597,7 +812,7 @@ export class Sequencer {
       const g = this.gainOf(part);
       notes.forEach(n => {
         const durSec = Math.max(0.14, n.dur * this.stepDur);
-        this.audio.play(part.id, n.midi, t, durSec, n.vel * g);
+        this.audio.play(part.id, n.midi, t, durSec, n.vel * g, part.members || 1);
         if (n.vel * g > 0.06) {
           this.hooks.onNote && this.hooks.onNote({ time: t, partId: part.id, vel: n.vel * g, midi: n.midi });
         }

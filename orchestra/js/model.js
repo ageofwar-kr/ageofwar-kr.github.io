@@ -1,0 +1,558 @@
+/* ===== 그랜드 오케스트라 v1.2 — 단원/지휘자 모델 =====
+   · 악기는 몸통 앞쪽 '실제 연주 위치'에 놓고, 두 관절 팔 IK로 손이 악기를 잡는다.
+   · 손에 쥐는 도구(활·채·지휘봉)는 손 본에 붙여 팔을 따라 자연스럽게 움직인다.
+   · 얼굴은 머리 구체 텍스처로 처리해 드로우콜을 늘리지 않는다.
+*/
+import * as THREE from './three.module.js';
+import { PART_BY_ID } from './data.js';
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const D2R = Math.PI / 180;
+const DOWN = new THREE.Vector3(0, -1, 0);
+const XAXIS = new THREE.Vector3(1, 0, 0);
+
+/* ── 재질 팔레트 ── */
+export function makePalette() {
+  const S = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.75, metalness: 0.06, ...o });
+  return {
+    coat: S(0x252b3c, { roughness: 0.72, metalness: 0.02 }),
+    coatSoft: S(0x1c1f29, { roughness: 0.7 }),
+    trouser: S(0x14161f, { roughness: 0.7 }),
+    shirt: S(0xf3efe3, { roughness: 0.55 }),
+    skin: [S(0xdcb08c), S(0xcfa079), S(0xbd8d66), S(0xe3c0a0)],
+    hair: [S(0x181310), S(0x2a1d14), S(0x3a2a1c), S(0x6b5540)],
+    gold: S(0xd8b25c, { metalness: 0.95, roughness: 0.28 }),
+    brass: S(0xc9a24a, { metalness: 0.92, roughness: 0.32 }),
+    silver: S(0xc8ced8, { metalness: 0.9, roughness: 0.25 }),
+    wood: S(0x8a4f26, { roughness: 0.55 }),
+    woodDark: S(0x4c2b14, { roughness: 0.6 }),
+    black: S(0x0a0b10, { roughness: 0.5 }),
+    felt: S(0x262a34, { roughness: 0.95 }),
+    ivory: S(0xf7f3e6, { roughness: 0.4 }),
+    velvet: S(0x5c1026, { roughness: 0.95 }),
+    reed: S(0xd9b57c, { roughness: 0.7 }),
+    rubber: S(0xf0cf4a, { roughness: 0.45, emissive: 0x5a4300, emissiveIntensity: 0.25 }),
+    beak: S(0xf08a2a, { roughness: 0.5 }),
+    comb: S(0xd8322e, { roughness: 0.55 }),
+    glove: S(0xf2eee2, { roughness: 0.6 }),
+  };
+}
+
+/* ── 얼굴 텍스처 (구체 UV의 앞면 u=0.25 위치에 눈·입을 그린다) ── */
+let FACE_TEX = null;
+function faceTexture() {
+  if (FACE_TEX) return FACE_TEX;
+  const W = 256, H = 128;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d');
+  x.fillStyle = '#ffffff'; x.fillRect(0, 0, W, H);
+  const cx = W * 0.25, eyeY = H * 0.40;
+  x.fillStyle = '#2a1f1a';
+  [-1, 1].forEach(s => {
+    x.beginPath();
+    x.ellipse(cx + s * 11, eyeY, 3.6, 4.6, 0, 0, Math.PI * 2);
+    x.fill();
+  });
+  x.strokeStyle = 'rgba(60,44,34,.55)'; x.lineWidth = 1.6;
+  [-1, 1].forEach(s => {
+    x.beginPath(); x.moveTo(cx + s * 7, eyeY - 9); x.lineTo(cx + s * 15, eyeY - 10); x.stroke();
+  });
+  x.strokeStyle = 'rgba(120,70,60,.5)'; x.lineWidth = 1.8;
+  x.beginPath(); x.moveTo(cx - 5, eyeY + 12); x.quadraticCurveTo(cx, eyeY + 14.5, cx + 5, eyeY + 12); x.stroke();
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  FACE_TEX = t;
+  return t;
+}
+
+/* ── 두 관절 팔 IK ────────────────────────────────────────────────
+   어깨(arm.position)에서 목표 손 위치(target)까지 팔 길이 L1(위팔)·L2(아래팔)로
+   닿게 만든다. pole 은 팔꿈치가 향할 대략의 방향(보통 아래·바깥). */
+const _v = new THREE.Vector3(), _p = new THREE.Vector3(), _dir = new THREE.Vector3();
+function ikArm(arm, fore, L1, L2, target, pole) {
+  const S = arm.position;
+  const v = _v.copy(target).sub(S);
+  let d = v.length();
+  d = Math.max(0.1, Math.min(d, (L1 + L2) * 0.995));
+  v.normalize();
+  const cosA = clamp((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d), -1, 1);
+  const A = Math.acos(cosA);
+  const p = _p.copy(pole).sub(S);
+  p.addScaledVector(v, -p.dot(v));
+  if (p.lengthSq() < 1e-6) p.set(0, -1, -0.2);
+  p.normalize();
+  const dir1 = _dir.copy(v).multiplyScalar(Math.cos(A)).addScaledVector(p, Math.sin(A)).normalize();
+  const q1 = new THREE.Quaternion().setFromUnitVectors(DOWN, dir1);
+  arm.quaternion.copy(q1);
+  const E = new THREE.Vector3().copy(S).addScaledVector(dir1, L1);
+  const T = new THREE.Vector3().copy(S).addScaledVector(v, d);
+  const dir2 = T.sub(E).normalize().applyQuaternion(q1.clone().invert());
+  fore.quaternion.copy(new THREE.Quaternion().setFromUnitVectors(DOWN, dir2));
+  if (!arm.userData.base) { arm.userData.base = new THREE.Quaternion(); fore.userData.base = new THREE.Quaternion(); }
+  arm.userData.base.copy(arm.quaternion);
+  fore.userData.base.copy(fore.quaternion);
+  arm.userData.reach = d / (L1 + L2);
+}
+
+/* 손에 쥔 도구가 향할 방향으로 아래팔을 비튼다 (활이 줄에 나란히 걸치도록) */
+function aimForearm(fore, dirWorld) {
+  const q = fore.quaternion;
+  const yW = new THREE.Vector3(0, -1, 0).applyQuaternion(q);
+  const d = dirWorld.clone().normalize();
+  d.addScaledVector(yW, -d.dot(yW));
+  if (d.lengthSq() < 1e-5) return;
+  d.normalize();
+  const xW = new THREE.Vector3(1, 0, 0).applyQuaternion(q);
+  const ang = Math.atan2(new THREE.Vector3().crossVectors(xW, d).dot(yW), xW.dot(d));
+  fore.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ang));
+}
+
+/* ── 악기: 원점이 악기 중심, +X 가 악기가 뻗는 방향 ── */
+function buildInstrument(partId, pal) {
+  const g = new THREE.Group();
+  const hand = {};        // 손에 쥐는 도구 (오른손/왼손 본에 붙는다)
+  const box = (w, h, d, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.set(x, y, z); m.rotation.set(rx, ry, rz); g.add(m); return m;
+  };
+  const cyl = (r1, r2, len, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, seg = 8) => {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, len, seg), mat);
+    m.position.set(x, y, z); m.rotation.set(rx, ry, rz); g.add(m); return m;
+  };
+  const sph = (r, mat, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1) => {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), mat);
+    m.position.set(x, y, z); m.scale.set(sx, sy, sz); g.add(m); return m;
+  };
+  // 악기 몸통(바이올린·첼로 계열): 길이 X, 폭 Y, 두께 Z
+  const bodyShape = (len, wide, mat) => {
+    const s = new THREE.Shape();
+    s.moveTo(0, -len / 2);
+    s.bezierCurveTo(wide * 0.6, -len / 2, wide, -len / 6, wide, len / 8);
+    s.bezierCurveTo(wide, len / 2.2, wide * 0.35, len / 2, 0, len / 2);
+    s.bezierCurveTo(-wide * 0.35, len / 2, -wide, len / 2.2, -wide, len / 8);
+    s.bezierCurveTo(-wide, -len / 6, -wide * 0.6, -len / 2, 0, -len / 2);
+    const geo = new THREE.ExtrudeGeometry(s, { depth: 0.055, bevelEnabled: true, bevelSize: 0.009, bevelThickness: 0.009, curveSegments: 6 });
+    geo.center();
+    const m = new THREE.Mesh(geo, mat);
+    m.rotation.z = -Math.PI / 2;   // 길이를 +X 로
+    g.add(m);
+    return m;
+  };
+
+  switch (partId) {
+    /* ── 현악기 ── */
+    case 'violin': {
+      bodyShape(0.40, 0.098, pal.wood);
+      box(0.20, 0.030, 0.026, pal.woodDark, 0.29, 0, 0);          // 목
+      sph(0.024, pal.woodDark, 0.40, 0, 0);                       // 줄감개
+      box(0.03, 0.05, 0.02, pal.woodDark, 0.02, 0.0, 0.036);       // 브리지
+      box(0.10, 0.045, 0.03, pal.black, -0.16, 0, -0.02);          // 턱받침
+      hand.R = new THREE.Group();                                  // 활
+      const bow = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.52, 5), pal.ivory);
+      bow.position.set(0.16, 0, 0); bow.rotation.z = Math.PI / 2; hand.R.add(bow);
+      const hair = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.004, 0.012), pal.ivory);
+      hair.position.set(0.16, -0.022, 0); hand.R.add(hair);
+      return { group: g, kind: 'violin', hand };
+    }
+    case 'cello': {
+      bodyShape(0.74, 0.145, pal.wood);
+      box(0.34, 0.042, 0.036, pal.woodDark, 0.5, 0, 0);            // 목
+      sph(0.03, pal.woodDark, 0.68, 0, 0);
+      box(0.04, 0.07, 0.03, pal.woodDark, 0.06, 0, 0.05);
+      box(0.06, 0.34, 0.06, pal.woodDark, -0.34, -0.1, 0.02);      // 엔드핀 쪽
+      hand.R = new THREE.Group();
+      const bow = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.66, 5), pal.ivory);
+      bow.position.set(0.2, 0, 0); bow.rotation.z = Math.PI / 2; hand.R.add(bow);
+      return { group: g, kind: 'cello', hand };
+    }
+    case 'contrabass': {
+      bodyShape(0.95, 0.175, pal.woodDark);
+      box(0.44, 0.05, 0.04, pal.woodDark, 0.62, 0, 0);
+      sph(0.035, pal.woodDark, 0.84, 0, 0);
+      hand.R = new THREE.Group();
+      const bow = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.6, 5), pal.ivory);
+      bow.position.set(0.18, 0, 0); bow.rotation.z = Math.PI / 2; hand.R.add(bow);
+      return { group: g, kind: 'cello', hand };
+    }
+    /* ── 목관 ── */
+    case 'flute': {
+      cyl(0.017, 0.017, 0.60, pal.silver, 0.06, 0, 0, 0, 0, Math.PI / 2, 10);
+      cyl(0.023, 0.020, 0.05, pal.silver, 0.35, 0, 0, 0, 0, Math.PI / 2, 10);
+      box(0.05, 0.03, 0.02, pal.silver, -0.22, 0.014, 0);          // 취구
+      return { group: g, kind: 'flute' };
+    }
+    case 'oboe': {
+      cyl(0.011, 0.024, 0.42, pal.woodDark, 0, 0, 0, 0, 0, Math.PI / 2, 8);
+      cyl(0.004, 0.009, 0.09, pal.reed, -0.25, 0.012, 0, 0, 0, Math.PI / 2, 5);
+      return { group: g, kind: 'wind' };
+    }
+    case 'clarinet': {
+      cyl(0.018, 0.030, 0.52, pal.black, 0, 0, 0, 0, 0, Math.PI / 2, 10);
+      cyl(0.030, 0.022, 0.09, pal.woodDark, -0.30, 0, 0, 0, 0, Math.PI / 2, 10);
+      return { group: g, kind: 'wind' };
+    }
+    case 'recorder': {
+      cyl(0.020, 0.026, 0.40, pal.reed, 0, 0, 0, 0, 0, Math.PI / 2, 10);
+      for (let i = 0; i < 5; i++) sph(0.007, pal.black, -0.02 + i * 0.055, 0.022, 0);
+      return { group: g, kind: 'wind' };
+    }
+    /* ── 금관 ── */
+    case 'trumpet': {
+      cyl(0.016, 0.016, 0.36, pal.brass, 0, 0, 0, 0, 0, Math.PI / 2, 8);
+      cyl(0.075, 0.018, 0.15, pal.brass, 0.26, 0, 0, 0, 0, -Math.PI / 2, 12);   // 나팔
+      box(0.10, 0.025, 0.025, pal.brass, -0.05, 0.03, 0);                       // 밸브 관
+      for (let i = 0; i < 3; i++) cyl(0.008, 0.008, 0.05, pal.gold, -0.10 + i * 0.045, 0.055, 0, 0, 0, 0, 6);
+      return { group: g, kind: 'brass' };
+    }
+    case 'horn': {
+      const t = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.019, 6, 18), pal.brass);
+      t.rotation.y = Math.PI / 2; g.add(t);
+      cyl(0.06, 0.03, 0.14, pal.brass, 0.10, 0, 0, 0, 0, -Math.PI / 2, 10);
+      cyl(0.014, 0.014, 0.16, pal.brass, -0.10, 0, 0, 0, 0, Math.PI / 2, 8);
+      return { group: g, kind: 'brass' };
+    }
+    /* ── 타현·건반 ── */
+    case 'harp': {
+      const post = box(0.05, 0.86, 0.06, pal.gold, 0.12, 0.1, 0);
+      const pillar = box(0.05, 0.7, 0.06, pal.gold, -0.3, 0.0, 0, 0, 0, 0.18);
+      const base = box(0.62, 0.06, 0.16, pal.gold, -0.1, -0.34, 0);
+      const arc = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.03, 5, 14, Math.PI * 0.55), pal.gold);
+      arc.position.set(-0.1, 0.28, 0); arc.rotation.z = 0.2; g.add(arc);
+      const pts = [];
+      for (let i = 0; i < 10; i++) {
+        const t2 = i / 9;
+        pts.push(new THREE.Vector3(-0.24 + t2 * 0.3, -0.3, 0.01), new THREE.Vector3(-0.24 + t2 * 0.26, 0.34 - t2 * 0.1, 0.01));
+      }
+      g.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts),
+        new THREE.LineBasicMaterial({ color: 0xf6e6b8, transparent: true, opacity: 0.5 })));
+      return { group: g, kind: 'harp' };
+    }
+    case 'piano': {
+      box(1.6, 0.24, 1.0, pal.black, 0, 0, 0);
+      box(1.44, 0.02, 0.30, pal.ivory, 0, 0.13, 0.44);
+      for (let i = 0; i < 11; i++) box(0.026, 0.028, 0.14, pal.black, -0.6 + i * 0.12, 0.145, 0.4);
+      const lid = box(1.56, 0.035, 0.98, pal.black, 0.02, 0.52, -0.06, 0, 0, 0.42);
+      cyl(0.045, 0.045, 0.52, pal.black, 0.6, -0.36, -0.34, 0, 0, 0, 8);
+      cyl(0.045, 0.045, 0.52, pal.black, -0.6, -0.36, -0.34, 0, 0, 0, 8);
+      return { group: g, kind: 'piano' };
+    }
+    /* ── 타악 ── */
+    case 'timpani': {
+      [-1, 1].forEach(i => {
+        const kettle = new THREE.Mesh(new THREE.SphereGeometry(0.26, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), pal.brass);
+        kettle.position.set(i * 0.30, -0.34, 0); kettle.rotation.x = Math.PI; g.add(kettle);
+        const skin = new THREE.Mesh(new THREE.CircleGeometry(0.26, 14), pal.felt);
+        skin.rotation.x = -Math.PI / 2; skin.position.set(i * 0.30, -0.30, 0); g.add(skin);
+      });
+      hand.R = new THREE.Group();
+      const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.38, 5), pal.ivory);
+      stick.position.set(0, 0.12, 0); hand.R.add(stick);
+      sph(0.028, pal.felt, 0, 0.31, 0);
+      hand.L = hand.R.clone();
+      return { group: g, kind: 'timpani', hand };
+    }
+    case 'chicken': {
+      const c = new THREE.Group();
+      const b = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 10), pal.rubber);
+      b.scale.set(1, 1.1, 1.45); c.add(b);
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.085, 0.22, 8), pal.rubber);
+      neck.position.set(0, 0.20, 0.13); neck.rotation.x = 0.45; c.add(neck);
+      const hd = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), pal.rubber);
+      hd.position.set(0, 0.31, 0.22); c.add(hd);
+      const beak = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.12, 6), pal.beak);
+      beak.position.set(0, 0.30, 0.31); beak.rotation.x = Math.PI / 2; c.add(beak);
+      const wattle = new THREE.Mesh(new THREE.SphereGeometry(0.022, 6, 6), pal.comb);
+      wattle.position.set(0, 0.25, 0.29); c.add(wattle);
+      for (let i = 0; i < 3; i++) {
+        const comb = new THREE.Mesh(new THREE.SphereGeometry(0.03, 6, 6), pal.comb);
+        comb.position.set(0, 0.37 + (i === 1 ? 0.02 : 0), 0.20 - i * 0.04); c.add(comb);
+      }
+      g.add(c);
+      return { group: g, kind: 'chicken', chook: c };
+    }
+    case 'potlid': {
+      [-1, 1].forEach(i => {
+        const lid = cyl(0.24, 0.24, 0.016, pal.silver, i * 0.26, 0, 0, 0, 0, i * 0.5, 18);
+        cyl(0.035, 0.035, 0.05, pal.black, i * 0.26, 0.03, 0, 0, 0, i * 0.5, 8);
+      });
+      cyl(0.20, 0.17, 0.26, pal.silver, 0, -0.42, 0.06, 0, 0, 0, 14);
+      return { group: g, kind: 'potlid' };
+    }
+    case 'triangle': {
+      const tri = new THREE.Group();
+      const mk = (a, b) => {
+        const v = new THREE.Vector3().subVectors(b, a);
+        const m = new THREE.Mesh(new THREE.CylinderGeometry(0.010, 0.010, v.length(), 5), pal.gold);
+        m.position.copy(a).add(v.clone().multiplyScalar(0.5));
+        m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), v.clone().normalize());
+        return m;
+      };
+      const A = new THREE.Vector3(0, 0.30, 0), B = new THREE.Vector3(-0.16, 0, 0), C = new THREE.Vector3(0.16, 0, 0);
+      tri.add(mk(A, B), mk(B, C), mk(C, A));
+      g.add(tri);
+      hand.R = new THREE.Group();
+      const beater = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.34, 5), pal.ivory);
+      beater.position.set(0.06, 0.12, 0); beater.rotation.z = -0.35; hand.R.add(beater);
+      return { group: g, kind: 'triangle', tri, hand };
+    }
+    case 'fanchoir': {
+      const fan = new THREE.Group();
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.21, 0.05, 12), pal.black); fan.add(base);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.78, 8), pal.black);
+      pole.position.y = 0.41; fan.add(pole);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.23, 0.025, 6, 16), pal.silver);
+      ring.position.set(0, 0.86, 0); fan.add(ring);
+      const blades = new THREE.Group(); blades.position.set(0, 0.86, 0);
+      for (let i = 0; i < 4; i++) {
+        const bl = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 6), pal.silver);
+        bl.scale.set(0.34, 1, 0.07);
+        bl.position.set(Math.cos(i * Math.PI / 2) * 0.14, Math.sin(i * Math.PI / 2) * 0.14, 0);
+        bl.rotation.z = i * Math.PI / 2; blades.add(bl);
+      }
+      fan.add(blades);
+      g.add(fan);
+      return { group: g, kind: 'fanchoir', blades };
+    }
+    default:
+      return { group: g, kind: 'none' };
+  }
+}
+
+/* ── 연주 자세 ────────────────────────────────────────────────────
+   pos   : 악기 중심 (몸통 좌표계, 몸 정면 +Z, 어깨 y=1.14)
+   dir   : 악기가 뻗는 방향(단위벡터)
+   roll  : 뻗는 축 기준 회전
+   L / R : 왼손·오른손이 잡을 위치
+   handR : 오른손에 쥔 도구의 손 기준 회전
+   style : 애니메이션 종류 */
+const POSES = {
+  violin: {
+    pos: [-0.06, 1.22, 0.14], dir: [-0.80, 0.04, 0.60], roll: 0.25,
+    L: [-0.32, 1.26, 0.30], R: [0.10, 1.12, 0.34], aimR: [-0.72, 0.30, 0.62],
+    poleL: [-0.45, 0.85, 0.05], poleR: [0.42, 0.85, 0.05],
+    handR: [0.15, -0.08, 0.0], style: 'bow',
+  },
+  cello: {
+    pos: [0.02, 0.66, 0.30], dir: [-0.26, 0.96, 0.02], roll: 0.1,
+    L: [-0.16, 1.10, 0.36], R: [0.16, 0.96, 0.42], aimR: [-0.55, 0.80, 0.24],
+    poleL: [-0.45, 0.75, 0.05], poleR: [0.45, 0.75, 0.05],
+    handR: [0.1, -0.06, 0.02], style: 'bow',
+  },
+  contrabass: {
+    pos: [0.04, 0.62, 0.32], dir: [-0.22, 0.97, 0.05], roll: 0.1,
+    L: [-0.12, 1.12, 0.36], R: [0.20, 0.98, 0.42], aimR: [-0.50, 0.82, 0.28],
+    poleL: [-0.45, 0.75, 0.05], poleR: [0.45, 0.75, 0.05],
+    handR: [0.1, -0.05, 0.02], style: 'bow',
+  },
+  flute: {
+    pos: [0.22, 1.27, 0.17], dir: [0.94, 0.02, -0.34], roll: 0,
+    L: [0.10, 1.26, 0.20], R: [0.40, 1.27, 0.12],
+    poleL: [-0.30, 0.80, 0.02], poleR: [0.55, 0.85, 0.0],
+    style: 'wind',
+  },
+  oboe: {
+    pos: [0.02, 1.17, 0.24], dir: [0.10, 0.62, 0.78], roll: 0,
+    L: [0.0, 1.26, 0.20], R: [0.10, 1.02, 0.34],
+    poleL: [-0.40, 0.80, 0.02], poleR: [0.42, 0.78, 0.02],
+    style: 'wind',
+  },
+  clarinet: {
+    pos: [0.05, 1.14, 0.26], dir: [0.06, 0.55, 0.83], roll: 0,
+    L: [0.02, 1.26, 0.20], R: [0.13, 0.98, 0.36],
+    poleL: [-0.40, 0.80, 0.02], poleR: [0.42, 0.78, 0.02],
+    style: 'wind',
+  },
+  recorder: {
+    pos: [0.04, 1.16, 0.25], dir: [0.06, 0.58, 0.81], roll: 0,
+    L: [0.01, 1.26, 0.20], R: [0.12, 1.00, 0.35],
+    poleL: [-0.40, 0.80, 0.02], poleR: [0.42, 0.78, 0.02],
+    style: 'wind',
+  },
+  trumpet: {
+    pos: [0.06, 1.24, 0.26], dir: [0.06, 0.02, -1.0], roll: 0,
+    L: [-0.02, 1.20, 0.30], R: [0.14, 1.16, 0.26],
+    poleL: [-0.42, 0.82, 0.02], poleR: [0.44, 0.82, 0.02],
+    style: 'brass',
+  },
+  horn: {
+    pos: [0.15, 1.06, 0.26], dir: [0.62, -0.12, -0.78], roll: 0.3,
+    L: [0.04, 1.12, 0.34], R: [0.24, 1.04, 0.28],
+    poleL: [-0.42, 0.80, 0.02], poleR: [0.46, 0.80, 0.02],
+    style: 'brass',
+  },
+  harp: {
+    pos: [-0.30, 1.02, 0.26], dir: [0.12, 0.99, 0.02], roll: 0, scale: 1.25,
+    L: [-0.14, 1.12, 0.40], R: [0.04, 1.02, 0.44],
+    poleL: [-0.45, 0.72, 0.02], poleR: [0.30, 0.72, 0.02],
+    style: 'pluck',
+  },
+  piano: {
+    pos: [0, 0.84, 0.56], dir: [1, 0, 0], roll: 0,
+    L: [-0.20, 1.02, 0.40], R: [0.20, 1.02, 0.40],
+    poleL: [-0.45, 0.78, 0.0], poleR: [0.45, 0.78, 0.0],
+    style: 'keys',
+  },
+  timpani: {
+    pos: [0, 1.06, 0.34], dir: [1, 0, 0], roll: 0,
+    L: [-0.20, 1.12, 0.30], R: [0.20, 1.12, 0.30],
+    poleL: [-0.46, 0.84, 0.02], poleR: [0.46, 0.84, 0.02],
+    handR: [0, -0.1, 0], handL: [0, -0.1, 0], style: 'strike',
+  },
+  chicken: {
+    pos: [0.02, 1.06, 0.32], dir: [0, 0.2, 0.98], roll: 0,
+    L: [-0.14, 1.06, 0.30], R: [0.16, 1.04, 0.30],
+    poleL: [-0.44, 0.80, 0.02], poleR: [0.44, 0.80, 0.02],
+    style: 'squeeze',
+  },
+  potlid: {
+    pos: [0.0, 1.02, 0.30], dir: [1, 0, 0], roll: 0,
+    L: [-0.20, 1.16, 0.26], R: [0.20, 1.16, 0.26],
+    poleL: [-0.46, 0.84, 0.0], poleR: [0.46, 0.84, 0.0],
+    style: 'strike',
+  },
+  triangle: {
+    pos: [0.10, 1.22, 0.26], dir: [0, 1, 0], roll: 0,
+    L: [-0.02, 1.06, 0.30], R: [0.22, 1.24, 0.26],
+    poleL: [-0.44, 0.80, 0.02], poleR: [0.46, 0.86, 0.02],
+    handR: [0, -0.06, 0], style: 'ting',
+  },
+  fanchoir: {
+    pos: [0.02, 1.08, 0.34], dir: [0, 1, 0], roll: 0,
+    L: [-0.22, 1.10, 0.28], R: [0.24, 1.10, 0.28],
+    poleL: [-0.50, 0.86, 0.0], poleR: [0.50, 0.86, 0.0],
+    style: 'choir',
+  },
+};
+const DEFAULT_POSE = {
+  pos: [0, 1.05, 0.28], dir: [1, 0, 0], roll: 0,
+  L: [-0.20, 1.08, 0.28], R: [0.20, 1.08, 0.28],
+  poleL: [-0.44, 0.80, 0.02], poleR: [0.44, 0.80, 0.02], style: 'idle',
+};
+
+/* 지휘자 자세 (양팔을 앞으로, 오른손은 지휘봉) */
+const CONDUCT_POSE = {
+  pos: [0, 0, 0], dir: [1, 0, 0], roll: 0,
+  L: [-0.34, 1.06, 0.36], R: [0.22, 1.30, 0.40],
+  poleL: [-0.58, 0.80, 0.02], poleR: [0.52, 0.82, 0.02], style: 'conduct',
+};
+
+function limb(pal, r, len, mat) {
+  const g = new THREE.Group();
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.8, r, len, 7), mat || pal.coat);
+  m.position.y = -len / 2; g.add(m);
+  return g;
+}
+
+const ARM_L1 = 0.34, ARM_L2 = 0.30;
+
+export function buildCharacter(partId, pal, variant, opts = {}) {
+  const part = PART_BY_ID[partId] || { family: 'strings', color: '#d9b25f' };
+  const root = new THREE.Group();
+  const body = new THREE.Group(); root.add(body);
+  const tone = pal.skin[variant % pal.skin.length];
+  const hairM = pal.hair[variant % pal.hair.length];
+  const bare = !!opts.bare;
+
+  // 다리
+  const legs = new THREE.Mesh(new THREE.BoxGeometry(0.29, 0.62, 0.15), pal.trouser);
+  legs.position.y = 0.31; body.add(legs);
+  const shoes = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.07, 0.23), pal.black);
+  shoes.position.set(0, 0.035, 0.04); body.add(shoes);
+  // 몸통(연미복)
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.21, 0.62, 10), pal.coat);
+  torso.position.y = 0.93; body.add(torso);
+  const shirt = new THREE.Mesh(new THREE.PlaneGeometry(0.11, 0.30), pal.shirt);
+  shirt.position.set(0, 1.00, 0.185); body.add(shirt);
+  const tail = new THREE.Mesh(new THREE.BoxGeometry(0.29, 0.34, 0.05), pal.coat);
+  tail.position.set(0, 0.72, -0.16); tail.rotation.x = -0.15; body.add(tail);
+  const bowtie = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.042, 0.035), part.family === 'special' ? pal.gold : pal.black);
+  bowtie.position.set(0, 1.155, 0.185); body.add(bowtie);
+  [-1, 1].forEach(sd => {
+    const lapel = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.25, 0.028), pal.gold);
+    lapel.position.set(sd * 0.072, 1.02, 0.19); lapel.rotation.z = sd * 0.22; body.add(lapel);
+  });
+
+  // 머리 (얼굴 텍스처)
+  const head = new THREE.Group(); head.position.y = 1.38; body.add(head);
+  const faceMat = tone.clone();
+  faceMat.map = faceTexture();
+  faceMat.roughness = 0.72;
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.125, 14, 12), faceMat);
+  head.add(skull);
+  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.132, 12, 10), hairM);
+  hair.scale.set(1.02, 0.88, 1.02); hair.position.y = 0.046; head.add(hair);
+  const hairBack = new THREE.Mesh(new THREE.SphereGeometry(0.124, 10, 8), hairM);
+  hairBack.scale.set(1.0, 1.02, 0.62); hairBack.position.set(0, -0.012, -0.062); head.add(hairBack);
+
+  // 팔 (어깨 → 팔꿈치 → 손)
+  const armL = new THREE.Group(); armL.position.set(-0.19, 1.14, 0); body.add(armL);
+  const upperL = limb(pal, 0.047, ARM_L1, pal.coat); armL.add(upperL);
+  const foreL = limb(pal, 0.041, ARM_L2, pal.coat); foreL.position.y = -ARM_L1; upperL.add(foreL);
+  const handL = new THREE.Mesh(new THREE.SphereGeometry(0.038, 8, 6), bare ? tone : pal.glove);
+  handL.position.y = -ARM_L2; foreL.add(handL);
+
+  const armR = new THREE.Group(); armR.position.set(0.19, 1.14, 0); body.add(armR);
+  const upperR = limb(pal, 0.047, ARM_L1, pal.coat); armR.add(upperR);
+  const foreR = limb(pal, 0.041, ARM_L2, pal.coat); foreR.position.y = -ARM_L1; upperR.add(foreR);
+  const handR = new THREE.Mesh(new THREE.SphereGeometry(0.038, 8, 6), bare ? tone : pal.glove);
+  handR.position.y = -ARM_L2; foreR.add(handR);
+
+  // 악기
+  const inst = bare ? { group: new THREE.Group(), kind: 'none', hand: {} } : buildInstrument(partId, pal);
+  const pose = bare ? CONDUCT_POSE : (POSES[partId] || DEFAULT_POSE);
+
+  inst.group.position.set(pose.pos[0], pose.pos[1], pose.pos[2]);
+  if (pose.scale) inst.group.scale.setScalar(pose.scale);
+  if (pose.dir) {
+    const d = new THREE.Vector3(pose.dir[0], pose.dir[1], pose.dir[2]).normalize();
+    inst.group.quaternion.setFromUnitVectors(XAXIS, d);
+    if (pose.roll) inst.group.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(XAXIS, pose.roll));
+  }
+  root.add(inst.group);
+
+  // 손에 쥔 도구를 손 본에 붙인다
+  if (inst.hand) {
+    if (inst.hand.R) {
+      inst.hand.R.position.set(0, -ARM_L2, 0.02);
+      if (pose.handR) inst.hand.R.rotation.set(pose.handR[0], pose.handR[1], pose.handR[2]);
+      foreR.add(inst.hand.R);
+    }
+    if (inst.hand.L) {
+      inst.hand.L.position.set(0, -ARM_L2, 0.02);
+      if (pose.handL) inst.hand.L.rotation.set(pose.handL[0], pose.handL[1], pose.handL[2]);
+      foreL.add(inst.hand.L);
+    }
+  }
+
+  // 두 관절 IK 로 손을 악기 위치에 정확히 붙인다
+  const L = new THREE.Vector3(pose.L[0], pose.L[1], pose.L[2]);
+  const R = new THREE.Vector3(pose.R[0], pose.R[1], pose.R[2]);
+  const poleL = new THREE.Vector3(pose.poleL[0], pose.poleL[1], pose.poleL[2]);
+  const poleR = new THREE.Vector3(pose.poleR[0], pose.poleR[1], pose.poleR[2]);
+  ikArm(armL, foreL, ARM_L1, ARM_L2, L, poleL);
+  ikArm(armR, foreR, ARM_L1, ARM_L2, R, poleR);
+  if (pose.aimR) { aimForearm(foreR, new THREE.Vector3(pose.aimR[0], pose.aimR[1], pose.aimR[2])); foreR.userData.base.copy(foreR.quaternion); }
+  if (pose.aimL) { aimForearm(foreL, new THREE.Vector3(pose.aimL[0], pose.aimL[1], pose.aimL[2])); foreL.userData.base.copy(foreL.quaternion); }
+
+  // 악보대 (일부 파트만, 낮게·작게)
+  if (!bare && !['piano', 'harp', 'timpani', 'potlid', 'flute', 'contrabass'].includes(partId) && variant % 2 === 0) {
+    const stand = new THREE.Group();
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.52, 5), pal.black);
+    pole.position.y = 0.26; stand.add(pole);
+    const board = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.20, 0.018), pal.black);
+    board.position.y = 0.56; board.rotation.x = -0.5; stand.add(board);
+    const sheet = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.14), new THREE.MeshStandardMaterial({ color: 0xcfc7b2, roughness: 0.95 }));
+    sheet.position.set(0, 0.555, 0.014); sheet.rotation.x = -0.5; stand.add(sheet);
+    stand.position.set(0.22, 0, 0.44);
+    root.add(stand);
+  }
+
+  if (bare) { head.rotation.y = -0.0; }
+
+  return {
+    root, body, head, armL, armR, foreL, foreR, handL, handR, inst,
+    style: pose.style, pose, part, phase: Math.random() * Math.PI * 2, pulse: 0, glow: 0, seed: Math.random(),
+    bare,
+  };
+}

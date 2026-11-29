@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<title>그랜드 오케스트라 v1.1 — 드카게임즈</title>
-<meta name="description" content="3D 콘서트홀에서 단원을 모아 나만의 오케스트라를 키우는 클래식 합주 게임. 드카게임즈 v1.1" />
+<title>그랜드 오케스트라 v1.2 — 드카게임즈</title>
+<meta name="description" content="3D 콘서트홀에서 단원을 모아 나만의 오케스트라를 키우는 클래식 합주 게임. 드카게임즈 v1.2" />
 <meta name="theme-color" content="#07080c" />
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -66,7 +66,7 @@
   main{
     flex:1; min-height:0; display:grid; gap:12px; padding:12px 16px 14px;
     grid-template-columns:350px minmax(0,1fr);
-    grid-template-rows:minmax(0,1fr) 132px;
+    grid-template-rows:minmax(0,1fr) 92px;
   }
   .stage-wrap{
     grid-column:2; grid-row:1; position:relative; min-height:0; overflow:hidden;
@@ -187,32 +187,11 @@
   /* ── 콘솔(합주 현황 · 템포 · 다이내믹 · 공연) ── */
   .console{
     grid-column:2; grid-row:2; min-height:0;
-    display:grid; grid-template-columns:minmax(190px,1fr) 210px 200px 178px; gap:12px; align-items:stretch;
+    display:grid; grid-template-columns:minmax(180px,1fr) 220px 220px; gap:14px; align-items:stretch;
     border-radius:var(--r); border:1px solid var(--line);
     background:linear-gradient(180deg,rgba(15,21,38,.94),rgba(7,9,16,.94));
     padding:11px 13px;
   }
-  .ensemble{
-    display:flex; flex-direction:column; justify-content:center; gap:7px; min-width:0;
-    padding:9px 12px; border-radius:11px; border:1px solid var(--line);
-    background:radial-gradient(circle at 12% 0%, rgba(217,178,95,.10), rgba(4,6,12,.55) 70%);
-  }
-  .ens-top{display:flex; align-items:baseline; justify-content:space-between; gap:8px; min-width:0;}
-  .ens-label{font-size:10px; letter-spacing:.16em; color:var(--muted); white-space:nowrap;}
-  .ens-num{font-size:10.5px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
-  .ens-num b{color:var(--gold-2); font-size:12.5px; font-variant-numeric:tabular-nums;}
-  .ens-mid{display:flex; align-items:center; gap:10px;}
-  .ens-beat{font-size:10.5px; color:var(--muted); letter-spacing:.08em; font-variant-numeric:tabular-nums;}
-  .beat-row{display:flex; gap:7px;}
-  .beat-row i{width:8px; height:8px; border-radius:50%; background:rgba(255,255,255,.15); transition:all .1s;}
-  .beat-row i.on{background:var(--gold-2); box-shadow:0 0 10px rgba(255,214,140,.9); transform:scale(1.3);}
-  .quality{display:flex; align-items:center; gap:8px;}
-  .quality span{font-size:10px; letter-spacing:.12em; color:var(--muted); white-space:nowrap;}
-  .quality-bar{flex:1; min-width:36px; height:6px; border-radius:999px; background:rgba(255,255,255,.09); overflow:hidden;}
-  .quality-bar i{display:block; height:100%; width:0%; border-radius:999px;
-     background:linear-gradient(90deg,#8a6b2c,#d9b25f,#ffe6ab); transition:width .25s ease;}
-  .quality b{font-size:11.5px; color:var(--gold-2); font-variant-numeric:tabular-nums; white-space:nowrap;}
-
   .ctl{display:flex; flex-direction:column; justify-content:center; gap:7px; min-width:0;}
   .ctl .lbl{display:flex; justify-content:space-between; align-items:baseline; font-size:10px; letter-spacing:.14em; color:var(--muted);}
   .ctl .lbl b{font-size:14px; color:var(--gold-2); font-variant-numeric:tabular-nums; letter-spacing:.02em;}
@@ -236,11 +215,17 @@
   .big-play:hover{filter:brightness(1.06);}
   .big-play:active{transform:scale(.98);}
   .big-play.stop{background:linear-gradient(180deg,#3a2230,#241620); color:#f0b8a8; border-color:rgba(224,121,111,.5); box-shadow:none;}
-  .timer{height:4px; border-radius:9px; background:rgba(255,255,255,.08); overflow:hidden;}
-  .timer i{display:block; height:100%; width:0%; background:linear-gradient(90deg,#7fd4a0,#d9b25f); transition:width .2s linear;}
-  .mode-row{display:flex; gap:6px;}
-  .mode-row button{flex:1; font-size:10px; padding:6px 4px; border-radius:7px; border:1px solid var(--line); background:transparent; color:var(--muted); cursor:pointer; font-family:inherit;}
-  .mode-row button.on{color:var(--gold-2); border-color:rgba(217,178,95,.55); background:rgba(217,178,95,.12);}
+  .gold-chip{cursor:pointer; -webkit-user-select:none; user-select:none;}
+  .gold-chip.inf b{color:var(--gold-2); text-shadow:0 0 12px rgba(255,214,140,.55);}
+  .sw{
+    display:flex; align-items:center; gap:7px; border:1px solid var(--line); background:rgba(255,255,255,.04);
+    color:var(--muted); border-radius:999px; padding:5px 10px 5px 6px; cursor:pointer; font-family:inherit; font-size:11px;
+  }
+  .sw i{width:26px; height:15px; border-radius:999px; background:rgba(255,255,255,.14); position:relative; transition:background .2s;}
+  .sw i::after{content:""; position:absolute; top:2px; left:2px; width:11px; height:11px; border-radius:50%; background:#cfc7b6; transition:transform .2s, background .2s;}
+  .sw.on{border-color:rgba(217,178,95,.6); color:var(--gold-2);}
+  .sw.on i{background:rgba(217,178,95,.55);}
+  .sw.on i::after{transform:translateX(11px); background:#fff3d0;}
 
   /* ── 모달 / 토스트 ── */
   .modal{
@@ -287,12 +272,9 @@
     main{display:flex; flex-direction:column; gap:10px; padding:10px 11px 16px; overflow:visible;}
     .stage-wrap{height:40dvh; min-height:250px; order:1; flex:none;}
     .console{order:2; flex:none; display:grid; grid-template-columns:1fr 1fr; grid-template-rows:auto auto; gap:9px; padding:9px;}
-    .ensemble{grid-column:1 / span 2; padding:8px 11px; gap:6px;}
     .ctl.tempo{grid-column:1;} .ctl.dyn{grid-column:2;}
     .action{grid-column:1 / span 2; flex-direction:row; align-items:center; gap:10px;}
     .big-play{flex:1; padding:12px 8px; font-size:13px;}
-    .action .timer{flex:1; align-self:center;}
-    .mode-row{flex:none; width:150px;}
     .panel{order:3; flex:none; height:auto; max-height:none;}
     .tab-body{max-height:none; overflow:visible;}
     .stage-hint{font-size:10px; bottom:8px; padding:5px 10px;}
@@ -311,11 +293,11 @@
   <header>
     <div class="brand">
       <span class="maker">드카게임즈</span>
-      <h1 class="serif">그랜드 오케스트라 <em>v1.1</em></h1>
+      <h1 class="serif">그랜드 오케스트라 <em>v1.2</em></h1>
       <span class="sub serif">3D 클래식 오케스트라</span>
     </div>
     <div class="stats">
-      <div class="chip"><i>◈</i><b id="goldVal">0</b><span>골드</span></div>
+      <div class="chip gold-chip" id="goldChip"><i>◈</i><b id="goldVal">0</b><span>골드</span></div>
       <div class="chip"><i>★</i><b id="fameVal">0</b><span>명성</span></div>
       <div class="chip hall"><i>🏛</i><b id="hallVal">소극장</b></div>
       <button class="icon" id="helpBtn" title="도움말">?</button>
@@ -339,7 +321,7 @@
           </div>
         </div>
       </div>
-      <div class="stage-hint" id="stageHint">무대를 드래그해 둘러보세요 · 파트를 조합해 합주를 완성하세요</div>
+      <div class="stage-hint" id="stageHint">무대를 드래그해 둘러보세요 · 연주 중지 전까지 계속 연주됩니다</div>
     </section>
 
     <aside class="panel">
@@ -356,21 +338,6 @@
     </aside>
 
     <section class="console">
-      <div class="ensemble">
-        <div class="ens-top">
-          <span class="ens-label">합주 현황</span>
-          <span class="ens-num"><b id="ensParts">0</b>파트 · <b id="ensMembers">0</b>명</span>
-        </div>
-        <div class="ens-mid">
-          <div class="beat-row" id="beatRow"><i></i><i></i><i></i><i></i></div>
-          <span class="ens-beat" id="ensBeat">4/4</span>
-        </div>
-        <div class="quality">
-          <span>연주 완성도</span>
-          <div class="quality-bar"><i id="qualityFill"></i></div>
-          <b id="qualityVal">0%</b>
-        </div>
-      </div>
       <div class="ctl tempo">
         <div class="lbl"><span>템포</span><b><span id="bpmVal">96</span> BPM</b></div>
         <div class="stepper">
@@ -385,12 +352,7 @@
         <div class="dyn-scale"><span>p</span><span>mf</span><span>ff</span></div>
       </div>
       <div class="action">
-        <button class="big-play" id="playBtn">▶ 공연 시작</button>
-        <div class="timer"><i id="timerFill"></i></div>
-        <div class="mode-row">
-          <button data-mode="show" class="on">공연</button>
-          <button data-mode="practice">연습</button>
-        </div>
+        <button class="big-play" id="playBtn">▶ 연주 시작</button>
       </div>
     </section>
   </main>
