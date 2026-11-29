@@ -6,8 +6,8 @@
    · 콘서트홀 컨볼루션 리버브·파트별 스테레오 패닝·컴프/리미터 유지
    · 샘플을 아직 못 받았거나 재생이 실패하면 기존 신스 보이스로 즉시 대체(무음 없음)
 */
-import { chordTones, noteToMidi, midiToFreq, PART_BY_ID } from './data.js';
-import { SAMPLE_NOTES } from './samples.js';
+import { chordTones, noteToMidi, midiToFreq, PART_BY_ID } from './data.js?v=1.3';
+import { SAMPLE_NOTES } from './samples.js?v=1.3';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rnd = (a, b) => a + Math.random() * (b - a);
