@@ -156,7 +156,7 @@ const VOICE = {
     section(ctx, out, midi, t, dur, vel, {
       wave: 'cello', voices: 4, spread: 8, attack: 0.1, release: 0.5,
       cutoff: 1100, q: 0.7, bodyFreq: 150, bodyGain: 5, harsh: -2,
-      vib: 8, vibRate: 4.4, sub: 0.10, peak: 0.17,
+      vib: 8, vibRate: 4.4, sub: 0.08, peak: 0.17,
     });
   },
   flute(ctx, out, midi, t, dur, vel) {
@@ -196,7 +196,7 @@ const VOICE = {
   },
   harp(ctx, out, midi, t, dur, vel) {
     const f = midiToFreq(midi);
-    const g = gainNode(ctx, out, 0);
+    const g = gainNode(ctx, out, 1);
     const lp = biquad(ctx, 'lowpass', 3600, 0.6); lp.connect(g);
     const parts = [[1, 0.46], [2, 0.2], [3, 0.09], [4, 0.05], [5.02, 0.026], [6.05, 0.014]];
     parts.forEach(([k, a], i) => {
@@ -215,7 +215,7 @@ const VOICE = {
   },
   piano(ctx, out, midi, t, dur, vel) {
     const f = midiToFreq(midi);
-    const g = gainNode(ctx, out, 0);
+    const g = gainNode(ctx, out, 1);
     const lp = biquad(ctx, 'lowpass', 4200, 0.55); lp.connect(g);
     const parts = [[1, 0.44], [2.003, 0.23], [3.01, 0.11], [4.02, 0.055], [5.04, 0.03], [6.1, 0.016], [7.2, 0.009]];
     parts.forEach(([k, a]) => {
@@ -234,7 +234,7 @@ const VOICE = {
   },
   timpani(ctx, out, midi, t, dur, vel) {
     const f = midiToFreq(midi);
-    const g = gainNode(ctx, out, 0);
+    const g = gainNode(ctx, out, 1);
     const lp = biquad(ctx, 'lowpass', 850, 0.7); lp.connect(g);
     [[1, 0.30, 2.6], [1.5, 0.09, 1.6], [2.02, 0.07, 1.1], [2.98, 0.035, 0.8]].forEach(([k, a, dec]) => {
       const o = ctx.createOscillator(); o.type = 'sine';
@@ -286,7 +286,7 @@ const VOICE = {
   },
   potlid(ctx, out, midi, t, dur, vel) {
     const f = midiToFreq(midi) * 3.2;
-    const g = gainNode(ctx, out, 0);
+    const g = gainNode(ctx, out, 1);
     const lp = biquad(ctx, 'lowpass', 5200, 0.7); lp.connect(g);
     [[1, 0.075], [2.74, 0.045], [5.36, 0.026], [8.8, 0.014], [11.5, 0.008]].forEach(([k, a]) => {
       const o = ctx.createOscillator(); o.type = 'sine';
@@ -315,12 +315,13 @@ const VOICE = {
     }
   },
   triangle(ctx, out, midi, t, dur, vel) {
-    const f = midiToFreq(midi) * 2.6;
-    const g = gainNode(ctx, out, 0);
-    [[1, 0.06], [2.74, 0.03], [5.4, 0.015]].forEach(([k, a]) => {
+    const f = midiToFreq(midi) * 2.0;
+    const g = gainNode(ctx, out, 1);
+    const lp = biquad(ctx, 'lowpass', 7200, 0.6); lp.connect(g);
+    [[1, 0.055], [2.74, 0.028], [5.4, 0.012]].forEach(([k, a]) => {
       const o = ctx.createOscillator(); o.type = 'sine';
       o.frequency.setValueAtTime(f * k, t);
-      const gg = gainNode(ctx, g, 0);
+      const gg = gainNode(ctx, lp, 0);
       o.connect(gg);
       const p = a * vel;
       gg.gain.setValueAtTime(0.0001, t);
@@ -340,9 +341,9 @@ const VOICE = {
 
 /* ── 파트별 음량 균형(합주에서 서로 묻히지 않게) ── */
 const TRIM = {
-  violin: 1.0, cello: 1.0, contrabass: 1.05, flute: 0.9, oboe: 0.82, clarinet: 0.88,
-  trumpet: 0.92, horn: 0.95, harp: 0.9, piano: 0.95, timpani: 0.85,
-  chicken: 0.78, potlid: 0.62, triangle: 0.7, recorder: 0.85, fanchoir: 0.95,
+  violin: 0.9, cello: 1.0, contrabass: 1.05, flute: 0.9, oboe: 1.7, clarinet: 1.15,
+  trumpet: 1.95, horn: 1.0, harp: 0.9, piano: 0.8, timpani: 0.85,
+  chicken: 1.9, potlid: 3.0, triangle: 3.4, recorder: 1.1, fanchoir: 1.2,
 };
 
 /* ── 오디오 엔진 ── */
@@ -411,7 +412,7 @@ export class OrchestraAudio {
     this.dyn = clamp(v, 0, 1);
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
-    const g = 0.62 + this.dyn * 0.5;
+    const g = 0.55 + this.dyn * 0.4;
     this.master.gain.cancelScheduledValues(t);
     this.master.gain.setTargetAtTime(g, t, 0.08);
     this.filter.frequency.setTargetAtTime(4800 + this.dyn * 4000, t, 0.12);
@@ -431,7 +432,7 @@ export class OrchestraAudio {
     const bus = this.ctx.createGain();
     bus.connect(gainNode(this.ctx, this.dry, 1));
     bus.connect(gainNode(this.ctx, this.rev, wetAmt));
-    try { VOICE[partId](this.ctx, bus, midi, t, dur, v); } catch (e) { /* 무음 실패는 조용히 무시 */ }
+    try { VOICE[partId](this.ctx, bus, midi, t, dur, v); } catch (e) { (window.__audioErrs = window.__audioErrs || []).push(partId + ': ' + (e && e.message)); }
   }
   applause(strength = 0.6) {
     if (!this.ctx) return;
@@ -470,7 +471,7 @@ function getMel(piece) {
 }
 
 const ROLE_GAIN = {
-  melody: 1.12, harmony: 0.5, bass: 0.72, subbass: 0.6, arp: 0.40, chordal: 0.34,
+  melody: 1.12, harmony: 0.5, bass: 0.72, subbass: 0.45, arp: 0.40, chordal: 0.34,
   rhythm: 0.8, fanfare: 0.62, squeak: 0.58, clang: 0.5, ting: 0.45, cracks: 0.46, choir: 0.32,
 };
 
