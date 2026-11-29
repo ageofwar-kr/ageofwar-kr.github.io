@@ -1507,6 +1507,18 @@ export class Stage {
       this._audT = (this._audT || 0) + dt;
       if (this._audT > 0.033) { this._audT = 0; this._poseAudience(t, false); }
     }
+    // 거리 LOD — 멀리 있는 단원의 작은 소품(신발·악보대)은 그리지 않는다
+    this._lodT = (this._lodT || 0) + dt;
+    if (this._lodT > 0.25) {
+      this._lodT = 0;
+      const cp = this.camera.position;
+      this.parts.forEach(e => e.chars.forEach(c => {
+        if (!c.small || !c.small.length) return;
+        const d = Math.hypot((c.homeX || 0) - cp.x, (c.homeZ || 0) - cp.z);
+        const vis = d < 15;
+        for (let k = 0; k < c.small.length; k++) if (c.small[k].visible !== vis) c.small[k].visible = vis;
+      }));
+    }
     if (this.dust) this.dust.rotation.y = t * 0.02;
     if (this.applauseT > 0) this.applauseT -= dt;
 

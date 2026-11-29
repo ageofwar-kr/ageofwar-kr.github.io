@@ -812,6 +812,8 @@ export function buildCharacter(partId, pal, variant, opts = {}) {
   legs.position.y = 0.31; body.add(legs);
   const shoes = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.07, 0.23), pal.black);
   shoes.position.set(0, 0.035, 0.04); body.add(shoes);
+  shoes.userData.small = true;
+  const smallBits = [shoes];
   // 몸통 — 턱시도/연미복 텍스처 하나로 라펠·셔츠 V존·보타이·단추까지 그린다
   // (별도 판·박스를 덧붙이지 않아 뜨거나 악기와 간섭하는 면이 없다)
   const coatPts = [
@@ -1005,13 +1007,14 @@ export function buildCharacter(partId, pal, variant, opts = {}) {
     const sheet = new THREE.Mesh(new THREE.PlaneGeometry(0.19, 0.12), new THREE.MeshStandardMaterial({ color: 0x9c9482, roughness: 0.95 }));
     sheet.position.set(0, 0.898, 0.012); sheet.rotation.x = -0.35; stand.add(sheet);
     stand.position.set(0.30, 0, 0.40);
+    stand.traverse(o => { if (o.isMesh) { o.userData.small = true; smallBits.push(o); } });
     root.add(stand);
   }
 
   if (bare) { head.rotation.y = -0.0; }
 
   return {
-    root, body, head, armL, armR, foreL, foreR, handL, handR, inst, mouth,
+    root, body, head, armL, armR, foreL, foreR, handL, handR, inst, mouth, small: smallBits,
     style: pose.style, pose, part, phase: Math.random() * Math.PI * 2, pulse: 0, glow: 0, seed: Math.random(),
     bare, sit,
   };
