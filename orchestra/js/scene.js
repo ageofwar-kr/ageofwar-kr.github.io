@@ -1,9 +1,9 @@
-/* ===== 그랜드 오케스트라 v1.8 — scene.js =====
+/* ===== 그랜드 오케스트라 v1.9 — scene.js =====
    Three.js 콘서트홀 · 넓은 직사각 계단식 본 무대 + 가운데 둥근 돌출 무대 ·
    무대 앞 통로로 분리된 직사각 객석 · 3D 단원 · 조명/이펙트 · 카메라 */
-import * as THREE from './three.module.js?v=2.1';
-import { PART_BY_ID, PARTS } from './data.js?v=2.1';
-import { makePalette, buildCharacter } from './model.js?v=2.1';
+import * as THREE from './three.module.js?v=2.2';
+import { PART_BY_ID, PARTS } from './data.js?v=2.2';
+import { makePalette, buildCharacter } from './model.js?v=2.2';
 
 const D2R = Math.PI / 180;
 const _q = new THREE.Quaternion();
@@ -608,7 +608,8 @@ export class Stage {
      · 홀 등급마다 줄 수만 늘고, 의자와 관객은 언제나 1:1로 정확히 앉는다.
      · 뒷줄로 갈수록 계단(레이크)이 올라가고, 그 계단 위에 의자를 놓아
        공중에 뜨는 의자가 하나도 없다.
-     · 관객은 전원 무대 정면(위쪽, -z)을 똑바로 본다. */
+     · 무대는 객석보다 +z 쪽에 있으므로, 관객은 전원 무대 정면(+z)을 똑바로 본다.
+       등받이(+z에 두면 무대를 가린다)는 관객 뒤 = -z 쪽에 둔다. */
   _seats(rows) {
     if (this.seatGroup) { this.scene.remove(this.seatGroup); this.seatGroup.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
     const G = new THREE.Group(); this.seatGroup = G; this.scene.add(G);
@@ -689,10 +690,10 @@ export class Stage {
         const x = (c0 - (COLS - 1) / 2) * PX;
         const z = FRONT - r0 * PZ;
         const y = r0 * RAKE;
-        // 의자 (등받이는 관객 뒤쪽 = +z, 무대 반대쪽)
+        // 의자 (등받이는 관객 뒤쪽 = -z, 무대 반대쪽 / 쿠션·무릎은 무대 +z 쪽)
         m.makeTranslation(x, y + 0.06, z);
         seatCush.setMatrixAt(i, m);
-        m.makeTranslation(x, y + 0.44, z + 0.27);
+        m.makeTranslation(x, y + 0.44, z - 0.27);
         seatBack.setMatrixAt(i, m);
         m.makeTranslation(x - 0.36, y + 0.30, z + 0.01);
         armL.setMatrixAt(i, m);
@@ -752,35 +753,35 @@ export class Stage {
       }
       const base = pr.y + 0.12;            // 쿠션 윗면
       const s = pr.scale * B;
-      // 허벅지 — 쿠션 위에 놓인 무릎
-      pv.set(pr.x, pr.y + 0.20, pr.z - 0.14);
+      // 허벅지 — 쿠션 위에 놓인 무릎 (무대 +z 쪽으로 뻗는다)
+      pv.set(pr.x, pr.y + 0.20, pr.z + 0.14);
       qv.identity(); sv.set(B, B, B);
       _m4.compose(pv, qv, sv); legs.setMatrixAt(pr.i, _m4);
       // 몸통
-      pv.set(pr.x + Math.sin(roll) * 0.05 * B, base + (0.30 + breathe + lift) * B, pr.z - 0.02 * B);
+      pv.set(pr.x + Math.sin(roll) * 0.05 * B, base + (0.30 + breathe + lift) * B, pr.z + 0.02 * B);
       qv.setFromEuler(_ea.set(pitch * 0.4, yaw, roll));
       sv.set(s * 1.20, s * 0.94, s * 0.86);
       _m4.compose(pv, qv, sv); bodies.setMatrixAt(pr.i, _m4);
-      // 셔츠 깃
-      pv.set(pr.x + Math.sin(roll) * 0.08 * B, base + (0.47 + breathe) * B, pr.z - 0.11 * B);
+      // 셔츠 깃 (가슴 앞면 = 무대 +z 쪽)
+      pv.set(pr.x + Math.sin(roll) * 0.08 * B, base + (0.47 + breathe) * B, pr.z + 0.11 * B);
       sv.set(B, B, B);
       _m4.compose(pv, qv, sv); shirts.setMatrixAt(pr.i, _m4);
       // 머리
-      pv.set(pr.x + Math.sin(roll + yaw) * 0.115 * B, base + (0.63 + breathe + lift) * B, pr.z - 0.06 * B);
-      qv.setFromEuler(_ea.set(pitch + 0.05, yaw * 1.3, roll * 1.15));
+      pv.set(pr.x + Math.sin(roll + yaw) * 0.115 * B, base + (0.63 + breathe + lift) * B, pr.z + 0.06 * B);
+      qv.setFromEuler(_ea.set(pitch - 0.05, yaw * 1.3, roll * 1.15));
       sv.set(B, B, B);
       _m4.compose(pv, qv, sv); heads.setMatrixAt(pr.i, _m4);
       // 머리카락
-      pv.set(pr.x + Math.sin(roll + yaw) * 0.118 * B, base + (0.655 + breathe + lift) * B, pr.z - 0.055 * B);
+      pv.set(pr.x + Math.sin(roll + yaw) * 0.118 * B, base + (0.655 + breathe + lift) * B, pr.z + 0.055 * B);
       _m4.compose(pv, qv, sv); hairs.setMatrixAt(pr.i, _m4);
-      // 팔 — 평소엔 무릎 위에, 박수 칠 땐 앞으로 올려 친다
+      // 팔 — 평소엔 무릎 위에, 박수 칠 땐 앞(무대 +z)으로 올려 친다
       const clap = appl > 0.01 ? (Math.sin(t * 15 + pr.ph) * 0.5 + 0.5) : 0;
-      const axA = -1.02 - clap * 0.55;
+      const axA = 1.02 + clap * 0.55;
       const azA = 0.20 + clap * 0.10;
-      pv.set(pr.x - 0.145 * s, base + (0.36 + breathe) * B, pr.z - 0.06 * B);
+      pv.set(pr.x - 0.145 * s, base + (0.36 + breathe) * B, pr.z + 0.06 * B);
       qv.setFromEuler(_ea.set(axA, 0, azA));
       _m4.compose(pv, qv, sv); arms.setMatrixAt(pr.i * 2, _m4);
-      pv.set(pr.x + 0.145 * s, base + (0.36 + breathe) * B, pr.z - 0.06 * B);
+      pv.set(pr.x + 0.145 * s, base + (0.36 + breathe) * B, pr.z + 0.06 * B);
       qv.setFromEuler(_ea.set(axA, 0, -azA));
       _m4.compose(pv, qv, sv); arms.setMatrixAt(pr.i * 2 + 1, _m4);
     }

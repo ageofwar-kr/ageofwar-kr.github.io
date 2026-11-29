@@ -1,8 +1,8 @@
-/* ===== 그랜드 오케스트라 v1.8 — game.js =====
+/* ===== 그랜드 오케스트라 v1.9 — game.js =====
    상태·성장·합주 편성·무한 연주·저장·UI */
-import { PARTS, PART_BY_ID, PIECES, PIECE_BY_ID, HALLS, ROLE_LABEL } from './data.js?v=2.1';
-import { OrchestraAudio, Sequencer } from './audio.js?v=2.1';
-import { Stage } from './scene.js?v=2.1';
+import { PARTS, PART_BY_ID, PIECES, PIECE_BY_ID, HALLS, ROLE_LABEL } from './data.js?v=2.2';
+import { OrchestraAudio, Sequencer } from './audio.js?v=2.2';
+import { Stage } from './scene.js?v=2.2';
 
 const $ = (id) => document.getElementById(id);
 const SAVE_KEY = 'grandOrchestra.v1.2';
