@@ -662,6 +662,7 @@ window.__orchestra = {
   setAllMembers(n) { Object.values(state.parts).forEach(p => { p.members = clamp(n, 1, 6); }); renderAll(); syncStage(); applyPartsToSeq(); applyEnsemble(); save(); },
   maxAll() { Object.entries(state.parts).forEach(([id, p]) => { p.members = PART_BY_ID[id].max; }); renderAll(); syncStage(); applyPartsToSeq(); applyEnsemble(); save(); },
   ensemble: ensembleNow,
+  sampleDiag() { const ids = PARTS.filter(p => state.parts[p.id]).map(p => p.id); return { ids: ids.length, job: !!sampleJob, ready: window.__samplesReady || null, stats: audio.sampleStats, loading: Object.keys(audio.bank.loading), failed: audio.bank.failed }; },
   setInfinite, setAllPieces, secretModal,
   energyValue() { return energy; },
 };
