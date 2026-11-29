@@ -160,6 +160,10 @@ function ensureSamples() {
     sampleJob = audio.prepare(ids).catch(() => null).then(() => {
       sampleJob = null;
       window.__samplesReady = audio.sampleStats;
+      // 준비하는 동안 새로 해금된 파트가 있으면 그것도 받아 둔다
+      // (로딩 중에 해금하면 그 파트만 신스 소리로 남던 문제)
+      const now = PARTS.filter(p => state.parts[p.id]).map(p => p.id);
+      if (now.some(id => !ids.includes(id))) return ensureSamples();
     });
   }
   return sampleJob;
