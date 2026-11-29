@@ -28,40 +28,40 @@ export function chordTones(sym) {
 /* ───────────── 파트(악기) ───────────── */
 export const PARTS = [
   // 정통 클래식
-  { id: 'violin', name: '바이올린', en: 'Violin', family: 'strings', emoji: '🎻', color: '#e2b25c', brand: 'first-violin', role: 'melody', row: 0, deg: -14, max: 6, cost: 0, start: 4,
+  { id: 'violin', name: '바이올린', en: 'Violin', family: 'strings', emoji: '🎻', color: '#e2b25c', brand: 'first-violin', role: 'melody', row: 0, deg: -14, max: 8, cost: 0, start: 4,
     desc: '오케스트라의 심장. 가슴을 울리는 선율을 이끕니다.' },
-  { id: 'cello', name: '첼로', en: 'Cello', family: 'strings', emoji: '🎻', color: '#c98a4b', brand: 'cello', role: 'bass', row: 0, deg: 16, max: 6, cost: 0, start: 3,
+  { id: 'cello', name: '첼로', en: 'Cello', family: 'strings', emoji: '🎻', color: '#c98a4b', brand: 'cello', role: 'bass', row: 0, deg: 16, max: 8, cost: 0, start: 3,
     desc: '낮고 깊은 노래. 무대의 바닥을 단단히 받칩니다.' },
-  { id: 'flute', name: '플루트', en: 'Flute', family: 'woodwind', emoji: '🪈', color: '#9fd0e6', brand: 'flute', role: 'melody', row: 1, deg: -32, max: 5, cost: 0, start: 2,
+  { id: 'flute', name: '플루트', en: 'Flute', family: 'woodwind', emoji: '🪈', color: '#9fd0e6', brand: 'flute', role: 'melody', row: 1, deg: -32, max: 6, cost: 0, start: 2,
     desc: '바람처럼 맑은 고음이 홀의 천장까지 닿습니다.' },
   { id: 'timpani', name: '팀파니', en: 'Timpani', family: 'percussion', emoji: '🥁', color: '#b98a55', brand: 'timpani', role: 'rhythm', row: 2, deg: 41, max: 4, cost: 0, start: 1,
     desc: '심장 박동. 클라이맥스에서 홀 전체를 뒤흔듭니다.' },
-  { id: 'oboe', name: '오보에', en: 'Oboe', family: 'woodwind', emoji: '🎶', color: '#e0a95a', brand: 'oboe', role: 'harmony', row: 1, deg: -10, max: 4, cost: 130,
+  { id: 'oboe', name: '오보에', en: 'Oboe', family: 'woodwind', emoji: '🎶', color: '#e0a95a', brand: 'oboe', role: 'harmony', row: 1, deg: -10, max: 5, cost: 130,
     desc: '코를 찌르는 듯 새콤한 음색. 조율의 기준이 되는 악기.' },
-  { id: 'clarinet', name: '클라리넷', en: 'Clarinet', family: 'woodwind', emoji: '🎵', color: '#8fb8d8', brand: 'clarinet', role: 'harmony', row: 1, deg: 9, max: 5, cost: 160,
+  { id: 'clarinet', name: '클라리넷', en: 'Clarinet', family: 'woodwind', emoji: '🎵', color: '#8fb8d8', brand: 'clarinet', role: 'harmony', row: 1, deg: 9, max: 6, cost: 160,
     desc: '부드러운 나무 소리로 화음을 감싸줍니다.' },
-  { id: 'trumpet', name: '트럼펫', en: 'Trumpet', family: 'brass', emoji: '🎺', color: '#f0c766', brand: 'trumpet', role: 'fanfare', row: 2, deg: 22, max: 5, cost: 240,
+  { id: 'trumpet', name: '트럼펫', en: 'Trumpet', family: 'brass', emoji: '🎺', color: '#f0c766', brand: 'trumpet', role: 'fanfare', row: 2, deg: 22, max: 6, cost: 240,
     desc: '황금빛 팡파르. 개선과 환희를 알립니다.' },
-  { id: 'horn', name: '프렌치 호른', en: 'Horn', family: 'brass', emoji: '📯', color: '#d8a45e', brand: 'horn', role: 'harmony', row: 1, deg: 30, max: 4, cost: 280,
+  { id: 'horn', name: '프렌치 호른', en: 'Horn', family: 'brass', emoji: '📯', color: '#d8a45e', brand: 'horn', role: 'harmony', row: 1, deg: 30, max: 5, cost: 280,
     desc: '숲과 노을의 소리. 화음의 두께를 결정합니다.' },
-  { id: 'harp', name: '하프', en: 'Harp', family: 'strings', emoji: '🪕', color: '#e8cf8a', brand: 'harp', role: 'arp', row: 1, deg: -50, max: 3, cost: 340,
+  { id: 'harp', name: '하프', en: 'Harp', family: 'strings', emoji: '🪕', color: '#e8cf8a', brand: 'harp', role: 'arp', row: 1, deg: -50, max: 4, cost: 340,
     desc: '무대를 반짝이는 아르페지오로 물들입니다.' },
   { id: 'piano', name: '그랜드 피아노', en: 'Grand Piano', family: 'keys', emoji: '🎹', color: '#e8e2d4', brand: 'piano', role: 'chordal', row: 2, deg: 0, max: 2, cost: 430,
     desc: '88개의 건반으로 화음의 뼈대를 세웁니다.' },
-  { id: 'contrabass', name: '콘트라베이스', en: 'Contrabass', family: 'strings', emoji: '🎸', color: '#a8763f', brand: 'bass', role: 'subbass', row: 1, deg: 49, max: 4, cost: 500,
+  { id: 'contrabass', name: '콘트라베이스', en: 'Contrabass', family: 'strings', emoji: '🎸', color: '#a8763f', brand: 'bass', role: 'subbass', row: 1, deg: 49, max: 5, cost: 500,
     desc: '들리지 않을 듯 깔리지만, 없으면 무대가 휑합니다.' },
-  { id: 'choir', name: '합창단', en: 'Concert Choir', family: 'voice', emoji: '🎼', color: '#d8c79a', brand: 'choir', role: 'grandchoir', row: 3, max: 12, cost: 620, chorus: true,
+  { id: 'choir', name: '합창단', en: 'Concert Choir', family: 'voice', emoji: '🎼', color: '#d8c79a', brand: 'choir', role: 'grandchoir', row: 3, max: 16, cost: 620, chorus: true,
     desc: '무대 맨 뒤 합창단석에서 긴 화음으로 홀을 감싸는 웅장한 성악 합창단. 클라이맥스에서는 선율까지 함께 부릅니다.' },
   // 병맛 스페셜
-  { id: 'chicken', name: '고무 닭 소프라노', en: 'Rubber Chicken Soprano', family: 'special', emoji: '🐔', color: '#f2d06b', brand: 'chicken', role: 'squeak', row: 0, deg: 38, max: 4, cost: 150, goofy: true,
+  { id: 'chicken', name: '고무 닭 소프라노', en: 'Rubber Chicken Soprano', family: 'special', emoji: '🐔', color: '#f2d06b', brand: 'chicken', role: 'squeak', row: 0, deg: 38, max: 5, cost: 150, goofy: true,
     desc: '삑— 꼬끼오. 진지한 연미복 차림으로 선율 사이를 비집고 듭니다.' },
-  { id: 'potlid', name: '양은냄비 뚜껑 심벌즈', en: 'Pot-Lid Cymbals', family: 'special', emoji: '🥘', color: '#cfd6dd', brand: 'potlid', role: 'clang', row: 2, deg: 56, max: 3, cost: 190, goofy: true,
+  { id: 'potlid', name: '양은냄비 뚜껑 심벌즈', en: 'Pot-Lid Cymbals', family: 'special', emoji: '🥘', color: '#cfd6dd', brand: 'potlid', role: 'clang', row: 2, deg: 56, max: 4, cost: 190, goofy: true,
     desc: '챙—! 주방에서 온 금속 타악기. 여운이 은근히 길다.' },
-  { id: 'triangle', name: '혼신의 트라이앵글', en: 'Triangle of Devotion', family: 'special', emoji: '🔺', color: '#f4e2a1', brand: 'triangle', role: 'ting', row: 2, deg: -36, max: 2, cost: 230, goofy: true,
+  { id: 'triangle', name: '혼신의 트라이앵글', en: 'Triangle of Devotion', family: 'special', emoji: '🔺', color: '#f4e2a1', brand: 'triangle', role: 'ting', row: 2, deg: -36, max: 3, cost: 230, goofy: true,
     desc: '한 곡에 세 번, 전력을 다해 딩. 그 세 번이 묘하게 인상적입니다.' },
-  { id: 'recorder', name: '삑사리 리코더 장인', en: 'Crack-Note Recorder Master', family: 'special', emoji: '🪈', color: '#e6c08a', brand: 'recorder', role: 'cracks', row: 0, deg: -38, max: 3, cost: 300, goofy: true,
+  { id: 'recorder', name: '삑사리 리코더 장인', en: 'Crack-Note Recorder Master', family: 'special', emoji: '🪈', color: '#e6c08a', brand: 'recorder', role: 'cracks', row: 0, deg: -38, max: 4, cost: 300, goofy: true,
     desc: '가끔 음이 미끄러지지만, 그 미끄러짐이 곡의 매력이 됩니다.' },
-  { id: 'fanchoir', name: '선풍기 아아아 콰이어', en: 'Electric Fan Choir', family: 'special', emoji: '🌀', color: '#b9cfe8', brand: 'fanchoir', role: 'choir', row: 2, deg: -18, max: 5, cost: 450, goofy: true,
+  { id: 'fanchoir', name: '선풍기 아아아 콰이어', en: 'Electric Fan Choir', family: 'special', emoji: '🌀', color: '#b9cfe8', brand: 'fanchoir', role: 'choir', row: 2, deg: -18, max: 6, cost: 450, goofy: true,
     desc: '선풍기 바람에 목소리가 떨립니다. 아아아— 합창의 새로운 경지.' },
 ];
 
@@ -356,16 +356,20 @@ const P = {
 export const PIECES = [P.fate, P.ode, P.pompe, P.spring, P.radetzky, P.mozart, P.victory, P.carmen, P.blitz, P.canon, P.swan, P.elise, P.jeonseon, P.turca, P.canonvar];
 export const PIECE_BY_ID = Object.fromEntries(PIECES.map(p => [p.id, p]));
 
-/* ───────────── 콘서트홀 등급 ───────────── */
+/* ───────────── 콘서트홀 등급 ─────────────
+   · look.style: 'classic'(벨벳·금장 오페라하우스) | 'modern'(다크 차콜·대리석·다크 우드)
+   · 한 번 해금한 홀은 hallMax 로 기억해 두고, 홀 탭에서 언제든 다시 옮겨 갈 수 있다. */
 export const HALLS = [
   { level: 0, name: '소극장', sub: 'Salle Intime', cap: 120, mult: 1.0, cost: 0, fameReq: 0,
-    look: { wall: 0x3a1420, gold: 0xb08a44, seats: 3, chand: 1, trim: 2, bg: 0x0a0d18 } },
+    look: { style: 'classic', wall: 0x3a1420, gold: 0xb08a44, seats: 3, chand: 1, trim: 2, bg: 0x0a0d18 } },
   { level: 1, name: '시립 콘서트홀', sub: 'Stadthalle', cap: 480, mult: 1.25, cost: 1600, fameReq: 60,
-    look: { wall: 0x4a1424, gold: 0xc0973f, seats: 5, chand: 2, trim: 3, bg: 0x090c16 } },
+    look: { style: 'classic', wall: 0x4a1424, gold: 0xc0973f, seats: 5, chand: 2, trim: 3, bg: 0x090c16 } },
   { level: 2, name: '그랜드 콘서트홀', sub: 'Grand Hall', cap: 1200, mult: 1.6, cost: 4200, fameReq: 170,
-    look: { wall: 0x5a1426, gold: 0xd3a94e, seats: 7, chand: 3, trim: 4, bg: 0x080a14 } },
+    look: { style: 'classic', wall: 0x5a1426, gold: 0xd3a94e, seats: 7, chand: 3, trim: 4, bg: 0x080a14 } },
   { level: 3, name: '왕립 오페라하우스', sub: 'Royal Opera House', cap: 2400, mult: 2.1, cost: 9500, fameReq: 320,
-    look: { wall: 0x6a1024, gold: 0xe6c063, seats: 9, chand: 4, trim: 5, bg: 0x070911 } },
+    look: { style: 'classic', wall: 0x6a1024, gold: 0xe6c063, seats: 9, chand: 4, trim: 5, bg: 0x070911 } },
+  { level: 4, name: '심포니 홀', sub: 'Symphony Hall', cap: 5000, mult: 2.7, cost: 21000, fameReq: 460,
+    look: { style: 'modern', wall: 0x1b222c, gold: 0xb9c6d6, seats: 11, chand: 5, trim: 6, bg: 0x05070c } },
 ];
 
 /* ───────────── 파트별 편곡 역할 정보 ───────────── */

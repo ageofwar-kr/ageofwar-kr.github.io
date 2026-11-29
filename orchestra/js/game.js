@@ -1,8 +1,8 @@
-/* ===== 그랜드 오케스트라 v1.7 — game.js =====
+/* ===== 그랜드 오케스트라 v1.8 — game.js =====
    상태·성장·합주 편성·무한 연주·저장·UI */
-import { PARTS, PART_BY_ID, PIECES, PIECE_BY_ID, HALLS, ROLE_LABEL } from './data.js?v=2.0';
-import { OrchestraAudio, Sequencer } from './audio.js?v=2.0';
-import { Stage } from './scene.js?v=2.0';
+import { PARTS, PART_BY_ID, PIECES, PIECE_BY_ID, HALLS, ROLE_LABEL } from './data.js?v=2.1';
+import { OrchestraAudio, Sequencer } from './audio.js?v=2.1';
+import { Stage } from './scene.js?v=2.1';
 
 const $ = (id) => document.getElementById(id);
 const SAVE_KEY = 'grandOrchestra.v1.2';
@@ -14,7 +14,7 @@ function defaultState() {
   const parts = {};
   PARTS.forEach(p => { if (p.start) parts[p.id] = { members: p.start, on: true, boost: 1, solo: false }; });
   return {
-    v: 2, gold: 220, fame: 0, hall: 0, parts,
+    v: 2, gold: 220, fame: 0, hall: 0, hallMax: 0, parts,
     pieces: ['fate'], piece: 'fate', bpm: {}, dyn: 58, shows: 0, tutorial: false,
     inf: false, allPieces: false, goldBefore: null, fameBefore: null, piecesBefore: null,
   };
@@ -40,7 +40,9 @@ function loadState() {
     if (!merged.pieces.includes(merged.piece)) merged.piece = merged.pieces[0];
     merged.gold = Math.max(0, Math.round(+merged.gold || 0));
     merged.fame = Math.max(0, Math.round(+merged.fame || 0));
-    merged.hall = clamp(parseInt(merged.hall, 10) || 0, 0, HALLS.length - 1);
+    merged.hallMax = clamp(parseInt(merged.hallMax, 10) || 0, 0, HALLS.length - 1);
+    merged.hall = clamp(parseInt(merged.hall, 10) || 0, 0, merged.hallMax);
+    if (merged.hallMax < merged.hall) merged.hallMax = merged.hall;
     merged.shows = Math.max(0, parseInt(merged.shows, 10) || 0);
     merged.inf = !!merged.inf;
     merged.allPieces = !!merged.allPieces;
@@ -237,16 +239,36 @@ function unlockPiece(id) {
   payGold(piece.cost); state.pieces.push(id);
   save(); renderAll(); toast(`『${piece.title}』 레퍼토리 해금!`);
 }
+/* 해금한 홀은 언제든 다시 옮겨 갈 수 있다 */
+function applyHallScene() {
+  if (!stage) return;
+  stage.setHall(state.hall);
+  stage.setView(stage._lastView || 'audience', true);
+  applyEnsemble();
+}
 function upgradeHall() {
-  const next = HALLS[state.hall + 1];
+  const max = state.hallMax || 0;
+  const next = HALLS[max + 1];
   if (!next) { toast('이미 최고 등급 콘서트홀입니다.'); return; }
   if (!hasFame(next.fameReq)) { toast(`명성 ${next.fameReq} 필요`); return; }
   if (!hasGold(next.cost)) { toast('골드가 부족합니다.'); return; }
-  payGold(next.cost); state.hall++;
-  if (stage) { stage.setHall(state.hall); stage._stage(); stage._conductor(); }
+  payGold(next.cost);
+  state.hallMax = max + 1;
+  state.hall = max + 1;
+  if (stage) { stage.setHall(state.hall); }
   save(); renderAll(); applyEnsemble();
   toast(`${next.name}으로 이전했습니다!`);
   if (audio.ctx) audio.applause(0.8);
+}
+function moveHall(i) {
+  if (i === state.hall) return;
+  if (i > (state.hallMax || 0)) { toast('아직 해금하지 않은 공연장입니다.'); return; }
+  if (!HALLS[i]) return;
+  state.hall = i;
+  if (stage) stage.setHall(i);
+  save(); renderAll(); applyEnsemble();
+  toast(`${HALLS[i].name}으로 옮겼습니다.`);
+  if (audio.ctx) audio.ding('ok');
 }
 
 /* ── 연주 (멈출 때까지 계속) ── */
@@ -510,16 +532,23 @@ function renderRepo() {
 }
 
 function renderHall() {
-  const h = HALLS[state.hall], next = HALLS[state.hall + 1];
-  const rows = HALLS.map((x, i) => `<div class="card" style="${i === state.hall ? 'border-color:rgba(242,215,149,.6);background:rgba(217,178,95,.1)' : i > state.hall ? 'opacity:.5' : ''}">
-      <div class="ce">${i === state.hall ? '🏛' : i > state.hall ? '🔒' : '✓'}</div>
+  const h = HALLS[state.hall];
+  const hallMax = state.hallMax || 0;
+  const next = HALLS[hallMax + 1];
+  const rows = HALLS.map((x, i) => {
+    const unlocked = i <= hallMax;
+    const here = i === state.hall;
+    return `<div class="card" style="${here ? 'border-color:rgba(242,215,149,.6);background:rgba(217,178,95,.1)' : unlocked ? '' : 'opacity:.45'}">
+      <div class="ce">${here ? '🏛' : unlocked ? '✓' : '🔒'}</div>
       <div class="cm"><div class="ct">${x.name}</div><div class="cd">${x.sub} · 관객 ${fmt(x.cap)}석 · 규모 ×${x.mult.toFixed(2)}</div></div>
-    </div>`).join('');
+      ${unlocked && !here ? `<button class="btn ghost" data-act="hallgo" data-hall="${i}" style="padding:6px 10px;font-size:11px;white-space:nowrap">이동</button>` : here ? `<span style="font-size:10.5px;color:var(--gold);white-space:nowrap">연주 중</span>` : ''}
+    </div>`;
+  }).join('');
   let up = '';
   if (next) {
     const ok = hasFame(next.fameReq) && hasGold(next.cost);
     up = `<button class="btn gold wide" data-act="hallup" ${ok ? '' : 'disabled'} style="margin-top:6px">
-      ${next.name}으로 이전 · ◈${fmt(next.cost)} / ★${next.fameReq}</button>
+      ${next.name} 해금 · ◈${fmt(next.cost)} / ★${next.fameReq}</button>
       ${ok ? '' : `<div class="lead" style="text-align:center;font-size:10.5px;margin:6px 0 0">${hasFame(next.fameReq) ? `골드 ${fmt(next.cost - state.gold)} 부족` : `명성 ${next.fameReq - state.fame} 부족`}</div>`}`;
   } else {
     up = `<div class="lead" style="text-align:center;font-size:11px">최고 등급 콘서트홀입니다.</div>`;
@@ -553,6 +582,7 @@ document.addEventListener('click', (e) => {
     case 'piece': ensureAudio(); ensureSamples(); selectPiece(pid); break;
     case 'unlockpiece': unlockPiece(pid); break;
     case 'hallup': upgradeHall(); break;
+    case 'hallgo': moveHall(+el.dataset.hall); break;
     case 'tab': switchTab(el.dataset.tab); break;
     case 'close': closeModal(); break;
     case 'tog-inf': setInfinite(!state.inf); secretModal(); break;
@@ -657,6 +687,9 @@ function uiTick() {
 /* ── 시작 ── */
 state.bpm[state.piece] = state.bpm[state.piece] || currentPiece().bpm;
 renderAll();
+// 저장된 공연장(해금해 둔 홀)을 그대로 복원한다
+if (stage && state.hall > 0) { stage.setHall(state.hall); }
+if (stage) stage.setView('audience', true);
 updatePlayBtn();
 uiTick();
 save();

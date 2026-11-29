@@ -7,8 +7,8 @@
    · 자세(POSES)는 'at'(몸 기준 목표점) + 'anchor'(악기 로컬 기준점)로 악기를 붙이고,
      손은 'Lloc/Rloc'(악기 로컬 좌표)로 악기 위에 정확히 얹는다.
 */
-import * as THREE from './three.module.js?v=2.0';
-import { PART_BY_ID } from './data.js?v=2.0';
+import * as THREE from './three.module.js?v=2.1';
+import { PART_BY_ID } from './data.js?v=2.1';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const D2R = Math.PI / 180;
@@ -185,13 +185,14 @@ function buildInstrument(partId, pal) {
       box(0.055, 0.018, 0.008, pal.black, -0.165, 0, 0.034);
       // 활 — 오른손(몸 기준 -X 쪽 팔)에 쥔다
       hand.L = new THREE.Group();
-      const bow = new THREE.Mesh(new THREE.CylinderGeometry(0.0048, 0.0048, 0.50, 5), pal.ivory);
-      bow.position.set(0.15, 0, 0); bow.rotation.z = Math.PI / 2; hand.L.add(bow);
+      const bowGrp = new THREE.Group();
+      const bow = new THREE.Mesh(new THREE.CylinderGeometry(0.0048, 0.0048, 0.50, 6), pal.ivory);
+      bow.position.set(0.15, 0, 0); bow.rotation.z = Math.PI / 2; bowGrp.add(bow);
       const hair = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.004, 0.010), pal.ivory);
-      hair.position.set(0.15, -0.020, 0); hand.L.add(hair);
-      const frog = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.028, 0.018), pal.black);
-      frog.position.set(-0.06, -0.013, 0); hand.L.add(frog);
-      return { group: g, kind: 'violin', hand };
+      hair.position.set(0.15, -0.020, 0); bowGrp.add(hair);
+      const frog = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.030, 0.020), pal.black);
+      frog.position.set(-0.062, -0.010, 0); bowGrp.add(frog);
+      return { group: g, kind: 'violin', hand, bow: bowGrp, bowGrip: 0.10, stringZ: 0.040 };
     }
     case 'cello': {
       bodyShape(0.70, 0.135, pal.wood);
@@ -205,11 +206,14 @@ function buildInstrument(partId, pal) {
       box(0.065, 0.011, 0.004, pal.black, -0.03, -0.042, 0.043, 0, 0, -0.3);
       box(0.085, 0.028, 0.01, pal.black, -0.28, 0, 0.048);
       hand.L = new THREE.Group();
-      const bow = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.0055, 0.62, 5), pal.ivory);
-      bow.position.set(0.19, 0, 0); bow.rotation.z = Math.PI / 2; hand.L.add(bow);
+      const bowGrp = new THREE.Group();
+      const bow = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.0055, 0.62, 6), pal.ivory);
+      bow.position.set(0.19, 0, 0); bow.rotation.z = Math.PI / 2; bowGrp.add(bow);
       const hairB = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.005, 0.012), pal.ivory);
-      hairB.position.set(0.19, -0.024, 0); hand.L.add(hairB);
-      return { group: g, kind: 'cello', hand };
+      hairB.position.set(0.19, -0.024, 0); bowGrp.add(hairB);
+      const frogB = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.032, 0.022), pal.black);
+      frogB.position.set(-0.10, -0.012, 0); bowGrp.add(frogB);
+      return { group: g, kind: 'cello', hand, bow: bowGrp, bowGrip: 0.13, stringZ: 0.050 };
     }
     case 'contrabass': {
       bodyShape(0.90, 0.165, pal.woodDark);
@@ -219,11 +223,14 @@ function buildInstrument(partId, pal) {
       g.add(strings(0.94, 0.025, 0, 0.055));
       box(0.095, 0.032, 0.012, pal.black, -0.15, 0, 0.055);
       hand.L = new THREE.Group();
-      const bow = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.0055, 0.58, 5), pal.ivory);
-      bow.position.set(0.17, 0, 0); bow.rotation.z = Math.PI / 2; hand.L.add(bow);
+      const bowGrp = new THREE.Group();
+      const bow = new THREE.Mesh(new THREE.CylinderGeometry(0.0055, 0.0055, 0.58, 6), pal.ivory);
+      bow.position.set(0.17, 0, 0); bow.rotation.z = Math.PI / 2; bowGrp.add(bow);
       const hairC = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.005, 0.012), pal.ivory);
-      hairC.position.set(0.17, -0.024, 0); hand.L.add(hairC);
-      return { group: g, kind: 'cello', hand };
+      hairC.position.set(0.17, -0.024, 0); bowGrp.add(hairC);
+      const frogC = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.032, 0.022), pal.black);
+      frogC.position.set(-0.08, -0.012, 0); bowGrp.add(frogC);
+      return { group: g, kind: 'cello', hand, bow: bowGrp, bowGrip: 0.11, stringZ: 0.058 };
     }
     /* ── 목관 ── */
     case 'flute': {
@@ -498,7 +505,7 @@ function buildInstrument(partId, pal) {
    ※ 손 본 이름: R = +X 쪽(연주자 왼손), L = -X 쪽(연주자 오른손) */
 const POSES = {
   violin: {
-    at: [0.03, 1.195, 0.11], anchor: [-0.155, 0, -0.02], dir: [0.90, 0.24, 0.36], roll: -0.55,
+    at: [0.03, 1.195, 0.11], anchor: [-0.155, 0, -0.02], dir: [0.90, 0.24, 0.36], rollTo: [-0.42, 0.84, 0.34],
     Rloc: [0.27, 0, 0.02],
     L: [0.01, 1.15, 0.34],
     poleR: [0.42, 0.90, 0.06], poleL: [-0.42, 0.86, 0.10],
@@ -618,6 +625,161 @@ export function overridePose(id, patch) {
 
 export function getPose(id) { return POSES[id]; }
 
+/* ── 턱시도/연미복 텍스처 ─────────────────────────────────────────
+   셔츠 V존·라펠·보타이·단추·앞여밈·뒷자락 라인을 몸통 하나의 텍스처에
+   직접 그린다. 별도 판·박스를 덧붙이지 않아 뜨거나 겹치는 면이 없다.
+   u = 0.5 가 몸 정면(가슴), u = 0 이 등 가운데. */
+let TUX_MATS = null;
+function tuxTexture(kind) {
+  const W = 512, H = 512;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d');
+  const vy = (v) => (1 - v) * H;
+  const cx = W * 0.5;
+  // 새틴 턱시도 바탕 — 가슴 쪽이 살짝 밝고 옆구리는 깊은 검정
+  const g = x.createLinearGradient(0, 0, W, 0);
+  g.addColorStop(0.00, '#0c0e14'); g.addColorStop(0.22, '#14171f');
+  g.addColorStop(0.50, '#1b1f2b'); g.addColorStop(0.78, '#14171f');
+  g.addColorStop(1.00, '#0c0e14');
+  x.fillStyle = g; x.fillRect(0, 0, W, H);
+  // 세로 결(원단 광택)
+  for (let i = 0; i < 90; i++) {
+    const px = (i / 90) * W + (i % 3) * 1.5;
+    x.strokeStyle = `rgba(150,170,210,${0.015 + (i % 5) * 0.004})`;
+    x.lineWidth = 1;
+    x.beginPath(); x.moveTo(px, 0); x.lineTo(px, H); x.stroke();
+  }
+  // 어깨 하이라이트
+  const sg = x.createLinearGradient(0, 0, 0, H * 0.20);
+  sg.addColorStop(0, 'rgba(150,175,225,0.34)');
+  sg.addColorStop(1, 'rgba(150,175,225,0)');
+  x.fillStyle = sg; x.fillRect(0, 0, W, H * 0.20);
+
+  // 드레스 셔츠 V존 (깃에서 가슴 아래로 좁아지는 삼각)
+  x.fillStyle = '#f8f5ec';
+  x.beginPath();
+  x.moveTo(cx - 46, vy(0.955));
+  x.lineTo(cx + 46, vy(0.955));
+  x.lineTo(cx + 26, vy(0.735));
+  x.lineTo(cx, vy(0.660));
+  x.lineTo(cx - 26, vy(0.735));
+  x.closePath(); x.fill();
+  // 셔츠 단추 플래킷
+  x.fillStyle = 'rgba(190,186,172,0.55)';
+  x.fillRect(cx - 2, vy(0.900), 4, vy(0.700) - vy(0.900));
+
+  // 새틴 라펠 (좌우 대칭, 어깨에서 가슴으로 흐르는 곡선)
+  const lapel = (sd) => {
+    x.beginPath();
+    x.moveTo(cx + sd * 46, vy(0.955));
+    x.lineTo(cx + sd * 104, vy(0.905));
+    x.lineTo(cx + sd * 70, vy(0.775));
+    x.lineTo(cx + sd * 26, vy(0.735));
+    x.closePath();
+    const lg = x.createLinearGradient(cx + sd * 20, 0, cx + sd * 88, 0);
+    lg.addColorStop(0, 'rgba(38,45,62,0.95)');
+    lg.addColorStop(1, 'rgba(14,17,23,0.98)');
+    x.fillStyle = lg; x.fill();
+    x.strokeStyle = 'rgba(168,188,225,0.35)'; x.lineWidth = 2.4; x.stroke();
+  };
+  lapel(-1); lapel(1);
+
+  // 셔츠 깃 (검정 새틴 깃이 셔츠 위로 살짝)
+  x.fillStyle = '#12151c';
+  [-1, 1].forEach(sd => {
+    x.beginPath();
+    x.moveTo(cx + sd * 10, vy(0.982));
+    x.lineTo(cx + sd * 44, vy(0.962));
+    x.lineTo(cx + sd * 33, vy(0.905));
+    x.lineTo(cx + sd * 10, vy(0.928));
+    x.closePath(); x.fill();
+  });
+
+  // 보타이
+  const by = vy(0.928);
+  x.fillStyle = '#080a0f';
+  x.beginPath(); x.moveTo(cx, by); x.lineTo(cx - 34, by - 13); x.lineTo(cx - 34, by + 13); x.closePath(); x.fill();
+  x.beginPath(); x.moveTo(cx, by); x.lineTo(cx + 34, by - 13); x.lineTo(cx + 34, by + 13); x.closePath(); x.fill();
+  x.fillRect(cx - 6, by - 11, 12, 22);
+  x.strokeStyle = 'rgba(190,205,235,0.30)'; x.lineWidth = 1.6;
+  x.beginPath(); x.moveTo(cx - 32, by - 11); x.lineTo(cx - 6, by - 5); x.stroke();
+  x.beginPath(); x.moveTo(cx + 32, by - 11); x.lineTo(cx + 6, by - 5); x.stroke();
+
+  // 앞여밈(코트 자락) — 가슴 아래에서 아래로 흐르는 중심선
+  x.strokeStyle = 'rgba(0,0,0,0.65)'; x.lineWidth = 3;
+  x.beginPath(); x.moveTo(cx, vy(0.690)); x.lineTo(cx, vy(0.03)); x.stroke();
+  // 단추 두 개
+  [0.610, 0.545].forEach(v => {
+    const r = 5.2;
+    const rg = x.createRadialGradient(cx - 1.5, vy(v) - 1.5, 0.5, cx, vy(v), r);
+    rg.addColorStop(0, '#cfd8e6'); rg.addColorStop(1, '#5a6272');
+    x.fillStyle = rg;
+    x.beginPath(); x.arc(cx, vy(v), r, 0, Math.PI * 2); x.fill();
+  });
+  // 허리 솔기와 자락 밑단
+  x.strokeStyle = 'rgba(0,0,0,0.45)'; x.lineWidth = 2;
+  x.beginPath(); x.moveTo(0, vy(0.30)); x.lineTo(W, vy(0.30)); x.stroke();
+  x.fillStyle = 'rgba(0,0,0,0.55)'; x.fillRect(0, vy(0.045), W, 10);
+  // 등 가운데 트임(연미복 뒷자락 라인)
+  x.strokeStyle = 'rgba(160,180,220,0.20)'; x.lineWidth = 3;
+  [0, W].forEach(px => { x.beginPath(); x.moveTo(px, vy(0.46)); x.lineTo(px, vy(0.02)); x.stroke(); });
+  // 어깨 솔기 라인
+  x.strokeStyle = 'rgba(160,180,220,0.16)'; x.lineWidth = 2.5;
+  [0.5 - 0.17, 0.5 + 0.17].forEach(u => {
+    x.beginPath(); x.moveTo(u * W, vy(0.90)); x.lineTo(u * W * 1.0, vy(0.99)); x.stroke();
+  });
+
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+function tuxMaterial(variant) {
+  if (!TUX_MATS) TUX_MATS = [];
+  const k = variant % 3;
+  if (!TUX_MATS[k]) {
+    TUX_MATS[k] = new THREE.MeshStandardMaterial({
+      map: tuxTexture(k), roughness: 0.50, metalness: 0.10,
+      color: k === 2 ? 0xdfe2ea : 0xffffff,
+    });
+  }
+  return TUX_MATS[k];
+}
+
+/* ── 합창단 로브 텍스처 (앞여밈·금장 스톨을 옷감에 직접 그린다) ── */
+let GOWN_MAT = null;
+function gownTexture() {
+  const W = 512, H = 512;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d');
+  const cx = W * 0.5;
+  const g = x.createLinearGradient(0, 0, W, 0);
+  g.addColorStop(0, '#3d0b18'); g.addColorStop(0.5, '#661328'); g.addColorStop(1, '#3d0b18');
+  x.fillStyle = g; x.fillRect(0, 0, W, H);
+  for (let i = 0; i < 700; i++) {
+    x.fillStyle = `rgba(0,0,0,${Math.random() * 0.10})`;
+    x.fillRect(Math.random() * W, Math.random() * H, 2, 3 + Math.random() * 6);
+  }
+  // 흰 앞여밈
+  x.fillStyle = '#efe9db';
+  x.fillRect(cx - 9, 0, 18, H);
+  // 금장 스톨 두 줄
+  [-1, 1].forEach(sd => {
+    const sg = x.createLinearGradient(cx + sd * 14, 0, cx + sd * 34, 0);
+    sg.addColorStop(0, '#8a6a2e'); sg.addColorStop(0.5, '#e6c67a'); sg.addColorStop(1, '#8a6a2e');
+    x.fillStyle = sg;
+    x.fillRect(cx + sd * 14 - (sd < 0 ? 20 : 0), 0, 20, H);
+  });
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+function gownMaterial() {
+  if (!GOWN_MAT) GOWN_MAT = new THREE.MeshStandardMaterial({ map: gownTexture(), roughness: 0.66, metalness: 0.10 });
+  return GOWN_MAT;
+}
+
 /* 지휘자 자세 (양팔을 앞으로, 오른손은 지휘봉) */
 const CONDUCT_POSE = {
   pos: [0, 0, 0], dir: [1, 0, 0], roll: 0,
@@ -650,19 +812,19 @@ export function buildCharacter(partId, pal, variant, opts = {}) {
   legs.position.y = 0.31; body.add(legs);
   const shoes = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.07, 0.23), pal.black);
   shoes.position.set(0, 0.035, 0.04); body.add(shoes);
-  // 몸통(연미복)
-  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.21, 0.62, 10), pal.coat);
-  torso.position.y = 0.93; body.add(torso);
-  const shirt = new THREE.Mesh(new THREE.PlaneGeometry(0.11, 0.30), pal.shirt);
-  shirt.position.set(0, 1.00, 0.185); body.add(shirt);
-  const tail = new THREE.Mesh(new THREE.BoxGeometry(0.29, 0.34, 0.05), pal.coat);
-  tail.position.set(0, 0.72, -0.16); tail.rotation.x = -0.15; body.add(tail);
-  const bowtie = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.042, 0.035), part.family === 'special' ? pal.gold : pal.black);
-  bowtie.position.set(0, 1.155, 0.185); body.add(bowtie);
-  [-1, 1].forEach(sd => {
-    const lapel = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.25, 0.028), pal.gold);
-    lapel.position.set(sd * 0.072, 1.02, 0.19); lapel.rotation.z = sd * 0.22; body.add(lapel);
-  });
+  // 몸통 — 턱시도/연미복 텍스처 하나로 라펠·셔츠 V존·보타이·단추까지 그린다
+  // (별도 판·박스를 덧붙이지 않아 뜨거나 악기와 간섭하는 면이 없다)
+  const coatPts = [
+    [0.152, 0.600], [0.196, 0.640], [0.206, 0.700], [0.182, 0.800],
+    [0.163, 0.900], [0.152, 0.990], [0.168, 1.070], [0.185, 1.140],
+    [0.184, 1.190], [0.152, 1.232], [0.113, 1.254],
+  ].map(([r, y]) => new THREE.Vector2(r, y));
+  const torsoMat = part.family === 'voice' ? gownMaterial() : tuxMaterial(variant);
+  const torso = new THREE.Mesh(new THREE.LatheGeometry(coatPts, 24, Math.PI, Math.PI * 2), torsoMat);
+  body.add(torso);
+  // 등짝 어깨선이 뾰족하지 않게 살짝 덮는 어깨 캡
+  const shoulders = new THREE.Mesh(new THREE.SphereGeometry(0.175, 16, 8, 0, Math.PI * 2, 0, Math.PI * 0.42), torsoMat);
+  shoulders.position.y = 1.185; shoulders.scale.set(1.02, 0.72, 0.86); body.add(shoulders);
 
   // 머리 (얼굴 텍스처)
   const head = new THREE.Group(); head.position.y = 1.38; body.add(head);
@@ -702,17 +864,12 @@ export function buildCharacter(partId, pal, variant, opts = {}) {
   // 합창단 예복(긴 로브) — 다리 대신 바닥까지 내려오는 옷자락과 금장 스톨
   if (part.family === 'voice') {
     legs.visible = false;
-    tail.visible = false;
-    const gownMat = new THREE.MeshStandardMaterial({ color: 0x6e152c, roughness: 0.72, metalness: 0.04 });
-    const gown = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.40, 1.22, 16), gownMat);
+    const gownMat = gownMaterial();
+    const gown = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.40, 1.22, 24, 1, false, Math.PI), gownMat);
     gown.position.y = 0.61; body.add(gown);
-    const hem = new THREE.Mesh(new THREE.TorusGeometry(0.395, 0.016, 6, 24), pal.gold);
+    const hem = new THREE.Mesh(new THREE.TorusGeometry(0.395, 0.016, 6, 28), pal.gold);
     hem.position.y = 0.035; hem.rotation.x = Math.PI / 2; body.add(hem);
-    // 앞여밈(흰 줄) — 로브 표면에 붙인다
-    const placket = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.62, 0.012), pal.ivory);
-    placket.position.set(0, 0.86, 0.263); placket.rotation.x = 0.16; body.add(placket);
-    const stole = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.60, 0.014), pal.gold);
-    stole.position.set(0, 0.90, 0.272); stole.rotation.x = 0.16; body.add(stole);
+    // 앞여밈·금장 스톨은 로브 텍스처에 그려 넣었다 (떠 있는 판 없음)
     // 넓은 소매
     [upperL, upperR].forEach(u => { u.scale.set(1.32, 1.0, 1.32); u.children[0].material = gownMat; });
     [foreL, foreR].forEach(f => { f.scale.set(1.18, 1.0, 1.18); f.children[0].material = gownMat; });
@@ -755,7 +912,16 @@ export function buildCharacter(partId, pal, variant, opts = {}) {
   const q = new THREE.Quaternion();
   const dirV = new THREE.Vector3(pose.dir[0], pose.dir[1], pose.dir[2]).normalize();
   q.setFromUnitVectors(XAXIS, dirV);
-  if (pose.roll) q.multiply(new THREE.Quaternion().setFromAxisAngle(XAXIS, pose.roll));
+  if (pose.rollTo) {
+    // 악기 판(현이 붙은 면)이 향할 방향을 직접 지정 — 바이올린은 현면이
+    // 위·왼쪽(연주자 턱)을 향해, 활이 자연스럽게 수평으로 걸친다.
+    const tgt = new THREE.Vector3(pose.rollTo[0], pose.rollTo[1], pose.rollTo[2]).normalize();
+    tgt.addScaledVector(dirV, -tgt.dot(dirV)).normalize();
+    const cur = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
+    cur.addScaledVector(dirV, -cur.dot(dirV)).normalize();
+    const ang = Math.atan2(new THREE.Vector3().crossVectors(cur, tgt).dot(dirV), cur.dot(tgt));
+    q.multiply(new THREE.Quaternion().setFromAxisAngle(XAXIS, ang));
+  } else if (pose.roll) q.multiply(new THREE.Quaternion().setFromAxisAngle(XAXIS, pose.roll));
   const sc = pose.scale || 1;
   const P = new THREE.Vector3();
   if (pose.at) {
@@ -793,6 +959,27 @@ export function buildCharacter(partId, pal, variant, opts = {}) {
   const L = pose.Lloc ? toBody(pose.Lloc) : new THREE.Vector3(pose.L[0], pose.L[1], pose.L[2]);
   const R = pose.Rloc ? toBody(pose.Rloc) : new THREE.Vector3(pose.R[0], pose.R[1], pose.R[2]);
   L.y += sitUp; R.y += sitUp;
+  // 현악기 활 — 손이 아니라 악기에 붙여 현 위에 정확히 얹는다.
+  // 팔이 어떻게 움직여도 활은 현과 나란히 미끄러질 뿐 악기 몸통을 뚫지 않는다.
+  if (inst.bow) {
+    const grip = inst.bowGrip, sz = inst.stringZ;
+    const cand = [1, -1].map(sd => ({ sd, p: toBody([0, sd * grip, sz + 0.012]) }));
+    const ref = L.clone(); ref.y -= sitUp;
+    const pick = cand[0].p.distanceToSquared(ref) <= cand[1].p.distanceToSquared(ref) ? cand[0] : cand[1];
+    // 활 로컬 +X → 악기 폭(±Y), 활 로컬 -Y(털) → 악기 +Z(현 쪽)
+    const basis = new THREE.Matrix4().makeBasis(
+      new THREE.Vector3(0, pick.sd, 0),
+      new THREE.Vector3(0, 0, -1),
+      new THREE.Vector3(-pick.sd, 0, 0),
+    );
+    const bq = new THREE.Quaternion().setFromRotationMatrix(basis);
+    inst.bow.quaternion.copy(bq);
+    inst.bow.position.set(0, 0, sz - 0.010);
+    inst.bow.userData.bx0 = 0;
+    inst.bow.userData.q0 = bq.clone();
+    inst.group.add(inst.bow);
+    L.copy(pick.p); L.y += sitUp;      // 오른손은 활 손잡이(프로크)에
+  }
   const poleL = new THREE.Vector3(pose.poleL[0], pose.poleL[1], pose.poleL[2]);
   const poleR = new THREE.Vector3(pose.poleR[0], pose.poleR[1], pose.poleR[2]);
   poleL.y += sitUp; poleR.y += sitUp;
@@ -815,7 +1002,7 @@ export function buildCharacter(partId, pal, variant, opts = {}) {
     foot.position.y = 0.01; stand.add(foot);
     const board = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.20, 0.018), pal.black);
     board.position.y = 0.90; board.rotation.x = -0.35; stand.add(board);
-    const sheet = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.14), new THREE.MeshStandardMaterial({ color: 0xcfc7b2, roughness: 0.95 }));
+    const sheet = new THREE.Mesh(new THREE.PlaneGeometry(0.19, 0.12), new THREE.MeshStandardMaterial({ color: 0x9c9482, roughness: 0.95 }));
     sheet.position.set(0, 0.898, 0.012); sheet.rotation.x = -0.35; stand.add(sheet);
     stand.position.set(0.30, 0, 0.40);
     root.add(stand);

@@ -12,15 +12,15 @@
    · 선율 보호: 동시 발음 상한에 걸리면 반주를 비켜 세우고 선율은 절대 생략하지 않는다
    · 긴 음에서 샘플이 짧아도 뚝 끊기지 않게 샘플별 크로스페이드 루프 지점을 사용
 */
-import { chordTones, noteToMidi, midiToFreq, PART_BY_ID } from './data.js?v=2.0';
-import { SAMPLE_NOTES } from './samples.js?v=2.0';
+import { chordTones, noteToMidi, midiToFreq, PART_BY_ID } from './data.js?v=2.1';
+import { SAMPLE_NOTES } from './samples.js?v=2.1';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rnd = (a, b) => a + Math.random() * (b - a);
 
 /* 동시에 울릴 수 있는 최대 발음 수 — 모바일 오디오 스레드가 밀리지 않는 선 */
-const MAX_VOICES = 24;
-const HARD_VOICES = 56;      // 선율 보호용 절대 상한(넘으면 겹 수만 줄인다)
+const MAX_VOICES = 30;
+const HARD_VOICES = 64;      // 선율 보호용 절대 상한(넘으면 겹 수만 줄인다)
 
 /* 역할 → 발음 우선순위 (3=선율, 2=저음·리듬·합창, 1=반주) */
 const ROLE_PRIO = {
@@ -503,31 +503,44 @@ export class OrchestraAudio {
 
     // 신호 흐름: 파트 → (dry | 홀 리버브) → 톤/EQ → 컴프 → 리미터 → 마스터
     this.filter = biquad(ctx, 'lowpass', 12000, 0.55);
-    const eqLow = biquad(ctx, 'lowshelf', 190, 0.7); eqLow.gain.value = 1.2;
-    const eqMid = biquad(ctx, 'peaking', 3200, 0.9); eqMid.gain.value = -1.2;
-    const eqHigh = biquad(ctx, 'highshelf', 7500, 0.6); eqHigh.gain.value = 0.6;
+    // 저역(콘트라베이스·첼로·팀파니·호른·합창)의 깊이를 살짝 올리고,
+    // 3kHz 대역은 덜어 77~97명이 겹쳐도 귀가 아프지 않게 한다.
+    const eqLow = biquad(ctx, 'lowshelf', 175, 0.7); eqLow.gain.value = 2.6;
+    const eqMid = biquad(ctx, 'peaking', 3200, 0.9); eqMid.gain.value = -1.8;
+    const eqHigh = biquad(ctx, 'highshelf', 7800, 0.6); eqHigh.gain.value = 0.4;
     this.eqMid = eqMid;
 
     this.comp = ctx.createDynamicsCompressor();
-    this.comp.threshold.value = -18; this.comp.knee.value = 18; this.comp.ratio.value = 2.4;
-    this.comp.attack.value = 0.012; this.comp.release.value = 0.25;
+    this.comp.threshold.value = -20; this.comp.knee.value = 20; this.comp.ratio.value = 2.6;
+    this.comp.attack.value = 0.010; this.comp.release.value = 0.30;
 
     this.limit = ctx.createDynamicsCompressor();
-    this.limit.threshold.value = -6.5; this.limit.knee.value = 3; this.limit.ratio.value = 12;
-    this.limit.attack.value = 0.002; this.limit.release.value = 0.12;
+    this.limit.threshold.value = -9.5; this.limit.knee.value = 4; this.limit.ratio.value = 20;
+    this.limit.attack.value = 0.0015; this.limit.release.value = 0.10;
 
     this.master = ctx.createGain(); this.master.gain.value = 0.0;
-    this.dry = ctx.createGain(); this.dry.gain.value = 0.80;
+    // 안전판 — 어떤 편성에서도 파형이 ±1 을 넘지 않게 부드럽게 눌러 준다
+    this.softclip = ctx.createWaveShaper();
+    const N = 2048, curve = new Float32Array(N), knee = 0.62;
+    for (let i = 0; i < N; i++) {
+      const x = (i / (N - 1)) * 2 - 1;
+      const a = Math.abs(x), sgn = x < 0 ? -1 : 1;
+      curve[i] = a <= knee ? x : sgn * (knee + (0.985 - knee) * Math.tanh((a - knee) / (1 - knee) * 2.2));
+    }
+    this.softclip.curve = curve;
+    this.softclip.oversample = '2x';
+    this.dry = ctx.createGain(); this.dry.gain.value = 0.78;
     this.wet = ctx.createGain(); this.wet.gain.value = 0.30;
     this.rev = ctx.createConvolver();
-    this.rev.buffer = this._impulse(ctx, 3.4, 2.5);
+    this.rev.buffer = this._impulse(ctx, 3.6, 2.2);
     const revLp = biquad(ctx, 'lowpass', 5200, 0.5);
 
     this.dry.connect(this.filter);
     this.rev.connect(revLp); revLp.connect(this.wet); this.wet.connect(this.filter);
     this.filter.connect(eqLow); eqLow.connect(eqMid); eqMid.connect(eqHigh);
     eqHigh.connect(this.comp); this.comp.connect(this.limit);
-    this.limit.connect(this.master); this.master.connect(ctx.destination);
+    this.limit.connect(this.master); this.master.connect(this.softclip);
+    this.softclip.connect(ctx.destination);
     this.ready = true;
     this.setDynamics(this.dyn);
     return ctx;
@@ -586,21 +599,22 @@ export class OrchestraAudio {
     const t = this.ctx.currentTime;
     this._applyMaster(t);
     this.filter.frequency.setTargetAtTime(5200 + this.dyn * 6800, t, 0.12);
-    this.wet.gain.setTargetAtTime(0.26 + (1 - this.dyn) * 0.12 + this.grand * 0.18, t, 0.25);
+    this.wet.gain.setTargetAtTime(0.30 + (1 - this.dyn) * 0.10 + this.grand * 0.20, t, 0.25);
   }
   /* 편성 규모 → 홀 공간감 */
   setGrand(g) {
     this.grand = clamp(g, 0, 1);
     if (this.ctx) {
       const t = this.ctx.currentTime;
-      this.wet.gain.setTargetAtTime(0.26 + (1 - this.dyn) * 0.10 + this.grand * 0.30, t, 0.3);
+      this.wet.gain.setTargetAtTime(0.30 + (1 - this.dyn) * 0.08 + this.grand * 0.26, t, 0.3);
       // 편성이 클수록 홀 전체를 채우는 음량으로
       this._applyMaster(t);
     }
   }
   _applyMaster(t) {
     if (!this.ctx) return;
-    const g = (0.46 + this.dyn * 0.28) * (0.82 + this.grand * 0.32);
+    // 헤드룸 확보: 풀 편성 ff 에서도 피크가 0.5 언저리에 머물도록
+    const g = (0.290 + this.dyn * 0.235) * (0.86 + this.grand * 0.26);
     this.master.gain.setTargetAtTime(g, t || this.ctx.currentTime, 0.15);
   }
   fade(level, dur = 0.2) {
