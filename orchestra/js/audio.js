@@ -6,8 +6,8 @@
    · 콘서트홀 컨볼루션 리버브·파트별 스테레오 패닝·컴프/리미터 유지
    · 샘플을 아직 못 받았거나 재생이 실패하면 기존 신스 보이스로 즉시 대체(무음 없음)
 */
-import { chordTones, noteToMidi, midiToFreq, PART_BY_ID } from './data.js?v=1.3';
-import { SAMPLE_NOTES } from './samples.js?v=1.3';
+import { chordTones, noteToMidi, midiToFreq, PART_BY_ID } from './data.js?v=1.4';
+import { SAMPLE_NOTES } from './samples.js?v=1.4';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -383,7 +383,7 @@ class SampleBank {
     if (this.sets[key] || this.loading[key]) return this.loading[key];
     this.loading[key] = (async () => {
       try {
-        const r = await fetch(url, { cache: 'force-cache' });
+        const r = await fetch(url, { cache: 'default' });
         if (!r.ok) throw new Error(r.status);
         const buf = await ctx.decodeAudioData(await r.arrayBuffer());
         this.sets[key] = [{ midi: ONE_SHOT_BASE[key] || 72, buf }];
@@ -403,7 +403,7 @@ class SampleBank {
       await Promise.all(notes.map(async (n) => {
         this.stats.total++;
         try {
-          const r = await fetch(`samples/${inst}/${n.f || n.n}.mp3`, { cache: 'force-cache' });
+          const r = await fetch(`samples/${inst}/${n.f || n.n}.mp3`, { cache: 'default' });
           if (!r.ok) throw new Error('HTTP ' + r.status);
           const buf = await ctx.decodeAudioData(await r.arrayBuffer());
           out.push({ midi: n.m, buf });
@@ -452,7 +452,9 @@ export class OrchestraAudio {
     }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) throw new Error('no-webaudio');
-    const ctx = new AC({ latencyHint: 'playback' });
+    let ctx;
+    try { ctx = new AC({ latencyHint: 'playback' }); }
+    catch (e) { throw new Error('audio-blocked'); }
     this.ctx = ctx;
 
     // 신호 흐름: 파트 → (dry | 홀 리버브) → 톤/EQ → 컴프 → 리미터 → 마스터
