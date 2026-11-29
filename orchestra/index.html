@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<title>그랜드 오케스트라 v1.9 — 드카게임즈</title>
-<meta name="description" content="3D 콘서트홀에서 단원을 모아 나만의 오케스트라를 키우는 클래식 합주 게임. 드카게임즈 v1.9" />
+<title>그랜드 오케스트라 v2.0 — 드카게임즈</title>
+<meta name="description" content="3D 콘서트홀에서 단원을 모아 나만의 오케스트라를 키우는 클래식 합주 게임. 드카게임즈 v2.0" />
 <meta name="theme-color" content="#07080c" />
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -289,14 +289,85 @@
   @media (max-width: 380px){
     h1{font-size:15px;} .chip{padding:3px 6px; font-size:10px;}
   }
+
+  /* ── 카톡 인앱 브라우저 안내 (카톡 UA에서만 보인다) ── */
+  #kakaoBanner{display:none; flex:none; align-items:center; gap:10px; padding:8px 12px;
+    background:linear-gradient(180deg, rgba(217,178,95,.16), rgba(217,178,95,.06));
+    border-bottom:1px solid var(--gold-dim);}
+  #kakaoBanner.on{display:flex;}
+  #kakaoBanner .kb-txt{min-width:0; display:flex; flex-direction:column; gap:1px; line-height:1.35;}
+  #kakaoBanner .kb-txt b{font-size:11.5px; color:var(--gold-2); font-weight:600; letter-spacing:.01em;}
+  #kakaoBanner .kb-txt span{font-size:10.5px; color:var(--muted);}
+  #kakaoOpen{margin-left:auto; flex:none; white-space:nowrap; cursor:pointer; font:inherit;
+    font-size:11.5px; font-weight:600; color:#1b1608; padding:7px 12px; border:0; border-radius:8px;
+    background:linear-gradient(180deg, var(--gold-2), var(--gold));}
+  #kakaoOpen:active{transform:translateY(1px);}
+  @media (max-width: 380px){
+    #kakaoBanner .kb-txt b{font-size:11px;} #kakaoBanner .kb-txt span{font-size:10px;} #kakaoOpen{padding:6px 9px; font-size:11px;}
+  }
 </style>
+<script>
+/* ── 카톡 인앱 브라우저 → 폰 기본 브라우저(크롬·삼성 인터넷) 자동 탈출 (v2.0)
+   · 카카오톡 UA에서만 동작한다. 크롬·삼성 인터넷·데스크톱에서는 배너도 리다이렉트도 없다.
+   · 안드로이드: intent:// 로 자동 시도 → 막히면 kakaotalk://web/openExternal 로 한 번 더.
+   · iOS: kakaotalk://web/openExternal 로 시도하고, 막히면 배너에서 사파리 열기 안내.
+   · sessionStorage에 시각을 남겨 새로고침·재진입 때 반복 점프(무한 루프)를 막는다.
+   · 주소에 ?stay=1 을 붙이면 자동 이동을 끄고 카톡 안에서 그대로 쓴다. */
+(function () {
+  var UA = navigator.userAgent || '';
+  var IS_KAKAO = /kakaotalk/i.test(UA);
+  var IS_ANDROID = /android/i.test(UA);
+  var IS_IOS = /iphone|ipad|ipod/i.test(UA);
+  if (!IS_KAKAO) return;                       /* 일반 브라우저: 아무것도 하지 않는다 */
+
+  var KEY = 'grandOrchestra.kakao.escape';
+  var COOL = 10 * 60 * 1000;                   /* 같은 탭에서 10분에 한 번만 자동 시도 */
+  var STAY = /[?&]stay=1/.test(location.search);
+
+  function targetUrl() { return location.href.split('#')[0]; }
+  function viaIntent() {
+    var u = targetUrl();
+    try {
+      location.href = 'intent://' + u.replace(/^https?:\/\//, '') +
+        '#Intent;scheme=https;S.browser_fallback_url=' + encodeURIComponent(u) + ';end';
+    } catch (e) { }
+  }
+  function viaScheme() {
+    try { location.href = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(targetUrl()); } catch (e) { }
+  }
+  function escapeOnce() { if (IS_ANDROID) { viaIntent(); setTimeout(function () { if (!document.hidden) viaScheme(); }, 1300); } else { viaScheme(); } }
+
+  function showBanner() {
+    var box = document.getElementById('kakaoBanner');
+    var btn = document.getElementById('kakaoOpen');
+    var hint = document.getElementById('kakaoHint');
+    if (hint && IS_IOS) hint.textContent = '자동으로 안 열리면 우측 상단 ··· → 다른 브라우저로 열기';
+    if (box) box.classList.add('on');
+    if (btn) btn.addEventListener('click', function (e) { e.preventDefault(); escapeOnce(); });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', showBanner);
+  else showBanner();
+
+  if (STAY) return;
+  try {
+    var last = Number(sessionStorage.getItem(KEY) || 0);
+    if (last && Date.now() - last < COOL) return;      /* 방금 시도했다 → 배너만 */
+    sessionStorage.setItem(KEY, String(Date.now()));
+  } catch (e) { return; }                              /* 기록을 못 남기면 자동 이동은 하지 않는다 */
+  setTimeout(function () { if (!document.hidden) escapeOnce(); }, 450);
+})();
+</script>
 </head>
 <body>
 <div id="app">
+  <div id="kakaoBanner" role="status">
+    <div class="kb-txt"><b>카톡 안에서는 3D 무대·소리가 막힐 수 있어요</b><span id="kakaoHint">외부 브라우저로 열면 바로 연주할 수 있습니다</span></div>
+    <button id="kakaoOpen" type="button">외부 브라우저로 열기</button>
+  </div>
   <header>
     <div class="brand">
       <span class="maker">드카게임즈</span>
-      <h1 class="serif">그랜드 오케스트라 <em>v1.9</em></h1>
+      <h1 class="serif">그랜드 오케스트라 <em>v2.0</em></h1>
       <span class="sub serif">3D 클래식 오케스트라</span>
     </div>
     <div class="stats">
@@ -364,6 +435,6 @@
 <div class="modal" id="modal"><div class="sheet" id="sheet"></div></div>
 <div id="toast"></div>
 
-<script type="module" src="js/game.js?v=2.2"></script>
+<script type="module" src="js/game.js?v=2.3"></script>
 </body>
 </html>

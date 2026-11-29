@@ -1,8 +1,8 @@
-/* ===== 그랜드 오케스트라 v1.9 — game.js =====
-   상태·성장·합주 편성·무한 연주·저장·UI */
-import { PARTS, PART_BY_ID, PIECES, PIECE_BY_ID, HALLS, ROLE_LABEL } from './data.js?v=2.2';
-import { OrchestraAudio, Sequencer } from './audio.js?v=2.2';
-import { Stage } from './scene.js?v=2.2';
+/* ===== 그랜드 오케스트라 v2.0 — game.js =====
+   상태·성장·합주 편성·무한 연주·즉시 자동저장(v2.0)·UI */
+import { PARTS, PART_BY_ID, PIECES, PIECE_BY_ID, HALLS, ROLE_LABEL } from './data.js?v=2.3';
+import { OrchestraAudio, Sequencer } from './audio.js?v=2.3';
+import { Stage } from './scene.js?v=2.3';
 
 const $ = (id) => document.getElementById(id);
 const SAVE_KEY = 'grandOrchestra.v1.2';
@@ -57,6 +57,15 @@ function save() {
     try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch (e) { }
   }, 250);
 }
+/* v2.0 — 대기 중인 디바운스 저장을 취소하고 곧바로 기록한다 (100% 즉시 저장) */
+function saveNow() {
+  clearTimeout(saveTimer); saveTimer = null;
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch (e) { }
+}
+/* 창 닫기·새로고침·앱 전환 직전에도 마지막 상태를 남긴다 */
+window.addEventListener('pagehide', saveNow);
+window.addEventListener('beforeunload', saveNow);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveNow(); });
 
 /* ── 비밀 모드: 돈 무한 / 곡 전부 잠금해제 ── */
 function hasGold(n) { return state.inf || state.gold >= n; }
@@ -67,7 +76,7 @@ function setInfinite(on) {
   state.inf = !!on;
   if (!on && state.goldBefore != null) { state.gold = state.goldBefore; state.fame = state.fameBefore; }
   state.goldBefore = on ? state.goldBefore : null;
-  save(); renderAll();
+  saveNow(); renderAll();
 }
 function setAllPieces(on) {
   if (on && !state.allPieces) {
@@ -81,7 +90,7 @@ function setAllPieces(on) {
     state.piecesBefore = null;
   }
   state.allPieces = !!on;
-  save(); renderAll(); applyPartsToSeq();
+  saveNow(); renderAll(); applyPartsToSeq();
 }
 
 /* ── 오디오 / 무대 ── */
@@ -182,7 +191,7 @@ function toast(msg, ms = 2200) {
 function setPart(id, patch) {
   const p = state.parts[id]; if (!p) return;
   Object.assign(p, patch);
-  save(); syncStage(); applyPartsToSeq(); renderPlay(); renderMembers(); renderStats(); applyEnsemble();
+  saveNow(); syncStage(); applyPartsToSeq(); renderPlay(); renderMembers(); renderStats(); applyEnsemble();
 }
 function togglePart(id) { const p = state.parts[id]; if (p) setPart(id, { on: !p.on }); }
 function toggleSolo(id) {
@@ -190,7 +199,7 @@ function toggleSolo(id) {
   const any = soloActive();
   if (!any) { PARTS.forEach(q => { if (state.parts[q.id]) state.parts[q.id].solo = (q.id === id); }); }
   else { p.solo = !p.solo; }
-  save(); syncStage(); applyPartsToSeq(); renderPlay(); applyEnsemble();
+  saveNow(); syncStage(); applyPartsToSeq(); renderPlay(); applyEnsemble();
 }
 function cycleBoost(id) {
   const p = state.parts[id]; if (!p) return;
@@ -208,7 +217,7 @@ function unlockPart(id) {
   if (!hasGold(def.cost)) { toast('골드가 부족합니다.'); return; }
   payGold(def.cost);
   state.parts[id] = { members: 1, on: true, boost: 1, solo: false };
-  save(); syncStage(); applyPartsToSeq(); renderAll(); applyEnsemble();
+  saveNow(); syncStage(); applyPartsToSeq(); renderAll(); applyEnsemble();
   ensureSamples();
   toast(`${def.name} 단원이 무대에 올랐습니다!`);
   if (audio.ctx) audio.ding('ok');
@@ -221,7 +230,7 @@ function addMember(id) {
   const cost = memberCost(def, p.members);
   if (!hasGold(cost)) { toast('골드가 부족합니다.'); return; }
   payGold(cost); p.members++;
-  save(); syncStage(); applyPartsToSeq(); renderAll(); applyEnsemble();
+  saveNow(); syncStage(); applyPartsToSeq(); renderAll(); applyEnsemble();
   toast(`${def.name} +1 단원 (${p.members}/${def.max})`);
 }
 function selectPiece(id) {
@@ -229,7 +238,7 @@ function selectPiece(id) {
   const changed = state.piece !== id;
   state.piece = id;
   if (!state.bpm[id]) state.bpm[id] = PIECE_BY_ID[id].bpm;
-  save(); renderAll(); stageBeatParams();
+  saveNow(); renderAll(); stageBeatParams();
   if (perf.active && changed) switchPieceSmoothly(id);
 }
 function unlockPiece(id) {
@@ -237,7 +246,7 @@ function unlockPiece(id) {
   if (!hasFame(piece.fameReq)) { toast(`명성 ${piece.fameReq} 필요`); return; }
   if (!hasGold(piece.cost)) { toast('골드가 부족합니다.'); return; }
   payGold(piece.cost); state.pieces.push(id);
-  save(); renderAll(); toast(`『${piece.title}』 레퍼토리 해금!`);
+  saveNow(); renderAll(); toast(`『${piece.title}』 레퍼토리 해금!`);
 }
 /* 해금한 홀은 언제든 다시 옮겨 갈 수 있다 */
 function applyHallScene() {
@@ -256,7 +265,7 @@ function upgradeHall() {
   state.hallMax = max + 1;
   state.hall = max + 1;
   if (stage) { stage.setHall(state.hall); }
-  save(); renderAll(); applyEnsemble();
+  saveNow(); renderAll(); applyEnsemble();
   toast(`${next.name}으로 이전했습니다!`);
   if (audio.ctx) audio.applause(0.8);
 }
@@ -266,7 +275,7 @@ function moveHall(i) {
   if (!HALLS[i]) return;
   state.hall = i;
   if (stage) stage.setHall(i);
-  save(); renderAll(); applyEnsemble();
+  saveNow(); renderAll(); applyEnsemble();
   toast(`${HALLS[i].name}으로 옮겼습니다.`);
   if (audio.ctx) audio.ding('ok');
 }
@@ -315,7 +324,7 @@ function haltPerformance(silent, after) {
     visQ.length = 0; beatQ.length = 0;
     if (stage) stage.setPlaying(false);
     updatePlayBtn();
-    if (nowT() - perf.start > 20) { state.shows++; save(); }
+    if (nowT() - perf.start > 20) { state.shows++; saveNow(); }
     if (!silent) {
       if (audio.ctx) audio.applause(0.5);
       if (stage) { stage.applaud(); for (let i = 0; i < 4; i++) stage.beat(1); }
@@ -590,7 +599,7 @@ document.addEventListener('click', (e) => {
     case 'reset':
       if (confirm('진행 상황을 모두 지우고 처음부터 시작할까요?')) {
         localStorage.removeItem(SAVE_KEY); localStorage.removeItem('grandOrchestra.v1.0');
-        state = defaultState(); closeModal(); renderAll();
+        state = defaultState(); saveNow(); closeModal(); renderAll();
         toast('새로운 시즌을 시작합니다.');
       }
       break;
@@ -634,11 +643,11 @@ $('bpmRange').addEventListener('input', (e) => {
 });
 $('bpmUp').addEventListener('click', () => {
   const v = clamp(currentBpm() + 4, 50, 180);
-  state.bpm[state.piece] = v; $('bpmRange').value = v; $('bpmVal').textContent = v; seq.setBpm(v); if (stage) stage.setBpm(v); save();
+  state.bpm[state.piece] = v; $('bpmRange').value = v; $('bpmVal').textContent = v; seq.setBpm(v); if (stage) stage.setBpm(v); saveNow();
 });
 $('bpmDown').addEventListener('click', () => {
   const v = clamp(currentBpm() - 4, 50, 180);
-  state.bpm[state.piece] = v; $('bpmRange').value = v; $('bpmVal').textContent = v; seq.setBpm(v); if (stage) stage.setBpm(v); save();
+  state.bpm[state.piece] = v; $('bpmRange').value = v; $('bpmVal').textContent = v; seq.setBpm(v); if (stage) stage.setBpm(v); saveNow();
 });
 $('dynRange').addEventListener('input', (e) => {
   const v = clamp(parseInt(e.target.value, 10) || 0, 0, 100);
@@ -674,7 +683,7 @@ function uiTick() {
     const gold = Math.round((en.members * 0.8 + en.count * 1.5) * mult);
     const fame = Math.round(mult);
     state.gold += gold; state.fame += fame;
-    renderStats(); save();
+    renderStats(); saveNow();
     floatGain(gold, fame);
   }
   // 무대 조명 밝기
@@ -692,7 +701,7 @@ if (stage && state.hall > 0) { stage.setHall(state.hall); }
 if (stage) stage.setView('audience', true);
 updatePlayBtn();
 uiTick();
-save();
+saveNow();
 // 첫 화면에서 미리 샘플을 받아 둔다(무음 구간 없이 바로 연주)
 setTimeout(() => { ensureSamples(); }, 900);
 
@@ -700,10 +709,11 @@ setTimeout(() => { ensureSamples(); }, 900);
 window.__orchestra = {
   get state() { return state; }, audio, seq, perf, stage,
   startPerformance, stopPerformance, renderAll,
-  addGold(n) { state.gold += n; renderAll(); save(); },
-  unlockAll() { PARTS.forEach(p => { if (!state.parts[p.id]) state.parts[p.id] = { members: 1, on: true, boost: 1, solo: false }; }); renderAll(); save(); ensureSamples(); },
-  setAllMembers(n) { Object.values(state.parts).forEach(p => { p.members = clamp(n, 1, 6); }); renderAll(); syncStage(); applyPartsToSeq(); applyEnsemble(); save(); },
-  maxAll() { Object.entries(state.parts).forEach(([id, p]) => { p.members = PART_BY_ID[id].max; }); renderAll(); syncStage(); applyPartsToSeq(); applyEnsemble(); save(); },
+  saveNow,
+  addGold(n) { state.gold += n; renderAll(); saveNow(); },
+  unlockAll() { PARTS.forEach(p => { if (!state.parts[p.id]) state.parts[p.id] = { members: 1, on: true, boost: 1, solo: false }; }); renderAll(); saveNow(); ensureSamples(); },
+  setAllMembers(n) { Object.values(state.parts).forEach(p => { p.members = clamp(n, 1, 6); }); renderAll(); syncStage(); applyPartsToSeq(); applyEnsemble(); saveNow(); },
+  maxAll() { Object.entries(state.parts).forEach(([id, p]) => { p.members = PART_BY_ID[id].max; }); renderAll(); syncStage(); applyPartsToSeq(); applyEnsemble(); saveNow(); },
   ensemble: ensembleNow,
   sampleDiag() { const ids = PARTS.filter(p => state.parts[p.id]).map(p => p.id); return { ids: ids.length, job: !!sampleJob, ready: window.__samplesReady || null, stats: audio.sampleStats, loading: Object.keys(audio.bank.loading), failed: audio.bank.failed }; },
   setInfinite, setAllPieces, secretModal,
