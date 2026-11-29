@@ -3,8 +3,8 @@
    · 손에 쥐는 도구(활·채·지휘봉)는 손 본에 붙여 팔을 따라 자연스럽게 움직인다.
    · 얼굴은 머리 구체 텍스처로 처리해 드로우콜을 늘리지 않는다.
 */
-import * as THREE from './three.module.js?v=1.4';
-import { PART_BY_ID } from './data.js?v=1.4';
+import * as THREE from './three.module.js?v=1.5';
+import { PART_BY_ID } from './data.js?v=1.5';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const D2R = Math.PI / 180;
