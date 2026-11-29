@@ -82,77 +82,150 @@ function radialTexture() {
   });
 }
 
-/* ── 궤도 카메라(자체 구현) ── */
+/* ── 궤도 카메라(자체 구현) ─────────────────────────────────────────
+   · 모든 움직임은 목표값(t…)으로만 바꾸고 매 프레임 지수 감쇠로 따라간다 → 부드러운 관성
+   · 좌우 360° 무제한 회전, 상하는 바닥을 파고들지 않는 범위까지
+   · 한 손가락/마우스 드래그 = 회전, 두 손가락 = 핀치 줌 + 팬, 휠 = 줌            */
 class OrbitCam {
   constructor(camera, dom) {
     this.camera = camera; this.dom = dom;
+    this.MIN_R = 1.15; this.MAX_R = 62;
+    this.MIN_PHI = 0.12; this.MAX_PHI = 1.53;
     this.target = new THREE.Vector3(0, 1.6, -5);
     this.tTarget = this.target.clone();
     this.radius = 32; this.tRadius = 32;
     this.theta = Math.PI; this.tTheta = Math.PI;
     this.phi = 1.32; this.tPhi = 1.32;
-    this.drag = false; this.last = { x: 0, y: 0 }; this.pinch = 0;
-    this.idle = 0; this.enabled = true;
+    this.enabled = true;
+    this.pts = new Map();
+    this.dragging = false;
+    this.idle = 0;
+    this.vTheta = 0; this.vPhi = 0;
+    this.lastMove = 0;
     this._bind();
   }
   _bind() {
     const d = this.dom;
+    d.style.touchAction = 'none';
+    d.style.cursor = 'grab';
+    const pick = (e) => ({ x: e.clientX, y: e.clientY, t: e.pointerType || 'mouse' });
     const down = (e) => {
       if (!this.enabled) return;
-      this.drag = true; this.idle = 0;
-      this.last.x = e.clientX; this.last.y = e.clientY;
-      d.setPointerCapture && d.setPointerCapture(e.pointerId);
+      this.pts.set(e.pointerId, pick(e));
+      this.idle = 0;
+      this.dragging = true;
+      this.vTheta = 0; this.vPhi = 0;
+      try { d.setPointerCapture(e.pointerId); } catch (err) { }
+      if (this.pts.size === 2) {
+        const [p1, p2] = [...this.pts.values()];
+        this.pinchDist = Math.hypot(p1.x - p2.x, p1.y - p2.y);
+        this.pinchMid = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
+      }
+      d.style.cursor = 'grabbing';
     };
     const move = (e) => {
-      if (!this.drag || !this.enabled) return;
-      const dx = e.clientX - this.last.x, dy = e.clientY - this.last.y;
-      this.last.x = e.clientX; this.last.y = e.clientY;
-      this.tTheta -= dx * 0.006;
-      this.tPhi = clamp(this.tPhi - dy * 0.005, 0.28, 1.52);
+      if (!this.enabled || !this.pts.has(e.pointerId)) return;
+      const prev = this.pts.get(e.pointerId);
+      const cur = pick(e);
+      this.pts.set(e.pointerId, cur);
       this.idle = 0;
+      if (this.pts.size === 1) {
+        const touch = cur.t === 'touch';
+        const s = touch ? 0.0075 : 0.0058;   // 손가락이 조금 더 민감하게
+        const dx = cur.x - prev.x, dy = cur.y - prev.y;
+        const dTheta = -dx * s;
+        const dPhi = -dy * (touch ? 0.0058 : 0.0046);
+        this.tTheta += dTheta;
+        this.tPhi = clamp(this.tPhi + dPhi, this.MIN_PHI, this.MAX_PHI);
+        // 손을 떼면 이 속도로 살짝 더 미끄러진다
+        this.vTheta = dTheta; this.vPhi = dPhi;
+        this.lastMove = performance.now();
+      } else if (this.pts.size >= 2) {
+        const [p1, p2] = [...this.pts.values()];
+        const dist = Math.hypot(p1.x - p2.x, p1.y - p2.y);
+        const mid = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
+        if (this.pinchDist > 0) {
+          // 핀치 줌
+          const ratio = this.pinchDist / Math.max(8, dist);
+          this.tRadius = clamp(this.tRadius * ratio, this.MIN_R, this.MAX_R);
+          // 두 손가락 팬
+          const pdx = mid.x - this.pinchMid.x, pdy = mid.y - this.pinchMid.y;
+          this._pan(pdx, pdy);
+        }
+        this.pinchDist = dist; this.pinchMid = mid;
+      }
     };
-    const up = () => { this.drag = false; };
+    const up = (e) => {
+      const p = this.pts.get(e.pointerId);
+      this.pts.delete(e.pointerId);
+      if (this.pts.size < 2) this.pinchDist = 0;
+      if (this.pts.size === 0) {
+        this.dragging = false;
+        d.style.cursor = 'grab';
+        // 관성: 최근에 움직였으면 그 방향으로 조금 더
+        if (performance.now() - this.lastMove < 90) {
+          this.tTheta += this.vTheta * 7;
+          this.tPhi = clamp(this.tPhi + this.vPhi * 5, this.MIN_PHI, this.MAX_PHI);
+        }
+        this.vTheta = 0; this.vPhi = 0;
+      }
+      if (p === undefined) return;
+    };
     d.addEventListener('pointerdown', down);
     d.addEventListener('pointermove', move);
     d.addEventListener('pointerup', up);
     d.addEventListener('pointercancel', up);
+    d.addEventListener('lostpointercapture', up);
     d.addEventListener('wheel', (e) => {
       if (!this.enabled) return;
       e.preventDefault();
-      this.tRadius = clamp(this.tRadius + e.deltaY * 0.02, 5, 46);
+      const k = Math.exp(clamp(e.deltaY, -240, 240) * 0.0011);
+      this.tRadius = clamp(this.tRadius * k, this.MIN_R, this.MAX_R);
       this.idle = 0;
     }, { passive: false });
-    d.addEventListener('touchmove', (e) => {
-      if (e.touches.length === 2 && this.enabled) {
-        const dx = e.touches[0].clientX - e.touches[1].clientX;
-        const dy = e.touches[0].clientY - e.touches[1].clientY;
-        const dist = Math.hypot(dx, dy);
-        if (this.pinch) this.tRadius = clamp(this.tRadius * (this.pinch / Math.max(1, dist)), 5, 46);
-        this.pinch = dist; e.preventDefault(); this.idle = 0;
-      }
-    }, { passive: false });
-    d.addEventListener('touchend', () => { this.pinch = 0; });
+    d.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+  /* 화면 기준 팬 (두 손가락 드래그 / 시선 이동) */
+  _pan(dx, dy) {
+    const k = this.radius * 0.0016;
+    const st = Math.sin(this.theta), ct = Math.cos(this.theta);
+    // 카메라 오른쪽·앞쪽(수평)
+    const rx = -ct, rz = st;
+    const fx = -st, fz = -ct;
+    this.tTarget.x += (-dx * rx + dy * fx) * k;
+    this.tTarget.z += (-dx * rz + dy * fz) * k;
+    this.tTarget.x = clamp(this.tTarget.x, -16, 16);
+    this.tTarget.z = clamp(this.tTarget.z, -26, 8);
+    this.tTarget.y = clamp(this.tTarget.y, -0.5, 10);
   }
   snap() { this.radius = this.tRadius; this.theta = this.tTheta; this.phi = this.tPhi; this.target.copy(this.tTarget); }
   setFrom(pos, target) {
     this.tTarget.copy(target);
     const off = new THREE.Vector3().subVectors(pos, target);
-    this.tRadius = off.length();
-    this.tPhi = clamp(Math.acos(clamp(off.y / Math.max(0.001, this.tRadius), -1, 1)), 0.2, 1.5);
-    this.tTheta = Math.atan2(off.x, off.z);
+    const r = Math.max(0.001, off.length());
+    this.tRadius = clamp(r, this.MIN_R, this.MAX_R);
+    this.tPhi = clamp(Math.acos(clamp(off.y / r, -1, 1)), this.MIN_PHI, this.MAX_PHI);
+    // 현재 각도에서 가장 가까운 동등 각도로 (여러 바퀴 돌린 뒤에도 튀지 않게)
+    let a = Math.atan2(off.x, off.z);
+    a += Math.round((this.tTheta - a) / (Math.PI * 2)) * Math.PI * 2;
+    this.tTheta = a;
   }
   update(dt) {
     this.idle += dt;
-    if (this.idle > 7 && !this.drag) this.tTheta += dt * 0.028;
-    const k = 1 - Math.pow(0.000001, dt);
-    this.radius += (this.tRadius - this.radius) * k;
+    // 한동안 건드리지 않으면 아주 천천히 무대를 훑는다
+    if (this.idle > 10 && !this.dragging) this.tTheta += dt * 0.035;
+    // 프레임레이트와 무관한 지수 감쇠 (부드러운 관성)
+    const k = 1 - Math.exp(-dt * 8.5);
+    const kr = 1 - Math.exp(-dt * 6.5);
+    this.radius += (this.tRadius - this.radius) * kr;
     this.theta += (this.tTheta - this.theta) * k;
     this.phi += (this.tPhi - this.phi) * k;
     this.target.lerp(this.tTarget, k);
     const sp = Math.sin(this.phi), cp = Math.cos(this.phi);
+    const y = this.target.y + this.radius * cp;
     this.camera.position.set(
       this.target.x + this.radius * sp * Math.sin(this.theta),
-      this.target.y + this.radius * cp,
+      Math.max(0.35, y),
       this.target.z + this.radius * sp * Math.cos(this.theta),
     );
     this.camera.lookAt(this.target);
