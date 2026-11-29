@@ -220,12 +220,11 @@ function addMember(id) {
 }
 function selectPiece(id) {
   if (!state.pieces.includes(id)) return;
+  const changed = state.piece !== id;
   state.piece = id;
   if (!state.bpm[id]) state.bpm[id] = PIECE_BY_ID[id].bpm;
-  save();
-  if (perf.active) seq.setPiece(PIECE_BY_ID[id], state.bpm[id]);
-  renderAll(); stageBeatParams();
-  if (perf.active) toast(`『${PIECE_BY_ID[id].title}』로 이어서 연주합니다`, 1600);
+  save(); renderAll(); stageBeatParams();
+  if (perf.active && changed) switchPieceSmoothly(id);
 }
 function unlockPiece(id) {
   const piece = PIECE_BY_ID[id]; if (!piece || state.pieces.includes(id)) return;
@@ -248,6 +247,7 @@ function upgradeHall() {
 
 /* ── 연주 (멈출 때까지 계속) ── */
 const perf = { active: false, start: 0, bars: 0, lastBar: -1 };
+let fading = false, switching = false;
 function nowT() { return audio.ctx ? audio.ctx.currentTime : performance.now() / 1000; }
 function currentPiece() { return PIECE_BY_ID[state.piece] || PIECES[0]; }
 function currentBpm() { return state.bpm[state.piece] || currentPiece().bpm; }
@@ -274,16 +274,50 @@ async function startPerformance() {
 
 function stopPerformance(silent = false) {
   if (!perf.active) return;
-  seq.stop();
-  if (stage) stage.setPlaying(false);
+  haltPerformance(silent);
+}
+
+/* 연주 중지/전환 공통 — 0.35초 페이드아웃 후 스케줄러를 정리한다(뚝 끊김 없음) */
+function haltPerformance(silent, after) {
+  if (fading) return;
+  fading = true;
   perf.active = false;
-  updatePlayBtn();
-  if (nowT() - perf.start > 20) { state.shows++; save(); }
-  if (!silent) {
-    if (audio.ctx) audio.applause(0.5);
-    if (stage) { stage.applaud(); for (let i = 0; i < 4; i++) stage.beat(1); }
-    toast(`연주를 멈췄습니다 · ${ensembleNow().members}명 편성`, 2200);
-  }
+  if (audio.ctx) audio.fade(0.0001, 0.34);
+  setTimeout(() => {
+    seq.stop();
+    visQ.length = 0; beatQ.length = 0;
+    if (stage) stage.setPlaying(false);
+    updatePlayBtn();
+    if (nowT() - perf.start > 20) { state.shows++; save(); }
+    if (!silent) {
+      if (audio.ctx) audio.applause(0.5);
+      if (stage) { stage.applaud(); for (let i = 0; i < 4; i++) stage.beat(1); }
+      toast(`연주를 멈췄습니다 · ${ensembleNow().members}명 편성`, 2200);
+    }
+    fading = false;
+    if (after) after();
+  }, 360);
+}
+
+/* 곡 전환 — 페이드아웃 → 짧은 여백 → 새 곡 1마디 첫 박부터 */
+function switchPieceSmoothly(id) {
+  const piece = PIECE_BY_ID[id];
+  if (!piece) return;
+  if (switching) return;
+  switching = true;
+  if (!perf.active) { switching = false; return; }
+  if (audio.ctx) audio.fade(0.0001, 0.32);
+  setTimeout(() => {
+    seq.stop();
+    visQ.length = 0; beatQ.length = 0;
+    perf.active = false; updatePlayBtn();
+    if (stage) stage.setPlaying(false);
+    setTimeout(async () => {
+      await startPerformance();
+      switching = false;
+      toast(`『${piece.title}』 — 1마디부터 다시 연주합니다`, 1800);
+    }, 200);
+  }, 370);
 }
 
 function floatGain(gold, fame) {
@@ -340,7 +374,7 @@ function secretModal() {
     <div style="font-size:10px;letter-spacing:.22em;color:var(--gold)">SECRET</div>
     <h2 class="serif" style="font-size:19px;margin:4px 0 12px">비밀 설정</h2>
     ${row('tog-inf', state.inf, '돈 무한', state.inf ? '골드·명성 ∞ · 해금 비용 없음' : '일반 골드·명성으로 동작 중')}
-    ${row('tog-pieces', state.allPieces, '곡 전부 잠금해제', state.allPieces ? '레퍼토리 5곡 모두 열림' : '해금한 곡만 연주 가능')}
+    ${row('tog-pieces', state.allPieces, '곡 전부 잠금해제', state.allPieces ? `레퍼토리 ${PIECES.length}곡 모두 열림` : '해금한 곡만 연주 가능')}
     <button class="btn ghost wide" data-act="close" style="margin-top:6px">닫기</button>
   `);
 }

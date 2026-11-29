@@ -12,6 +12,9 @@ import { SAMPLE_NOTES } from './samples.js';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rnd = (a, b) => a + Math.random() * (b - a);
 
+/* 동시에 울릴 수 있는 최대 발음 수 — 모바일 오디오 스레드가 밀리지 않는 선 */
+const MAX_VOICES = 22;
+
 /* ── 파트 → 샘플 악기 ── */
 const INSTR = {
   violin: 'violin', cello: 'cello', contrabass: 'contrabass', flute: 'flute',
@@ -444,7 +447,7 @@ export class OrchestraAudio {
     if (this.ctx) { if (this.ctx.state === 'suspended') { try { await this.ctx.resume(); } catch (e) { } } return this.ctx; }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) throw new Error('no-webaudio');
-    const ctx = new AC({ latencyHint: 'interactive' });
+    const ctx = new AC({ latencyHint: 'playback' });
     this.ctx = ctx;
 
     // 신호 흐름: 파트 → (dry | 홀 리버브) → 톤/EQ → 컴프 → 리미터 → 마스터
@@ -455,16 +458,16 @@ export class OrchestraAudio {
     this.eqMid = eqMid;
 
     this.comp = ctx.createDynamicsCompressor();
-    this.comp.threshold.value = -13; this.comp.knee.value = 20; this.comp.ratio.value = 2.0;
-    this.comp.attack.value = 0.008; this.comp.release.value = 0.22;
+    this.comp.threshold.value = -18; this.comp.knee.value = 18; this.comp.ratio.value = 2.4;
+    this.comp.attack.value = 0.012; this.comp.release.value = 0.25;
 
     this.limit = ctx.createDynamicsCompressor();
-    this.limit.threshold.value = -2.5; this.limit.knee.value = 0; this.limit.ratio.value = 20;
-    this.limit.attack.value = 0.0018; this.limit.release.value = 0.1;
+    this.limit.threshold.value = -6.5; this.limit.knee.value = 3; this.limit.ratio.value = 12;
+    this.limit.attack.value = 0.002; this.limit.release.value = 0.12;
 
     this.master = ctx.createGain(); this.master.gain.value = 0.0;
-    this.dry = ctx.createGain(); this.dry.gain.value = 0.86;
-    this.wet = ctx.createGain(); this.wet.gain.value = 0.36;
+    this.dry = ctx.createGain(); this.dry.gain.value = 0.80;
+    this.wet = ctx.createGain(); this.wet.gain.value = 0.30;
     this.rev = ctx.createConvolver();
     this.rev.buffer = this._impulse(ctx, 3.4, 2.5);
     const revLp = biquad(ctx, 'lowpass', 5200, 0.5);
@@ -546,7 +549,7 @@ export class OrchestraAudio {
   }
   _applyMaster(t) {
     if (!this.ctx) return;
-    const g = (0.55 + this.dyn * 0.30) * (0.80 + this.grand * 0.55);
+    const g = (0.36 + this.dyn * 0.22) * (0.82 + this.grand * 0.32);
     this.master.gain.setTargetAtTime(g, t || this.ctx.currentTime, 0.15);
   }
   fade(level, dur = 0.2) {
@@ -572,66 +575,66 @@ export class OrchestraAudio {
     }
   }
 
+  /* ── 동시 발음 수 관리(모바일 버퍼 언더런 방지) ── */
+  _room(now) {
+    const v = this._voices || (this._voices = []);
+    let w = 0;
+    for (let i = 0; i < v.length; i++) if (v[i] > now) v[w++] = v[i];
+    v.length = w;
+    return { list: v, count: w };
+  }
+
   _playSample(partId, inst, midi, t, dur, vel, members) {
     const ctx = this.ctx, bank = this.bank;
     const hit = bank.pick(inst, midi);
     if (!hit) return;
-    const m = clamp(members || 1, 1, 8);
-    // 단원 수 → 겹 수 (1명: 솔로, 2~3명: 2겹, 4명 이상: 3겹)
-    const layers = m <= 1 ? 1 : m <= 3 ? 2 : 3;
-    const spreadCents = 2.5 + m * 1.9;            // 앙상블 디튠 폭
-    const jitter = 0.006 + m * 0.0035;            // 사람마다 다른 타이밍(초)
-    const peak = clamp(vel, 0.03, 1.4);
-    const v = peak / Math.sqrt(layers) * 0.96;
-    const out = this.busFor(partId);
     const now = ctx.currentTime;
-    const t0 = Math.max(t, now + 0.003);
+    const room = this._room(now);
+    // 동시 발음 상한: 넘으면 새 음을 건너뛰어 오디오 스레드를 지킨다
+    if (room.count >= MAX_VOICES) return;
+
+    const m = clamp(members || 1, 1, 8);
+    // 단원 수 → 겹 수(최대 2겹). 노드를 늘리는 대신 리버브·EQ로 두께를 낸다
+    const layers = (m >= 4 && room.count < MAX_VOICES - 6) ? 2 : 1;
+    const isSustain = !!SUSTAIN[inst];
+    const spreadCents = 3 + m * 1.6;
+    const jitter = 0.004 + m * 0.002;
+    const peak = clamp(vel, 0.03, 1.4);
+    const v = peak / Math.sqrt(layers) * 0.82;
+    const out = this.busFor(partId);
+    const t0 = Math.max(t, now + 0.004);
     const rateBase = Math.pow(2, (midi - hit.midi) / 12);
     const bufDur = hit.buf.duration;
     const natural = bufDur / rateBase;
-    const isSustain = !!SUSTAIN[inst];
-    const rel = isSustain ? 0.16 : 0.32;
+    const rel = isSustain ? 0.20 : 0.30;
     const total = Math.max(0.12, Math.min(dur, isSustain ? 12 : Math.min(2.6, natural)));
 
     for (let i = 0; i < layers; i++) {
       const src = ctx.createBufferSource();
       src.buffer = hit.buf;
-      const cents = i === 0 ? rnd(-1.5, 1.5) : rnd(spreadCents * 0.45, spreadCents) * (i % 2 ? -1 : 1);
+      const cents = i === 0 ? rnd(-1.2, 1.2) : rnd(spreadCents * 0.5, spreadCents) * (i % 2 ? -1 : 1);
       const rate = rateBase * Math.pow(2, cents / 1200);
       src.playbackRate.value = rate;
       if (isSustain && natural < total + 0.08) {
-        // 자연 길이보다 길게 이어야 하면, 안정 구간을 루프한다
         src.loop = true;
-        src.loopStart = bufDur * 0.42;
-        src.loopEnd = bufDur * 0.94;
+        src.loopStart = bufDur * 0.40;
+        src.loopEnd = bufDur * 0.92;
       }
       const g = ctx.createGain();
-      const st = t0 + (i === 0 ? 0 : rnd(jitter * 0.35, jitter));
-      const atk = isSustain ? 0.014 : 0.004;
+      const st = t0 + (i === 0 ? 0 : rnd(jitter * 0.4, jitter));
+      const atk = isSustain ? 0.022 : 0.004;
+      const end = st + total;
+      // 부드러운 페이드인 → 유지 → 정확히 0까지 페이드아웃(클릭·팝 없음)
       g.gain.setValueAtTime(0.0001, st);
       g.gain.linearRampToValueAtTime(v, st + atk);
-      g.gain.setTargetAtTime(v * 0.94, st + atk, Math.max(0.8, total * 1.5));
-      const end = st + total;
-      g.gain.setTargetAtTime(0.0001, end, rel / 2.8);
-      // 살짝 좌우로 흩뿌려 섹션 폭을 만든다
+      g.gain.setTargetAtTime(v * 0.90, st + atk, Math.max(0.8, total * 1.6));
+      g.gain.linearRampToValueAtTime(0, end + rel);
       const p = ctx.createStereoPanner();
-      p.pan.value = clamp((PAN[partId] ?? 0) + (layers > 1 ? (i - (layers - 1) / 2) * 0.12 : 0), -1, 1);
+      p.pan.value = clamp((PAN[partId] ?? 0) + (layers > 1 ? (i - 0.5) * 0.16 : 0), -1, 1);
       src.connect(g); g.connect(p); p.connect(out);
       src.start(st);
-      src.stop(end + rel + 0.08);
-    }
-    // 저역 보강: 단원이 많을수록 한 옥타브 아래를 얇게 깔아 무게를 준다
-    if (m >= 4 && isSustain && midi > 40) {
-      const src = ctx.createBufferSource();
-      src.buffer = hit.buf;
-      src.playbackRate.value = rateBase * 0.5;
-      const g = ctx.createGain();
-      const st = t0 + 0.012;
-      g.gain.setValueAtTime(0.0001, st);
-      g.gain.linearRampToValueAtTime(v * (0.18 + m * 0.03), st + 0.03);
-      g.gain.setTargetAtTime(0.0001, st + Math.max(0.2, total), rel / 2.5);
-      src.connect(g); g.connect(out);
-      src.start(st); src.stop(st + total + rel + 0.1);
+      src.stop(end + rel + 0.03);
+      room.list.push(end + rel + 0.05);
     }
   }
 
@@ -676,65 +679,66 @@ const ROLE_GAIN = {
   rhythm: 0.8, fanfare: 0.62, squeak: 0.58, clang: 0.5, ting: 0.45, cracks: 0.46, choir: 0.32,
 };
 
-/* 한 스텝(8분음표)에서 파트가 낼 음 목록 */
+/* 한 스텝(16분음표)에서 파트가 낼 음 목록 */
 export function notesForStep(piece, step, part) {
   // 파트 상태 객체에 역할(role)이 빠져 있어도 악기 정의에서 되살린다(무음 방지)
   const role = part.role || (PART_BY_ID[part.id] && PART_BY_ID[part.id].role);
-  const spb = piece.beats * 2;
+  const spb = piece.beats * 4;            // 4/4=16, 3/4=12 스텝
   const bar = Math.floor(step / spb) % piece.bars;
   const sIB = step % spb;
   const chord = chordTones(piece.chords[bar]);
   const mel = getMel(piece);
   const m = mel.get(step);
-  const rootOct = 3;
-  const root = noteToMidi(chord.root + rootOct);
+  const root = noteToMidi(chord.root + '3');
   const tones = chord.intervals.map(i => root + i);
   const accent = (piece.accent || []).includes(bar);
+  const halfBar = spb / 2;
   const out = [];
 
   switch (role) {
     case 'melody':
-      // 플루트: 낮은 음역의 선율만 한 옥타브 위로 겹쳐 밝기를 더하고,
-      // 이미 높은 선율은 같은 자리에서 불어 고역이 쨍하게 튀지 않게 한다.
-      if (m) out.push({ midi: m.midi < 67 ? m.midi + 12 : m.midi, dur: m.dur });
+      // 선율은 악보 그대로. 플루트만 너무 낮은 음을 한 옥타브 올려 부른다.
+      if (m) out.push({ midi: (part.id === 'flute' && m.midi < 60) ? m.midi + 12 : m.midi, dur: m.dur });
       break;
     case 'harmony':
-      if (sIB % 2 === 0) {
+      if (sIB % 4 === 0) {
         const idx = part.id === 'horn' ? 0 : part.id === 'oboe' ? 2 : 1;
-        out.push({ midi: tones[Math.min(idx, tones.length - 1)], dur: 2 });
+        out.push({ midi: tones[Math.min(idx, tones.length - 1)], dur: 4 });
       }
       break;
     case 'bass':
-      if (sIB === 0) out.push({ midi: noteToMidi(chord.root + '2'), dur: 4 });
-      else if (sIB === 4) out.push({ midi: noteToMidi(chord.root + '2') + 7, dur: 2 });
+      if (sIB === 0) out.push({ midi: noteToMidi(chord.root + '2'), dur: 8 });
+      else if (sIB === halfBar) out.push({ midi: noteToMidi(chord.root + '2') + 7, dur: 4 });
       break;
     case 'subbass':
-      if (sIB === 0) out.push({ midi: noteToMidi(chord.root + '1'), dur: 6 });
+      if (sIB === 0) out.push({ midi: noteToMidi(chord.root + '1'), dur: spb - 2 });
       break;
     case 'arp': {
       const seq = [0, 1, 2, 1, 3, 2, 1, 2];
-      const idx = seq[sIB % seq.length] % tones.length;
-      out.push({ midi: tones[idx] + 12, dur: 1 });
+      if (sIB % 2 === 0) {
+        const idx = seq[(sIB / 2) % seq.length] % tones.length;
+        out.push({ midi: tones[idx] + 12, dur: 2 });
+      }
       break;
     }
     case 'chordal':
-      if (sIB === 0) tones.forEach(md => out.push({ midi: md + 12, dur: spb }));
+      if (sIB === 0) tones.forEach(md => out.push({ midi: md + 12, dur: halfBar }));
       break;
     case 'rhythm':
-      if (sIB === 0) out.push({ midi: noteToMidi(chord.root + '2'), dur: 2, vel: 1.1 });
-      else if (sIB === (piece.beats === 3 ? 3 : 4)) out.push({ midi: noteToMidi(chord.root + '2') + 7, dur: 1, vel: 0.8 });
-      else if (accent && sIB === spb - 2) out.push({ midi: noteToMidi(chord.root + '2'), dur: 1, vel: 0.6 });
+      if (sIB === 0) out.push({ midi: noteToMidi(chord.root + '2'), dur: 4, vel: 1.1 });
+      else if (sIB === halfBar) out.push({ midi: noteToMidi(chord.root + '2') + 7, dur: 2, vel: 0.8 });
+      else if (accent && sIB === spb - 4) out.push({ midi: noteToMidi(chord.root + '2'), dur: 2, vel: 0.6 });
       break;
     case 'fanfare':
-      if (accent && sIB === 0) out.push({ midi: (m ? m.midi : tones[2]) + 0, dur: 2, vel: 1.05 });
-      else if (accent && sIB === 4) out.push({ midi: tones[2] + 12, dur: 1, vel: 0.85 });
-      else if (sIB === 0 && bar % 2 === 0) out.push({ midi: tones[1] + 12, dur: 1, vel: 0.55 });
+      if (accent && sIB === 0) out.push({ midi: (m ? m.midi : tones[2]) + 0, dur: 4, vel: 1.05 });
+      else if (accent && sIB === halfBar) out.push({ midi: tones[2] + 12, dur: 2, vel: 0.85 });
+      else if (sIB === 0 && bar % 2 === 0) out.push({ midi: tones[1] + 12, dur: 2, vel: 0.55 });
       break;
     case 'squeak':
-      if (m && sIB % 2 === 0 && (bar + sIB) % 2 === 0) out.push({ midi: m.midi + 12, dur: Math.min(4, m.dur + 1), vel: 0.95 });
+      if (m && sIB % 4 === 0 && (bar + sIB / 4) % 2 === 0) out.push({ midi: m.midi + 12, dur: Math.min(6, m.dur + 2), vel: 0.95 });
       break;
     case 'clang':
-      if (sIB === 0 || sIB === 4) out.push({ midi: noteToMidi(chord.root + '3'), dur: 1, vel: accent ? 1.05 : 0.75 });
+      if (sIB === 0 || sIB === halfBar) out.push({ midi: noteToMidi(chord.root + '3'), dur: 2, vel: accent ? 1.05 : 0.75 });
       break;
     case 'ting':
       if (accent && sIB === 0) out.push({ midi: 84, dur: 8, vel: 1.0 });
@@ -743,7 +747,7 @@ export function notesForStep(piece, step, part) {
       if (m && !accent) out.push({ midi: m.midi + 12, dur: m.dur, vel: 0.9 });
       break;
     case 'choir':
-      if (sIB === 0) [0, 1, 2].forEach(i => out.push({ midi: tones[Math.min(i, tones.length - 1)] + 12, dur: spb, vel: 0.9 }));
+      if (sIB === 0) [0, 1, 2].forEach(i => out.push({ midi: tones[Math.min(i, tones.length - 1)] + 12, dur: 4, vel: 0.9 }));
       break;
     default: break;
   }
@@ -779,7 +783,7 @@ export class Sequencer {
     this.pendingPiece = piece;
     if (bpm) this.bpm = clamp(bpm, 40, 200);
   }
-  get stepDur() { return 60 / this.bpm / 2; }
+  get stepDur() { return 60 / this.bpm / 4; }   // 16분음표 스텝
   _tick() {
     if (!this.running || !this.piece) return;
     const ctx = this.audio.ctx;
@@ -792,17 +796,17 @@ export class Sequencer {
     // 메인 스레드가 무거워도 끊기지 않도록 1초 앞까지 미리 예약한다
     const horizon = ctx.currentTime + 1.0;
     let guard = 0;
-    while (this.nextTime < horizon && guard++ < 128) {
+    while (this.nextTime < horizon && guard++ < 192) {
       this._scheduleStep(this.step, this.nextTime);
       this.nextTime += this.stepDur;
       this.step++;
     }
   }
   _scheduleStep(step, t) {
-    if (this.pendingPiece && (step % (this.piece.beats * 2)) === 0) {
+    if (this.pendingPiece && (step % (this.piece.beats * 4)) === 0) {
       this.piece = this.pendingPiece; this.pendingPiece = null; }
     const piece = this.piece;
-    const spb = piece.beats * 2;
+    const spb = piece.beats * 4;
     const sIB = step % spb;
     // 파트별 음
     for (const part of this.parts) {
@@ -810,16 +814,17 @@ export class Sequencer {
       const notes = notesForStep(piece, step, part);
       if (!notes.length) continue;
       const g = this.gainOf(part);
+      if (g <= 0.001) continue;
       notes.forEach(n => {
-        const durSec = Math.max(0.14, n.dur * this.stepDur);
+        const durSec = Math.max(0.12, n.dur * this.stepDur);
         this.audio.play(part.id, n.midi, t, durSec, n.vel * g, part.members || 1);
         if (n.vel * g > 0.06) {
           this.hooks.onNote && this.hooks.onNote({ time: t, partId: part.id, vel: n.vel * g, midi: n.midi });
         }
       });
     }
-    if (sIB % 2 === 0) {
-      this.hooks.onBeat && this.hooks.onBeat({ time: t, step, bar: Math.floor(step / spb), beat: sIB / 2,
+    if (sIB % 4 === 0) {
+      this.hooks.onBeat && this.hooks.onBeat({ time: t, step, bar: Math.floor(step / spb), beat: sIB / 4,
         barInPiece: Math.floor(step / spb) % piece.bars, beats: piece.beats });
     }
   }
