@@ -1,8 +1,8 @@
-/* ===== 그랜드 오케스트라 v1.2 — game.js =====
+/* ===== 그랜드 오케스트라 v1.4 — game.js =====
    상태·성장·합주 편성·무한 연주·저장·UI */
-import { PARTS, PART_BY_ID, PIECES, PIECE_BY_ID, HALLS, ROLE_LABEL } from './data.js?v=1.6';
-import { OrchestraAudio, Sequencer } from './audio.js?v=1.6';
-import { Stage } from './scene.js?v=1.6';
+import { PARTS, PART_BY_ID, PIECES, PIECE_BY_ID, HALLS, ROLE_LABEL } from './data.js?v=1.7';
+import { OrchestraAudio, Sequencer } from './audio.js?v=1.7';
+import { Stage } from './scene.js?v=1.7';
 
 const $ = (id) => document.getElementById(id);
 const SAVE_KEY = 'grandOrchestra.v1.2';
@@ -496,7 +496,7 @@ function renderRepo() {
     </div>`;
   }).join('');
   $('tab-repo').innerHTML = `<div class="sec-title"><b>레퍼토리</b> ${state.pieces.length}/${PIECES.length}곡</div>${html}
-    <div class="lead" style="font-size:11px;color:var(--muted);margin-top:8px;line-height:1.6">곡마다 조성·박자·템포가 다릅니다. 연주 중에 곡을 바꾸면 다음 마디부터 이어집니다.</div>`;
+    <div class="lead" style="font-size:11px;color:var(--muted);margin-top:8px;line-height:1.6">곡마다 조성·박자·템포가 다릅니다. 연주 중에 곡을 바꾸면 새 곡을 1마디 첫 박부터 다시 연주합니다.</div>`;
 }
 
 function renderHall() {

@@ -6,8 +6,8 @@
    · 콘서트홀 컨볼루션 리버브·파트별 스테레오 패닝·컴프/리미터 유지
    · 샘플을 아직 못 받았거나 재생이 실패하면 기존 신스 보이스로 즉시 대체(무음 없음)
 */
-import { chordTones, noteToMidi, midiToFreq, PART_BY_ID } from './data.js?v=1.6';
-import { SAMPLE_NOTES } from './samples.js?v=1.6';
+import { chordTones, noteToMidi, midiToFreq, PART_BY_ID } from './data.js?v=1.7';
+import { SAMPLE_NOTES } from './samples.js?v=1.7';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -691,11 +691,15 @@ export function notesForStep(piece, step, part) {
   // 파트 상태 객체에 역할(role)이 빠져 있어도 악기 정의에서 되살린다(무음 방지)
   const role = part.role || (PART_BY_ID[part.id] && PART_BY_ID[part.id].role);
   const spb = piece.beats * 4;            // 4/4=16, 3/4=12 스텝
-  const bar = Math.floor(step / spb) % piece.bars;
-  const sIB = step % spb;
+  const totalSteps = spb * piece.bars;    // 한 바퀴(전체 마디) 길이
+  // 무한 반복 대응: 스텝을 곡 길이로 접어서 조회한다.
+  // (예전에는 생 step으로 조회해 2바퀴째부터 멜로디가 통째로 사라졌다)
+  const stepInPiece = ((step % totalSteps) + totalSteps) % totalSteps;
+  const bar = Math.floor(stepInPiece / spb) % piece.bars;
+  const sIB = stepInPiece % spb;
   const chord = chordTones(piece.chords[bar]);
   const mel = getMel(piece);
-  const m = mel.get(step);
+  const m = mel.get(stepInPiece);
   const root = noteToMidi(chord.root + '3');
   const tones = chord.intervals.map(i => root + i);
   const accent = (piece.accent || []).includes(bar);
@@ -785,7 +789,7 @@ export class Sequencer {
   }
   setBpm(bpm) { this.bpm = clamp(bpm, 40, 200); }
   setParts(parts) { this.parts = parts; }
-  /* 연주 도중 곡 바꾸기: 다음 마디 시작에 자연스럽게 갈아탄다 */
+  /* 연주 도중 곡 바꾸기: 다음 마디 첫 박에 갈아타고, 그 박을 새 곡의 step 0으로 삼는다 */
   setPiece(piece, bpm) {
     this.pendingPiece = piece;
     if (bpm) this.bpm = clamp(bpm, 40, 200);
@@ -811,7 +815,11 @@ export class Sequencer {
   }
   _scheduleStep(step, t) {
     if (this.pendingPiece && (step % (this.piece.beats * 4)) === 0) {
-      this.piece = this.pendingPiece; this.pendingPiece = null; }
+      this.piece = this.pendingPiece; this.pendingPiece = null;
+      // 곡 전환 시 스텝을 0으로 되돌린다 — 곡이 길어 step > 128인 상태에서 넘어가도
+      // 새 곡의 1마디 1박부터 멜로디가 나오게 하기 위함
+      step = 0; this.step = 0;
+    }
     const piece = this.piece;
     const spb = piece.beats * 4;
     const sIB = step % spb;
