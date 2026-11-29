@@ -1,269 +1,355 @@
-/* ===== 그랜드 오케스트라 — audio.js =====
-   Web Audio 오케스트라 신디사이저 + 콘서트홀 리버브 + 다중 파트 시퀀서 */
-import { chordTones, noteToMidi, midiToFreq } from './data.js';
+/* ===== 그랜드 오케스트라 v1.1 — audio.js =====
+   콘서트홀 오케스트라 합주 엔진 (Web Audio)
+   · 앙상블 디튠(파트당 5성부) + 바디 공명 + 완만한 활 어택/긴 서스테인
+   · 톱니파 대신 배음 세기를 조절한 커스텀 파형으로 고역 찌걱임 제거
+   · 콘서트홀 컨볼루션 리버브 · 마스터 EQ(2~4kHz 억제, 중저역 보강) · 컴프/리미터 */
+import { chordTones, noteToMidi, midiToFreq, PART_BY_ID } from './data.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rnd = (a, b) => a + Math.random() * (b - a);
 
-/* ── 공통 헬퍼 ── */
+/* ── 커스텀 파형(배음 진폭표) ─────────────────────────────────────────
+   소스 단계에서 고역 배음을 깎아 두면, 로우패스로 억지로 눌렀을 때 생기는
+   "뚝뚝 끊기고 얇은" 소리 대신 두께가 남는다. */
+const H = {
+  string:  [1, .56, .40, .27, .20, .155, .122, .098, .080, .066, .055, .046, .039, .033, .028, .024],
+  violin:  [1, .50, .38, .26, .19, .148, .118, .094, .076, .062, .051, .042, .035, .029, .024, .020],
+  cello:   [1, .60, .44, .30, .23, .18, .145, .118, .096, .079, .065, .054, .045, .038, .032, .027],
+  brass:   [1, .66, .46, .34, .26, .205, .165, .134, .110, .090, .074, .061, .050, .041, .034, .028],
+  horn:    [1, .44, .30, .20, .145, .108, .082, .063, .049, .038, .030, .024, .019, .015, .012, .010],
+  flute:   [1, .17, .055, .022, .010, .005, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  oboe:    [1, .48, .52, .30, .24, .152, .118, .078, .058, .042, .030, .022, .016, .012, .009, .007],
+  clarinet:[1, .03, .40, .02, .21, .02, .125, .01, .080, .008, .052, .006, .035, .004, .024, .003],
+  choir:   [1, .58, .24, .46, .30, .17, .115, .078, .052, .035, .024, .016, .011, .008, .006, .004],
+};
+const WAVES = new WeakMap();
+function waveFor(ctx, name) {
+  let m = WAVES.get(ctx);
+  if (!m) { m = {}; WAVES.set(ctx, m); }
+  if (m[name]) return m[name];
+  const t = H[name] || H.string;
+  const real = new Float32Array(t.length + 1);
+  const imag = new Float32Array(t.length + 1);
+  for (let i = 0; i < t.length; i++) imag[i + 1] = t[i];
+  const w = ctx.createPeriodicWave(real, imag, { disableNormalization: false });
+  m[name] = w;
+  return w;
+}
+
 function gainNode(ctx, dest, v = 1) {
   const g = ctx.createGain(); g.gain.value = v; g.connect(dest); return g;
 }
-function setEnv(param, t, peak, attack, hold, release) {
-  param.cancelScheduledValues(t);
-  param.setValueAtTime(0.0001, t);
-  param.linearRampToValueAtTime(Math.max(0.0002, peak), t + attack);
-  param.setTargetAtTime(Math.max(0.0002, peak), t + attack, Math.max(0.02, hold));
-  param.setTargetAtTime(0.0001, t + attack + Math.max(0.02, hold) + 0.01, release / 3);
+function biquad(ctx, type, freq, q = 0.8, gain = 0) {
+  const f = ctx.createBiquadFilter();
+  f.type = type; f.frequency.value = freq; f.Q.value = q; f.gain.value = gain;
+  return f;
 }
-function osc(ctx, type, freq, t) {
-  const o = ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(freq, t); return o;
-}
-function vibrato(ctx, oscs, freq, depthCents, t, dur) {
-  const lfo = ctx.createOscillator(); lfo.type = 'sine'; lfo.frequency.setValueAtTime(freq, t);
-  const gg = ctx.createGain();
-  gg.gain.setValueAtTime(0, t);
-  gg.gain.linearRampToValueAtTime(depthCents, t + Math.min(0.35, dur * 0.4));
-  lfo.connect(gg);
-  oscs.forEach(o => gg.connect(o.detune));
-  lfo.start(t); lfo.stop(t + dur + 1.4);
-}
-function noiseBurst(ctx, dest, t, dur, freq, q, peak) {
+function noiseBuffer(ctx, dur, shape = 2) {
   const len = Math.max(1, Math.floor(ctx.sampleRate * dur));
   const buf = ctx.createBuffer(1, len, ctx.sampleRate);
   const d = buf.getChannelData(0);
-  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2);
-  const src = ctx.createBufferSource(); src.buffer = buf;
-  const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = freq; bp.Q.value = q;
-  const g = ctx.createGain(); g.gain.value = peak;
-  src.connect(bp); bp.connect(g); g.connect(dest);
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, shape);
+  return buf;
+}
+function noiseBurst(ctx, dest, t, dur, freq, q, peak) {
+  const src = ctx.createBufferSource(); src.buffer = noiseBuffer(ctx, dur, 2);
+  const bp = biquad(ctx, 'bandpass', freq, q);
+  const g = gainNode(ctx, dest, peak);
+  src.connect(bp); bp.connect(g);
   src.start(t); src.stop(t + dur + 0.02);
+}
+
+/* ── 관현악 섹션 보이스(공통 엔진) ───────────────────────────────────
+   여러 오실레이터를 살짝 어긋나게 겹쳐 "여러 명이 같이 켜는" 두께를 만들고,
+   어택을 40~110ms로 늘여 뚝 끊기는 삐빅감을 없앤다. 서스테인은 아주 완만하게만
+   감쇠시켜 음이 이어지게 한다. */
+function section(ctx, out, midi, t, dur, vel, cfg) {
+  const f = midiToFreq(midi);
+  const peak = (cfg.peak || 0.16) * vel;
+  const attack = clamp(cfg.attack || 0.07, 0.025, Math.max(0.03, dur * 0.75));
+  const release = cfg.release || 0.42;
+  const cut = cfg.cutoff || 2200;
+
+  const filt = ctx.createBiquadFilter();
+  filt.type = 'lowpass'; filt.Q.value = cfg.q ?? 0.75;
+  filt.frequency.setValueAtTime(Math.min(cut * 0.48, 900), t);
+  filt.frequency.linearRampToValueAtTime(cut, t + attack * 1.8);
+  filt.frequency.setTargetAtTime(cut * 0.84, t + attack * 1.8, Math.max(0.5, dur * 1.5));
+  const body = biquad(ctx, 'peaking', cfg.bodyFreq || 420, 0.85, cfg.bodyGain ?? 4.5);
+  // 휴대폰 스피커에서 유독 쨍한 2.6~3.4kHz 띠를 파트 단계에서 미리 눌러 둔다
+  const deHarsh = biquad(ctx, 'peaking', 2950, 1.05, cfg.harsh ?? -5);
+  const g = ctx.createGain(); g.gain.value = 0.0001;
+  filt.connect(body); body.connect(deHarsh); deHarsh.connect(g); g.connect(out);
+
+  const w = waveFor(ctx, cfg.wave || 'string');
+  const n = cfg.voices || 5;
+  const spread = cfg.spread ?? 6;
+  // 성부 가중치: 한 명(수석)이 중심을 잡고 주변이 살짝 겹친다.
+  // 모두 같은 크기로 겹치면 느린 맥놀이로 음량이 크게 일렁여 '떨리는 신스'처럼 들린다.
+  const wts = [];
+  let wsq = 0;
+  for (let i = 0; i < n; i++) { const v = Math.pow(0.62, i) * rnd(0.9, 1.1); wts.push(v); wsq += v * v; }
+  const mix = gainNode(ctx, filt, 1 / Math.sqrt(wsq));
+  const oscs = [];
+  const stop = t + Math.max(dur, attack) + release * 2.4 + 0.06;
+  for (let i = 0; i < n; i++) {
+    const o = ctx.createOscillator();
+    o.setPeriodicWave(w);
+    o.frequency.setValueAtTime(f, t);
+    const base = n > 1 ? (i === 0 ? rnd(-1.5, 1.5) : rnd(spread * 0.25, spread) * (Math.random() < 0.5 ? -1 : 1)) : 0;
+    o.detune.setValueAtTime(base, t);
+    const og = gainNode(ctx, mix, wts[i]);
+    o.connect(og);
+    oscs.push(o);
+    const s0 = t + Math.min(0.02, dur * 0.16) * (i / Math.max(1, n - 1));
+    o.start(s0); o.stop(stop);
+    // 연주자마다 다른 비브라토(위상·속도·깊이) — 한 LFO를 공유하면 느린 맥놀이로
+    // 음량이 크게 일렁이므로, 성부별로 따로 흔들어 자연스러운 합주 떨림을 만든다.
+    if (cfg.vib) {
+      const rate = (cfg.vibRate || 5.1) * rnd(0.9, 1.1);
+      const lfo = ctx.createOscillator(); lfo.type = 'sine';
+      lfo.frequency.setValueAtTime(rate, s0);
+      const lg = ctx.createGain();
+      lg.gain.setValueAtTime(Math.min(1.5, cfg.vib * 0.25), s0);
+      lg.gain.linearRampToValueAtTime(cfg.vib * rnd(0.7, 1.25), s0 + Math.min(0.55, Math.max(0.2, dur * 0.7)));
+      lfo.connect(lg); lg.connect(o.detune);
+      lfo.start(s0 + rnd(0, 1 / rate)); lfo.stop(stop);
+    }
+  }
+  // 저역 보강용 서브(옥타브 아래 사인) — 작은 스피커에서도 몸통이 느껴지게
+  if (cfg.sub) {
+    const s = ctx.createOscillator(); s.type = 'sine'; s.frequency.setValueAtTime(f * 0.5, t);
+    const sg = gainNode(ctx, mix, cfg.sub);
+    s.connect(sg); s.start(t); s.stop(stop);
+  }
+  // 숨결/활 소음
+  if (cfg.breath) noiseBurst(ctx, g, t, 0.16, cfg.breathFreq || 2400, 0.9, cfg.breath * vel);
+
+  const p = g.gain;
+  p.setValueAtTime(0.0001, t);
+  p.linearRampToValueAtTime(peak * 0.62, t + attack * 0.55);
+  p.linearRampToValueAtTime(peak, t + attack);
+  // 긴 시간상수 서스테인(음이 끊기지 않고 이어지도록)
+  p.setTargetAtTime(peak * 0.92, t + attack, Math.max(0.9, dur * 2.2));
+  const rel = t + Math.max(dur, attack * 1.05);
+  p.setTargetAtTime(0.0001, rel, release / 3.4);
+  return { filt, g, f };
 }
 
 /* ── 악기별 보이스 ── */
 const VOICE = {
   violin(ctx, out, midi, t, dur, vel) {
-    const f = midiToFreq(midi);
-    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2100 + vel * 2200; lp.Q.value = 0.9;
-    const g = gainNode(ctx, out, 0); lp.connect(g);
-    const a = osc(ctx, 'sawtooth', f, t), b = osc(ctx, 'sawtooth', f, t);
-    b.detune.value = 7; a.detune.value = -6;
-    a.connect(lp); b.connect(lp);
-    setEnv(g.gain, t, 0.16 * vel, 0.09, Math.min(0.05, dur), 0.42);
-    vibrato(ctx, [a, b], 5.3, 9, t, dur);
-    const end = t + dur + 0.5; a.start(t); b.start(t); a.stop(end); b.stop(end);
+    section(ctx, out, midi, t, dur, vel, {
+      wave: 'violin', voices: 6, spread: 12, attack: 0.085, release: 0.5,
+      cutoff: 3400, q: 0.7, bodyFreq: 430, bodyGain: 4.5, harsh: -2.5,
+      vib: 10, vibRate: 5.3, sub: 0.06, peak: 0.135,
+    });
   },
   cello(ctx, out, midi, t, dur, vel) {
-    const f = midiToFreq(midi);
-    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1150 + vel * 900; lp.Q.value = 1.1;
-    const g = gainNode(ctx, out, 0); lp.connect(g);
-    const a = osc(ctx, 'sawtooth', f, t), b = osc(ctx, 'sawtooth', f, t);
-    b.detune.value = -8; a.detune.value = 5;
-    a.connect(lp); b.connect(lp);
-    setEnv(g.gain, t, 0.19 * vel, 0.1, Math.min(0.06, dur), 0.5);
-    vibrato(ctx, [a, b], 4.7, 10, t, dur);
-    const end = t + dur + 0.6; a.start(t); b.start(t); a.stop(end); b.stop(end);
+    section(ctx, out, midi, t, dur, vel, {
+      wave: 'cello', voices: 5, spread: 10, attack: 0.095, release: 0.55,
+      cutoff: 1800, q: 0.8, bodyFreq: 260, bodyGain: 5.5, harsh: -2.5,
+      vib: 10, vibRate: 4.9, sub: 0.08, peak: 0.15,
+    });
+  },
+  contrabass(ctx, out, midi, t, dur, vel) {
+    section(ctx, out, midi, t, dur, vel, {
+      wave: 'cello', voices: 4, spread: 8, attack: 0.1, release: 0.5,
+      cutoff: 1100, q: 0.7, bodyFreq: 150, bodyGain: 5, harsh: -2,
+      vib: 8, vibRate: 4.4, sub: 0.10, peak: 0.17,
+    });
   },
   flute(ctx, out, midi, t, dur, vel) {
-    const f = midiToFreq(midi);
-    const g = gainNode(ctx, out, 0);
-    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 6200; lp.connect(g);
-    const a = osc(ctx, 'sine', f, t), b = osc(ctx, 'triangle', f * 2, t);
-    const bg = ctx.createGain(); bg.gain.value = 0.12; b.connect(bg); bg.connect(lp);
-    a.connect(lp);
-    setEnv(g.gain, t, 0.17 * vel, 0.05, Math.min(0.05, dur), 0.35);
-    vibrato(ctx, [a, b], 5.6, 7, t, dur);
-    noiseBurst(ctx, out, t, 0.06, 3200, 1.2, 0.05 * vel);
-    const end = t + dur + 0.4; a.start(t); b.start(t); a.stop(end); b.stop(end);
+    section(ctx, out, midi, t, dur, vel, {
+      wave: 'flute', voices: 3, spread: 8, attack: 0.065, release: 0.38,
+      cutoff: 4600, q: 0.6, bodyFreq: 780, bodyGain: 4.5, harsh: -2,
+      vib: 9, vibRate: 5.6, peak: 0.10, breath: 0.018, breathFreq: 2200,
+    });
   },
   oboe(ctx, out, midi, t, dur, vel) {
-    const f = midiToFreq(midi);
-    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1050 + f * 0.25; bp.Q.value = 2.6;
-    const g = gainNode(ctx, out, 0);
-    const a = osc(ctx, 'sawtooth', f, t);
-    a.connect(bp); bp.connect(g);
-    setEnv(g.gain, t, 0.2 * vel, 0.06, Math.min(0.04, dur), 0.32);
-    vibrato(ctx, [a], 5.0, 6, t, dur);
-    const end = t + dur + 0.35; a.start(t); a.stop(end);
+    section(ctx, out, midi, t, dur, vel, {
+      wave: 'oboe', voices: 3, spread: 7, attack: 0.06, release: 0.36,
+      cutoff: 3500, q: 0.7, bodyFreq: 950, bodyGain: 4.5, harsh: -3,
+      vib: 8, vibRate: 5.0, peak: 0.092, breath: 0.008, breathFreq: 2600,
+    });
   },
   clarinet(ctx, out, midi, t, dur, vel) {
-    const f = midiToFreq(midi);
-    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1900; lp.Q.value = 0.8;
-    const g = gainNode(ctx, out, 0);
-    const a = osc(ctx, 'square', f, t); a.connect(lp); lp.connect(g);
-    setEnv(g.gain, t, 0.11 * vel, 0.05, Math.min(0.05, dur), 0.3);
-    vibrato(ctx, [a], 4.4, 6, t, dur);
-    const end = t + dur + 0.32; a.start(t); a.stop(end);
+    section(ctx, out, midi, t, dur, vel, {
+      wave: 'clarinet', voices: 3, spread: 7, attack: 0.07, release: 0.36,
+      cutoff: 3000, q: 0.6, bodyFreq: 620, bodyGain: 5.5, harsh: -2.5,
+      vib: 7, vibRate: 4.5, peak: 0.10, breath: 0.009, breathFreq: 1900,
+    });
   },
   trumpet(ctx, out, midi, t, dur, vel) {
-    const f = midiToFreq(midi);
-    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 1.2;
-    lp.frequency.setValueAtTime(1400, t);
-    lp.frequency.linearRampToValueAtTime(4200 + vel * 1800, t + 0.07);
-    lp.frequency.setTargetAtTime(2600, t + 0.12, 0.3);
-    const g = gainNode(ctx, out, 0); lp.connect(g);
-    const a = osc(ctx, 'sawtooth', f, t), b = osc(ctx, 'square', f, t);
-    b.detune.value = 4;
-    const bg = gainNode(ctx, lp, 0.35);
-    a.connect(lp); b.connect(bg);
-    setEnv(g.gain, t, 0.14 * vel, 0.035, Math.min(0.04, dur), 0.3);
-    vibrato(ctx, [a, b], 5.2, 5, t, dur);
-    const end = t + dur + 0.35; a.start(t); b.start(t); a.stop(end); b.stop(end);
+    section(ctx, out, midi, t, dur, vel, {
+      wave: 'brass', voices: 4, spread: 8, attack: 0.045, release: 0.32,
+      cutoff: 3600, q: 0.85, bodyFreq: 700, bodyGain: 4.5, harsh: -3,
+      vib: 7, vibRate: 5.2, peak: 0.105, breath: 0.01, breathFreq: 1800,
+    });
   },
   horn(ctx, out, midi, t, dur, vel) {
-    const f = midiToFreq(midi);
-    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1250; lp.Q.value = 0.7;
-    const g = gainNode(ctx, out, 0); lp.connect(g);
-    const a = osc(ctx, 'triangle', f, t), b = osc(ctx, 'sawtooth', f, t);
-    const bg = gainNode(ctx, lp, 0.3); b.connect(bg);
-    a.connect(lp);
-    setEnv(g.gain, t, 0.19 * vel, 0.13, Math.min(0.06, dur), 0.45);
-    vibrato(ctx, [a, b], 4.6, 7, t, dur);
-    const end = t + dur + 0.55; a.start(t); b.start(t); a.stop(end); b.stop(end);
+    section(ctx, out, midi, t, dur, vel, {
+      wave: 'horn', voices: 4, spread: 9, attack: 0.1, release: 0.45,
+      cutoff: 2300, q: 0.7, bodyFreq: 350, bodyGain: 5.5, harsh: -2.5,
+      vib: 8, vibRate: 4.7, sub: 0.06, peak: 0.135, breath: 0.008, breathFreq: 1400,
+    });
   },
   harp(ctx, out, midi, t, dur, vel) {
     const f = midiToFreq(midi);
     const g = gainNode(ctx, out, 0);
-    [1, 2, 3].forEach((k, i) => {
-      const o = osc(ctx, 'sine', f * k, t);
-      const gg = gainNode(ctx, g, [1, 0.35, 0.14][i] * 0.13 * vel);
+    const lp = biquad(ctx, 'lowpass', 3600, 0.6); lp.connect(g);
+    const parts = [[1, 0.46], [2, 0.2], [3, 0.09], [4, 0.05], [5.02, 0.026], [6.05, 0.014]];
+    parts.forEach(([k, a], i) => {
+      const o = ctx.createOscillator(); o.type = 'sine';
+      o.frequency.setValueAtTime(f * k, t);
+      const gg = gainNode(ctx, lp, 0);
       o.connect(gg);
-      o.start(t); o.stop(t + 2.2);
-      gg.gain.setValueAtTime([1, 0.35, 0.14][i] * 0.13 * vel, t);
-      gg.gain.exponentialRampToValueAtTime(0.0001, t + 1.4 / k);
+      const p = a * vel;
+      gg.gain.setValueAtTime(0.0001, t);
+      gg.gain.linearRampToValueAtTime(p, t + 0.008);
+      gg.gain.exponentialRampToValueAtTime(0.0001, t + 2.6 / Math.sqrt(k + 0.6));
+      o.start(t); o.stop(t + 3.0);
     });
+    // 손끝 소리
+    noiseBurst(ctx, g, t, 0.03, 2200, 1.2, 0.012 * vel);
   },
   piano(ctx, out, midi, t, dur, vel) {
     const f = midiToFreq(midi);
     const g = gainNode(ctx, out, 0);
-    [1, 2.003, 3.01, 4.02].forEach((k, i) => {
-      const o = osc(ctx, 'sine', f * k, t);
-      const p = [1, 0.4, 0.2, 0.1][i] * 0.1 * vel;
-      const gg = gainNode(ctx, g, p);
-      o.connect(gg); o.start(t); o.stop(t + 2.6);
-      gg.gain.setValueAtTime(p, t);
-      gg.gain.exponentialRampToValueAtTime(0.0001, t + Math.min(2.4, 1.8 / Math.sqrt(k)));
+    const lp = biquad(ctx, 'lowpass', 4200, 0.55); lp.connect(g);
+    const parts = [[1, 0.44], [2.003, 0.23], [3.01, 0.11], [4.02, 0.055], [5.04, 0.03], [6.1, 0.016], [7.2, 0.009]];
+    parts.forEach(([k, a]) => {
+      const o = ctx.createOscillator(); o.type = 'sine';
+      o.frequency.setValueAtTime(f * k, t);
+      o.detune.setValueAtTime(rnd(-1.5, 1.5), t);
+      const gg = gainNode(ctx, lp, 0);
+      o.connect(gg);
+      const p = a * vel;
+      gg.gain.setValueAtTime(0.0001, t);
+      gg.gain.linearRampToValueAtTime(p, t + 0.007);
+      gg.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(0.5, 3.4 / Math.sqrt(k)));
+      o.start(t); o.stop(t + 3.6);
     });
-    noiseBurst(ctx, out, t, 0.02, 2500, 1, 0.03 * vel);
+    noiseBurst(ctx, g, t, 0.02, 1400, 0.9, 0.008 * vel);
   },
   timpani(ctx, out, midi, t, dur, vel) {
     const f = midiToFreq(midi);
     const g = gainNode(ctx, out, 0);
-    const o = osc(ctx, 'sine', f * 1.45, t);
-    o.frequency.exponentialRampToValueAtTime(f, t + 0.09);
-    o.connect(g);
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.linearRampToValueAtTime(0.4 * vel, t + 0.012);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 1.5);
-    o.start(t); o.stop(t + 1.6);
-    noiseBurst(ctx, out, t, 0.1, 220, 0.7, 0.22 * vel);
+    const lp = biquad(ctx, 'lowpass', 850, 0.7); lp.connect(g);
+    [[1, 0.30, 2.6], [1.5, 0.09, 1.6], [2.02, 0.07, 1.1], [2.98, 0.035, 0.8]].forEach(([k, a, dec]) => {
+      const o = ctx.createOscillator(); o.type = 'sine';
+      o.frequency.setValueAtTime(f * k * 1.05, t);
+      o.frequency.exponentialRampToValueAtTime(f * k, t + 0.07);
+      const gg = gainNode(ctx, lp, 0);
+      o.connect(gg);
+      const p = a * vel;
+      gg.gain.setValueAtTime(0.0001, t);
+      gg.gain.linearRampToValueAtTime(p, t + 0.014);
+      gg.gain.exponentialRampToValueAtTime(0.0001, t + dec);
+      o.start(t); o.stop(t + dec + 0.1);
+    });
+    // 막을 때리는 둔탁한 소리
+    noiseBurst(ctx, g, t, 0.14, 150, 1.0, 0.09 * vel);
   },
-  contrabass(ctx, out, midi, t, dur, vel) {
-    const f = midiToFreq(midi);
-    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 620; lp.Q.value = 0.8;
-    const g = gainNode(ctx, out, 0); lp.connect(g);
-    const a = osc(ctx, 'sawtooth', f, t), b = osc(ctx, 'sine', f, t);
-    a.connect(lp); b.connect(lp);
-    setEnv(g.gain, t, 0.28 * vel, 0.09, Math.min(0.06, dur), 0.4);
-    const end = t + dur + 0.5; a.start(t); b.start(t); a.stop(end); b.stop(end);
-  },
-  /* ── 병맛 ── */
+
+  /* ── 병맛 스페셜 (합주 밸런스 안에서 귀 아프지 않게) ── */
   chicken(ctx, out, midi, t, dur, vel) {
     const f = midiToFreq(midi);
-    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1500; bp.Q.value = 2.2;
-    const g = gainNode(ctx, out, 0); bp.connect(g);
-    const o = osc(ctx, 'sawtooth', f * 0.55, t);
-    o.frequency.exponentialRampToValueAtTime(f * 1.6, t + 0.05);
-    o.frequency.exponentialRampToValueAtTime(f * 0.95, t + 0.16);
+    const bp = biquad(ctx, 'bandpass', 880, 1.3);
+    const lp = biquad(ctx, 'lowpass', 2800, 0.7);
+    const g = gainNode(ctx, out, 0);
+    bp.connect(lp); lp.connect(g);
+    const o = ctx.createOscillator(); o.setPeriodicWave(waveFor(ctx, 'oboe'));
+    o.frequency.setValueAtTime(f * 0.62, t);
+    o.frequency.exponentialRampToValueAtTime(f * 1.42, t + 0.06);
+    o.frequency.exponentialRampToValueAtTime(f * 0.98, t + 0.19);
     o.connect(bp);
-    const lfo = ctx.createOscillator(); lfo.type = 'sine'; lfo.frequency.value = 18;
-    const lg = ctx.createGain(); lg.gain.value = 30; lfo.connect(lg); lg.connect(o.detune);
+    const lfo = ctx.createOscillator(); lfo.type = 'sine'; lfo.frequency.value = 16;
+    const lg = gainNode(ctx, o.detune, 22); lfo.connect(lg);
     lfo.start(t); lfo.stop(t + 1.2);
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.linearRampToValueAtTime(0.2 * vel, t + 0.01);
-    g.gain.setTargetAtTime(0.0001, t + 0.12, 0.05);
-    o.start(t); o.stop(t + (dur > 0.35 ? 0.9 : 0.4));
+    g.gain.linearRampToValueAtTime(0.115 * vel, t + 0.022);
+    g.gain.setTargetAtTime(0.0001, t + Math.max(0.13, Math.min(dur, 0.3)), 0.09);
+    o.start(t); o.stop(t + Math.max(0.5, dur + 0.5));
     if (dur > 0.35) {
-      const o2 = osc(ctx, 'sawtooth', f * 0.8, t + 0.22);
-      o2.frequency.exponentialRampToValueAtTime(f * 1.3, t + 0.28);
-      o2.frequency.exponentialRampToValueAtTime(f * 0.75, t + 0.42);
-      const g2 = gainNode(ctx, bp, 0); o2.connect(g2);
-      g2.gain.setValueAtTime(0.0001, t + 0.22);
-      g2.gain.linearRampToValueAtTime(0.16 * vel, t + 0.23);
-      g2.gain.setTargetAtTime(0.0001, t + 0.34, 0.05);
-      o2.start(t + 0.22); o2.stop(t + 0.6);
+      const o2 = ctx.createOscillator(); o2.setPeriodicWave(waveFor(ctx, 'oboe'));
+      o2.frequency.setValueAtTime(f * 0.85, t + 0.24);
+      o2.frequency.exponentialRampToValueAtTime(f * 1.22, t + 0.3);
+      o2.frequency.exponentialRampToValueAtTime(f * 0.82, t + 0.44);
+      const g2 = gainNode(ctx, bp, 0);
+      o2.connect(g2);
+      g2.gain.setValueAtTime(0.0001, t + 0.24);
+      g2.gain.linearRampToValueAtTime(0.09 * vel, t + 0.26);
+      g2.gain.setTargetAtTime(0.0001, t + 0.36, 0.08);
+      o2.start(t + 0.24); o2.stop(t + 0.85);
     }
   },
   potlid(ctx, out, midi, t, dur, vel) {
-    const f = midiToFreq(midi) * 6;
+    const f = midiToFreq(midi) * 3.2;
     const g = gainNode(ctx, out, 0);
-    [1, 2.76, 5.41, 8.93, 11.7].forEach((k, i) => {
-      const o = osc(ctx, 'sine', f * k * rnd(0.995, 1.005), t);
-      const p = [0.09, 0.07, 0.05, 0.035, 0.025][i] * vel;
-      const gg = gainNode(ctx, g, p);
-      o.connect(gg); o.start(t); o.stop(t + 1.2);
-      gg.gain.setValueAtTime(p, t);
-      gg.gain.exponentialRampToValueAtTime(0.0001, t + 0.9 / Math.sqrt(k));
+    const lp = biquad(ctx, 'lowpass', 5200, 0.7); lp.connect(g);
+    [[1, 0.075], [2.74, 0.045], [5.36, 0.026], [8.8, 0.014], [11.5, 0.008]].forEach(([k, a]) => {
+      const o = ctx.createOscillator(); o.type = 'sine';
+      o.frequency.setValueAtTime(f * k * rnd(0.997, 1.003), t);
+      const gg = gainNode(ctx, lp, 0);
+      o.connect(gg);
+      const p = a * vel;
+      gg.gain.setValueAtTime(0.0001, t);
+      gg.gain.linearRampToValueAtTime(p, t + 0.004);
+      gg.gain.exponentialRampToValueAtTime(0.0001, t + 0.8 / Math.sqrt(k));
+      o.start(t); o.stop(t + 1.1);
     });
-    noiseBurst(ctx, out, t, 0.09, 4200, 0.8, 0.09 * vel);
+    noiseBurst(ctx, g, t, 0.07, 3000, 0.8, 0.05 * vel);
   },
   recorder(ctx, out, midi, t, dur, vel) {
-    const f = midiToFreq(midi);
-    const crackCents = Math.random() < 0.45 ? rnd(35, 85) * (Math.random() < 0.5 ? -1 : 1) : 0;
-    const g = gainNode(ctx, out, 0);
-    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 4200; lp.connect(g);
-    const a = osc(ctx, 'triangle', f, t), b = osc(ctx, 'sine', f * 2, t);
+    const crackCents = Math.random() < 0.4 ? rnd(22, 48) * (Math.random() < 0.5 ? -1 : 1) : 0;
+    const r = section(ctx, out, midi, t, dur, vel, {
+      wave: 'flute', voices: 2, spread: 5, attack: 0.05, release: 0.3,
+      cutoff: 3400, q: 0.6, bodyFreq: 900, bodyGain: 5, harsh: -3,
+      vib: 12, vibRate: 6.6, peak: 0.1, breath: 0.014, breathFreq: 2600,
+    });
     if (crackCents) {
-      a.detune.setValueAtTime(crackCents, t);
-      a.detune.linearRampToValueAtTime(crackCents * 0.15, t + 0.18);
+      // 삑사리는 남기되, 짧게 미끄러져 코를 덜 찌르게
+      r.g.gain.setValueAtTime(0.0001, t);
+      r.g.gain.linearRampToValueAtTime(0.1 * vel * (1 - Math.min(0.35, Math.abs(crackCents) / 200)), t + 0.03);
     }
-    const bg = gainNode(ctx, lp, 0.15); b.connect(bg); a.connect(lp);
-    setEnv(g.gain, t, 0.16 * vel, 0.04, Math.min(0.05, dur), 0.3);
-    vibrato(ctx, [a, b], 7.2, 22, t, dur);
-    noiseBurst(ctx, out, t, 0.05, 2400, 1.4, 0.04 * vel);
-    const end = t + dur + 0.35; a.start(t); b.start(t); a.stop(end); b.stop(end);
   },
   triangle(ctx, out, midi, t, dur, vel) {
-    const f = midiToFreq(midi) * 4;
+    const f = midiToFreq(midi) * 2.6;
     const g = gainNode(ctx, out, 0);
-    [1, 2.76, 5.4].forEach((k, i) => {
-      const o = osc(ctx, 'sine', f * k, t);
-      const p = [0.08, 0.045, 0.02][i] * vel;
-      const gg = gainNode(ctx, g, p);
-      o.connect(gg); o.start(t); o.stop(t + 3);
-      gg.gain.setValueAtTime(p, t);
-      gg.gain.exponentialRampToValueAtTime(0.0001, t + 2.6 / k);
+    [[1, 0.06], [2.74, 0.03], [5.4, 0.015]].forEach(([k, a]) => {
+      const o = ctx.createOscillator(); o.type = 'sine';
+      o.frequency.setValueAtTime(f * k, t);
+      const gg = gainNode(ctx, g, 0);
+      o.connect(gg);
+      const p = a * vel;
+      gg.gain.setValueAtTime(0.0001, t);
+      gg.gain.linearRampToValueAtTime(p, t + 0.006);
+      gg.gain.exponentialRampToValueAtTime(0.0001, t + 2.4 / k);
+      o.start(t); o.stop(t + 2.6);
     });
   },
   fanchoir(ctx, out, midi, t, dur, vel) {
-    const f = midiToFreq(midi);
-    const g = gainNode(ctx, out, 0);
-    const f1 = ctx.createBiquadFilter(); f1.type = 'bandpass'; f1.frequency.value = 780; f1.Q.value = 3.2;
-    const f2 = ctx.createBiquadFilter(); f2.type = 'bandpass'; f2.frequency.value = 1180; f2.Q.value = 4.0;
-    f1.connect(g); f2.connect(g);
-    const oscs = [];
-    for (let i = 0; i < 3; i++) {
-      const o = osc(ctx, 'sawtooth', f, t);
-      o.detune.value = (i - 1) * 11;
-      o.connect(f1); o.connect(f2);
-      oscs.push(o);
-    }
-    const trem = ctx.createOscillator(); trem.type = 'sine'; trem.frequency.value = 5.6;
-    const tg = ctx.createGain(); tg.gain.value = 0.35;
-    trem.connect(tg); tg.connect(g.gain);
-    trem.start(t); trem.stop(t + dur + 1.4);
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.linearRampToValueAtTime(0.05 * vel, t + 0.6);
-    g.gain.setTargetAtTime(0.0001, t + Math.max(0.3, dur), 0.45);
-    const end = t + dur + 1.3; oscs.forEach(o => { o.start(t); o.stop(end); });
+    section(ctx, out, midi, t, dur, vel, {
+      wave: 'choir', voices: 5, spread: 12, attack: 0.55, release: 0.9,
+      cutoff: 2400, q: 0.6, bodyFreq: 760, bodyGain: 7, harsh: -3,
+      vib: 12, vibRate: 5.6, peak: 0.095, breath: 0.006, breathFreq: 1200,
+    });
   },
+};
+
+/* ── 파트별 음량 균형(합주에서 서로 묻히지 않게) ── */
+const TRIM = {
+  violin: 1.0, cello: 1.0, contrabass: 1.05, flute: 0.9, oboe: 0.82, clarinet: 0.88,
+  trumpet: 0.92, horn: 0.95, harp: 0.9, piano: 0.95, timpani: 0.85,
+  chicken: 0.78, potlid: 0.62, triangle: 0.7, recorder: 0.85, fanchoir: 0.95,
 };
 
 /* ── 오디오 엔진 ── */
 export class OrchestraAudio {
   constructor() {
     this.ctx = null; this.master = null; this.rev = null; this.dry = null; this.wet = null;
-    this.filter = null; this.comp = null; this.dyn = 0.55; this.ready = false;
+    this.filter = null; this.comp = null; this.limit = null; this.dyn = 0.55; this.ready = false;
   }
   async ensure() {
     if (this.ctx) { if (this.ctx.state === 'suspended') { try { await this.ctx.resume(); } catch (e) { } } return this.ctx; }
@@ -271,21 +357,36 @@ export class OrchestraAudio {
     if (!AC) throw new Error('no-webaudio');
     const ctx = new AC({ latencyHint: 'interactive' });
     this.ctx = ctx;
+
+    // 신호 흐름: 파트 → (dry | 홀 리버브) → 톤/EQ → 컴프 → 리미터 → 마스터
+    this.filter = biquad(ctx, 'lowpass', 9000, 0.55);          // 다이내믹에 따라 열리는 밝기
+    const eqLow = biquad(ctx, 'lowshelf', 200, 0.7); eqLow.gain.value = 1.5;    // 중저역 보강
+    const eqMid = biquad(ctx, 'peaking', 3200, 0.9); eqMid.gain.value = -2.5;   // 삥삥거리는 대역만 살짝 억제
+    const eqHigh = biquad(ctx, 'highshelf', 7000, 0.6); eqHigh.gain.value = -0.5;
+    this.eqMid = eqMid;
+
     this.comp = ctx.createDynamicsCompressor();
-    this.comp.threshold.value = -16; this.comp.knee.value = 22; this.comp.ratio.value = 4;
-    this.comp.attack.value = 0.006; this.comp.release.value = 0.24;
-    this.filter = ctx.createBiquadFilter(); this.filter.type = 'lowpass'; this.filter.frequency.value = 9000;
+    this.comp.threshold.value = -20; this.comp.knee.value = 26; this.comp.ratio.value = 3;
+    this.comp.attack.value = 0.008; this.comp.release.value = 0.26;
+
+    this.limit = ctx.createDynamicsCompressor();
+    this.limit.threshold.value = -3.5; this.limit.knee.value = 0; this.limit.ratio.value = 18;
+    this.limit.attack.value = 0.002; this.limit.release.value = 0.12;
+
     this.master = ctx.createGain(); this.master.gain.value = 0.0;
-    this.dry = ctx.createGain(); this.dry.gain.value = 0.86;
-    this.wet = ctx.createGain(); this.wet.gain.value = 0.5;
+    this.dry = ctx.createGain(); this.dry.gain.value = 0.84;
+    this.wet = ctx.createGain(); this.wet.gain.value = 0.36;
     this.rev = ctx.createConvolver();
-    this.rev.buffer = this._impulse(ctx, 3.1, 2.5);
-    const revLp = ctx.createBiquadFilter(); revLp.type = 'lowpass'; revLp.frequency.value = 5200;
+    this.rev.buffer = this._impulse(ctx, 3.1, 2.6);
+    const revLp = biquad(ctx, 'lowpass', 4200, 0.5);            // 홀 잔향 고역을 부드럽게
+
     this.dry.connect(this.filter);
     this.rev.connect(revLp); revLp.connect(this.wet); this.wet.connect(this.filter);
-    this.filter.connect(this.comp); this.comp.connect(this.master);
-    this.master.connect(ctx.destination);
+    this.filter.connect(eqLow); eqLow.connect(eqMid); eqMid.connect(eqHigh);
+    eqHigh.connect(this.comp); this.comp.connect(this.limit);
+    this.limit.connect(this.master); this.master.connect(ctx.destination);
     this.ready = true;
+    this.setDynamics(this.dyn);
     return ctx;
   }
   _impulse(ctx, seconds, decay) {
@@ -299,9 +400,9 @@ export class OrchestraAudio {
         d[i] = (Math.random() * 2 - 1) * env * (ch ? 0.9 : 1);
       }
       // 초기 반사음으로 홀감 강화
-      [0.019, 0.031, 0.047, 0.071, 0.093].forEach((sec, k) => {
+      [0.019, 0.031, 0.047, 0.071, 0.093, 0.127].forEach((sec, k) => {
         const idx = Math.floor(sec * rate) + ch * 37;
-        if (idx < len) d[idx] += (k % 2 ? -1 : 1) * (0.5 - k * 0.07);
+        if (idx < len) d[idx] += (k % 2 ? -1 : 1) * (0.46 - k * 0.06);
       });
     }
     return buf;
@@ -310,11 +411,11 @@ export class OrchestraAudio {
     this.dyn = clamp(v, 0, 1);
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
-    const g = 0.16 + this.dyn * 0.44;
+    const g = 0.62 + this.dyn * 0.5;
     this.master.gain.cancelScheduledValues(t);
     this.master.gain.setTargetAtTime(g, t, 0.08);
-    this.filter.frequency.setTargetAtTime(2400 + this.dyn * 9000, t, 0.1);
-    this.wet.gain.setTargetAtTime(0.32 + (1 - this.dyn) * 0.28, t, 0.2);
+    this.filter.frequency.setTargetAtTime(4800 + this.dyn * 4000, t, 0.12);
+    this.wet.gain.setTargetAtTime(0.30 + (1 - this.dyn) * 0.16, t, 0.2);
   }
   fade(level, dur = 0.2) {
     if (!this.ctx) return;
@@ -324,34 +425,34 @@ export class OrchestraAudio {
   }
   play(partId, midi, t, dur, vel = 1) {
     if (!this.ctx || !VOICE[partId]) return;
-    const v = clamp(vel, 0.05, 1.4);
-    const wetAmt = partId === 'timpani' || partId === 'potlid' ? 0.55 : partId === 'fanchoir' ? 0.8 : 0.36;
+    const v = clamp(vel, 0.04, 1.3) * (TRIM[partId] ?? 0.9);
+    const wetAmt = partId === 'timpani' ? 0.5 : partId === 'potlid' ? 0.42
+      : partId === 'fanchoir' ? 0.6 : partId === 'triangle' ? 0.55 : 0.34;
     const bus = this.ctx.createGain();
-    const dryG = gainNode(this.ctx, this.dry, 1);
-    const send = gainNode(this.ctx, this.rev, wetAmt);
-    bus.connect(dryG); bus.connect(send);
+    bus.connect(gainNode(this.ctx, this.dry, 1));
+    bus.connect(gainNode(this.ctx, this.rev, wetAmt));
     try { VOICE[partId](this.ctx, bus, midi, t, dur, v); } catch (e) { /* 무음 실패는 조용히 무시 */ }
   }
   applause(strength = 0.6) {
     if (!this.ctx) return;
     const ctx = this.ctx, t = ctx.currentTime + 0.02;
-    const n = Math.floor(26 + strength * 46);
+    const n = Math.floor(26 + strength * 44);
     for (let i = 0; i < n; i++) {
-      noiseBurst(ctx, this.dry, t + Math.random() * 2.2, rnd(0.03, 0.07), rnd(1800, 3600), 1.1, rnd(0.02, 0.075) * strength);
+      noiseBurst(ctx, this.dry, t + Math.random() * 2.2, rnd(0.03, 0.07), rnd(1500, 3000), 1.1, rnd(0.018, 0.06) * strength);
     }
-    noiseBurst(ctx, this.dry, t, 2.0, 1400, 0.5, 0.05 * strength);
+    noiseBurst(ctx, this.dry, t, 2.0, 1100, 0.5, 0.04 * strength);
   }
   ding(kind = 'ok') {
     if (!this.ctx) return;
     const ctx = this.ctx, t = ctx.currentTime;
-    const freqs = kind === 'ok' ? [880, 1320] : kind === 'great' ? [1174, 1568, 2349] : [523, 659];
+    const freqs = kind === 'ok' ? [523, 784] : kind === 'great' ? [587, 880, 1319] : [392, 587];
     freqs.forEach((f, i) => {
       const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = f;
       const g = ctx.createGain();
-      g.gain.setValueAtTime(0.0001, t + i * 0.03);
-      g.gain.linearRampToValueAtTime(0.09, t + i * 0.03 + 0.01);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.03 + 0.5);
-      o.connect(g); g.connect(this.dry); o.start(t + i * 0.03); o.stop(t + i * 0.03 + 0.55);
+      g.gain.setValueAtTime(0.0001, t + i * 0.04);
+      g.gain.linearRampToValueAtTime(0.05, t + i * 0.04 + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.04 + 0.55);
+      o.connect(g); g.connect(this.dry); o.start(t + i * 0.04); o.stop(t + i * 0.04 + 0.6);
     });
   }
 }
@@ -369,12 +470,14 @@ function getMel(piece) {
 }
 
 const ROLE_GAIN = {
-  melody: 1.0, harmony: 0.5, bass: 0.72, subbass: 0.6, arp: 0.42, chordal: 0.42,
-  rhythm: 0.8, fanfare: 0.62, squeak: 0.62, clang: 0.55, ting: 0.5, cracks: 0.5, choir: 0.34,
+  melody: 1.12, harmony: 0.5, bass: 0.72, subbass: 0.6, arp: 0.40, chordal: 0.34,
+  rhythm: 0.8, fanfare: 0.62, squeak: 0.58, clang: 0.5, ting: 0.45, cracks: 0.46, choir: 0.32,
 };
 
 /* 한 스텝(8분음표)에서 파트가 낼 음 목록 */
 export function notesForStep(piece, step, part) {
+  // 파트 상태 객체에 역할(role)이 빠져 있어도 악기 정의에서 되살린다(무음 방지)
+  const role = part.role || (PART_BY_ID[part.id] && PART_BY_ID[part.id].role);
   const spb = piece.beats * 2;
   const bar = Math.floor(step / spb) % piece.bars;
   const sIB = step % spb;
@@ -386,11 +489,12 @@ export function notesForStep(piece, step, part) {
   const tones = chord.intervals.map(i => root + i);
   const accent = (piece.accent || []).includes(bar);
   const out = [];
-  const melDurSec = (d) => Math.max(0.12, d); // 스텝 수 (시퀀서가 변환)
 
-  switch (part.role) {
+  switch (role) {
     case 'melody':
-      if (m) out.push({ midi: part.id === 'flute' ? (m.midi < 88 ? m.midi + 12 : m.midi) : m.midi, dur: m.dur });
+      // 플루트: 낮은 음역의 선율만 한 옥타브 위로 겹쳐 밝기를 더하고,
+      // 이미 높은 선율은 같은 자리에서 불어 고역이 쨍하게 튀지 않게 한다.
+      if (m) out.push({ midi: m.midi < 67 ? m.midi + 12 : m.midi, dur: m.dur });
       break;
     case 'harmony':
       if (sIB % 2 === 0) {
@@ -425,23 +529,23 @@ export function notesForStep(piece, step, part) {
       else if (sIB === 0 && bar % 2 === 0) out.push({ midi: tones[1] + 12, dur: 1, vel: 0.55 });
       break;
     case 'squeak':
-      if (m && sIB % 2 === 0 && (bar + sIB) % 2 === 0) out.push({ midi: m.midi + 12, dur: Math.min(4, m.dur + 1), vel: 1.0 });
+      if (m && sIB % 2 === 0 && (bar + sIB) % 2 === 0) out.push({ midi: m.midi + 12, dur: Math.min(4, m.dur + 1), vel: 0.95 });
       break;
     case 'clang':
-      if (sIB === 0 || sIB === 4) out.push({ midi: noteToMidi(chord.root + '3'), dur: 1, vel: accent ? 1.1 : 0.8 });
+      if (sIB === 0 || sIB === 4) out.push({ midi: noteToMidi(chord.root + '3'), dur: 1, vel: accent ? 1.05 : 0.75 });
       break;
     case 'ting':
-      if (accent && sIB === 0) out.push({ midi: 88, dur: 8, vel: 1.1 });
+      if (accent && sIB === 0) out.push({ midi: 84, dur: 8, vel: 1.0 });
       break;
     case 'cracks':
-      if (m && !accent) out.push({ midi: m.midi + 12, dur: m.dur, vel: 0.95 });
+      if (m && !accent) out.push({ midi: m.midi + 12, dur: m.dur, vel: 0.9 });
       break;
     case 'choir':
       if (sIB === 0) [0, 1, 2].forEach(i => out.push({ midi: tones[Math.min(i, tones.length - 1)] + 12, dur: spb, vel: 0.9 }));
       break;
     default: break;
   }
-  const g = ROLE_GAIN[part.role] ?? 0.6;
+  const g = ROLE_GAIN[role] ?? 0.6;
   const boost = part.boost || 1;
   return out.map(n => ({ ...n, vel: (n.vel ?? 1) * g * boost }));
 }
@@ -457,7 +561,7 @@ export class Sequencer {
     this.piece = piece; this.bpm = bpm; this.parts = parts; this.gainOf = gainOf || (() => 1);
     this.step = 0; this.running = true;
     const ctx = this.audio.ctx;
-    this.nextTime = ctx.currentTime + 0.12;
+    this.nextTime = ctx.currentTime + 0.14;
     this.timer = setInterval(() => this._tick(), 25);
     if (this.hooks.onStart) this.hooks.onStart();
   }
@@ -491,7 +595,7 @@ export class Sequencer {
       if (!notes.length) continue;
       const g = this.gainOf(part);
       notes.forEach(n => {
-        const durSec = Math.max(0.12, n.dur * this.stepDur * 0.96);
+        const durSec = Math.max(0.14, n.dur * this.stepDur);
         this.audio.play(part.id, n.midi, t, durSec, n.vel * g);
         if (n.vel * g > 0.06) {
           this.hooks.onNote && this.hooks.onNote({ time: t, partId: part.id, vel: n.vel * g, midi: n.midi });

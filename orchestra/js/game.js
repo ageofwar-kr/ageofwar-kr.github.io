@@ -1,5 +1,5 @@
 /* ===== 그랜드 오케스트라 — game.js =====
-   상태·성장·지휘 판정·공연 루프·저장·UI */
+   상태·성장·합주 편성·공연 루프·저장·UI */
 import { PARTS, PART_BY_ID, PIECES, PIECE_BY_ID, HALLS, ROLE_LABEL } from './data.js';
 import { OrchestraAudio, Sequencer } from './audio.js';
 import { Stage } from './scene.js';
@@ -82,7 +82,8 @@ const seq = new Sequencer(audio, {
 function liveParts() {
   return PARTS.filter(p => state.parts[p.id]).map(p => {
     const s = state.parts[p.id];
-    return { id: p.id, on: s.on, unlocked: true, members: s.members, boost: s.boost, solo: s.solo };
+    // role을 빼고 넘기면 audio.js의 편곡기가 파트를 알아보지 못해 무음이 된다
+    return { id: p.id, role: p.role, on: s.on, unlocked: true, members: s.members, boost: s.boost, solo: s.solo };
   });
 }
 function stageParts() {
@@ -100,140 +101,40 @@ function gainOf(p) {
 }
 
 /* ── 박자 시계 ── */
-const beat = { last: 0, interval: 0.6, count: 0, bar: 0, beats: 4, idle: 0, nextIdle: 0, flash: 0 };
+const beat = { last: 0, interval: 0.6, count: 0, bar: 0, beats: 4, idle: 0, nextIdle: 0 };
 function nowT() { return audio.ctx ? audio.ctx.currentTime : performance.now() / 1000; }
 function currentPiece() { return PIECE_BY_ID[state.piece] || PIECES[0]; }
 function currentBpm() { return state.bpm[state.piece] || currentPiece().bpm; }
 
-/* ── 지휘 판정 ── */
-const perf = { active: false, mode: 'show', start: 0, duration: 45, strikes: 0, score: 0, perfect: 0, good: 0, heatSum: 0, heatN: 0, bars: 0, lastBar: -1, practiceGold: 0 };
-let heat = 12;
+/* ── 합주 상태 ── */
+const perf = { active: false, mode: 'show', start: 0, duration: 45, bars: 0, lastBar: -1, practiceGold: 0 };
+let energy = 0.15;   // 무대 조명 밝기용 내부 값(화면 게이지 없음)
 
-function judgeStrike(t) {
-  const interval = beat.interval || 0.6;
-  let phase = (t - beat.last) % interval;
-  if (phase < 0) phase += interval;
-  const signed = phase <= interval / 2 ? phase : phase - interval;
-  const d = Math.abs(signed);
-  let verdict = 'miss', gain = 0;
-  if (d <= interval * 0.16) { verdict = 'perfect'; gain = 6.5; }
-  else if (d <= interval * 0.3) { verdict = 'perfect'; gain = 5.0; }
-  else if (d <= interval * 0.45) { verdict = 'good'; gain = 2.6; }
-  else { verdict = 'miss'; gain = 0.4; }
-  heat = clamp(heat + gain, 0, 100);
-  if (perf.active) {
-    perf.strikes++;
-    perf.score += verdict === 'perfect' ? 1 : verdict === 'good' ? 0.55 : 0.08;
-    if (verdict === 'perfect') perf.perfect++;
-    else if (verdict === 'good') perf.good++;
-  }
-  showJudge(verdict, signed, d);
-  if (verdict === 'perfect' && audio.ctx) audio.ding('great');
-  else if (verdict === 'good' && audio.ctx) audio.ding('ok');
-  return verdict;
+/* 연주 완성도: 선율·저음·화음·리듬이 고루 차고, 단원이 많고 강화가 높을수록 올라간다 */
+const CORE_ROLES = ['melody', 'bass', 'harmony', 'rhythm'];
+function showQuality() {
+  const parts = liveParts().filter(p => p.on);
+  if (!parts.length) return 0;
+  const roles = new Set(parts.map(p => p.role));
+  const roleCov = CORE_ROLES.filter(r => roles.has(r)).length / CORE_ROLES.length;
+  const total = parts.reduce((a, p) => a + p.members, 0);
+  const size = clamp((total - 6) / 26, 0, 1);
+  const boost = parts.reduce((a, p) => a + (p.boost - 1) * p.members, 0) / Math.max(1, total) / 2;
+  const solo = soloActive() ? 0.05 : 0;
+  return clamp(roleCov * 0.45 + size * 0.45 + boost * 0.1 + solo, 0, 1);
 }
-
-let judgeTimer = null;
-function showJudge(verdict, signed, d) {
-  const el = $('batonJudge');
-  let text = '', cls = verdict;
-  if (verdict === 'perfect') text = Math.abs(signed) < 0.05 ? '완벽!' : '정확!';
-  else if (verdict === 'good') text = signed > 0 ? '좋아요' : '괜찮아요';
-  else text = signed > 0 ? '조금 늦어요' : '조금 빨라요';
-  el.textContent = text;
-  el.className = 'baton-judge ' + cls;
-  clearTimeout(judgeTimer);
-  judgeTimer = setTimeout(() => { el.className = 'baton-judge'; }, 620);
+function starsFor(q) { return q >= 0.85 ? 5 : q >= 0.68 ? 4 : q >= 0.5 ? 3 : q >= 0.32 ? 2 : 1; }
+function qualityHint(q) {
+  const parts = liveParts().filter(p => p.on);
+  const roles = new Set(parts.map(p => p.role));
+  const missing = CORE_ROLES.filter(r => !roles.has(r));
+  const label = { melody: '선율', bass: '저음', harmony: '화음', rhythm: '리듬' };
+  if (missing.length) return `${missing.map(r => label[r]).join('·')} 파트를 더하면 완성도가 올라갑니다.`;
+  const total = parts.reduce((a, p) => a + p.members, 0);
+  if (total < 18) return '단원을 더 모으면 합주가 두터워집니다.';
+  if (q < 0.85) return '강화와 솔로를 섞으면 완성도가 한 단계 더 올라갑니다.';
+  return '완벽한 편성입니다. 공연을 시작하세요.';
 }
-
-/* ── 지휘봉 패드 ── */
-(function baton() {
-  const wrap = $('batonWrap'), cv = $('batonCanvas'), ctx = cv.getContext('2d');
-  let active = false, startY = 0, lastY = 0, anchorY = 0, fired = false, downT = 0, lastFire = 0;
-  const trail = [];
-  let W = 1, H = 1, dpr = 1;
-  function size() {
-    dpr = Math.min(2, window.devicePixelRatio || 1);
-    W = wrap.clientWidth; H = wrap.clientHeight;
-    cv.width = Math.max(1, W * dpr); cv.height = Math.max(1, H * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  }
-  new ResizeObserver(size).observe(wrap);
-  setTimeout(size, 60); size();
-
-  function fire() {
-    fired = true;
-    const t = nowT();
-    ensureAudio();
-    judgeStrike(t);
-  }
-  wrap.addEventListener('pointerdown', (e) => {
-    active = true; fired = false; startY = lastY = anchorY = e.clientY; downT = performance.now();
-    trail.length = 0; trail.push({ y: e.clientY, t: performance.now() });
-    try { wrap.setPointerCapture && wrap.setPointerCapture(e.pointerId); } catch (err) { }
-  });
-  wrap.addEventListener('pointermove', (e) => {
-    if (!active) return;
-    trail.push({ y: e.clientY, t: performance.now() });
-    if (trail.length > 16) trail.shift();
-    // 아래로 30px 이상 그으면 한 박 지휘 (이후 기준점을 옮겨 연속 스트로크도 인식)
-    if (e.clientY - anchorY > 30 && performance.now() - lastFire > 120) {
-      fire(); anchorY = e.clientY; lastFire = performance.now();
-    }
-    lastY = e.clientY;
-  });
-  wrap.addEventListener('pointerup', () => {
-    if (active && !fired && performance.now() - downT < 300) fire();
-    active = false; fired = false;
-  });
-  wrap.addEventListener('pointercancel', () => { active = false; fired = false; });
-
-  function draw() {
-    requestAnimationFrame(draw);
-    const t = performance.now() / 1000;
-    ctx.clearRect(0, 0, W, H);
-    // 박자 펄스
-    const ph = clamp(beat.flash, 0, 1);
-    if (ph > 0) {
-      const r = 18 + (1 - ph) * 46;
-      const g = ctx.createRadialGradient(W / 2, H * 0.62, 0, W / 2, H * 0.62, r);
-      g.addColorStop(0, `rgba(255,220,150,${0.28 * ph})`);
-      g.addColorStop(1, 'rgba(255,200,120,0)');
-      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-    }
-    // 지휘 궤적 안내(8자)
-    ctx.strokeStyle = 'rgba(217,178,95,0.10)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    for (let i = 0; i <= 64; i++) {
-      const a = i / 64 * Math.PI * 2;
-      const x = W / 2 + Math.sin(a) * Math.min(52, W * 0.16);
-      const y = H / 2 + Math.sin(a * 2) * H * 0.30;
-      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-    }
-    ctx.stroke();
-    // 박자 눈금
-    for (let k = 0; k < 4; k++) {
-      const y = 14 + (H - 26) * k / 3;
-      ctx.strokeStyle = k === 0 ? 'rgba(217,178,95,0.28)' : 'rgba(217,178,95,0.10)';
-      ctx.beginPath(); ctx.moveTo(W / 2 - 26, y); ctx.lineTo(W / 2 + 26, y); ctx.stroke();
-    }
-    // 궤적
-    if (trail.length > 1) {
-      ctx.beginPath();
-      trail.forEach((p, i) => { const x = W / 2 + Math.sin(i * 0.7 + t) * 12; if (i === 0) ctx.moveTo(x, p.y); else ctx.lineTo(x, p.y); });
-      ctx.strokeStyle = 'rgba(255,225,160,0.85)';
-      ctx.lineWidth = 2.2; ctx.shadowColor = 'rgba(255,210,120,0.9)'; ctx.shadowBlur = 12;
-      ctx.stroke(); ctx.shadowBlur = 0;
-    }
-    // 지휘봉 머리
-    const y = active ? lastY : H * 0.5 + Math.sin(t * 1.6) * H * 0.16;
-    ctx.beginPath();
-    ctx.arc(W / 2, y, 5, 0, Math.PI * 2);
-    ctx.fillStyle = '#ffe9b6'; ctx.shadowColor = 'rgba(255,215,140,1)'; ctx.shadowBlur = 16; ctx.fill(); ctx.shadowBlur = 0;
-  }
-  draw();
-})();
 
 /* ── 오디오 보장 ── */
 let audioStarting = null;
@@ -260,7 +161,7 @@ function toast(msg, ms = 2200) {
 function setPart(id, patch) {
   const p = state.parts[id]; if (!p) return;
   Object.assign(p, patch);
-  save(); syncStage(); applyPartsToSeq(); renderPlay(); renderMembers(); renderStats();
+  save(); syncStage(); applyPartsToSeq(); renderPlay(); renderMembers(); renderStats(); renderEnsemble();
 }
 function togglePart(id) { const p = state.parts[id]; if (p) setPart(id, { on: !p.on }); }
 function toggleSolo(id) {
@@ -268,7 +169,7 @@ function toggleSolo(id) {
   const any = soloActive();
   if (!any) { PARTS.forEach(q => { if (state.parts[q.id]) state.parts[q.id].solo = (q.id === id); }); }
   else { p.solo = !p.solo; }
-  save(); syncStage(); applyPartsToSeq(); renderPlay();
+  save(); syncStage(); applyPartsToSeq(); renderPlay(); renderEnsemble();
 }
 function cycleBoost(id) {
   const p = state.parts[id]; if (!p) return;
@@ -338,9 +239,7 @@ async function startPerformance(mode = 'show') {
   if (perf.active) return;
   perf.active = true; perf.mode = mode; perf.start = nowT();
   perf.duration = mode === 'show' ? 45 : 0;
-  perf.strikes = 0; perf.score = 0; perf.perfect = 0; perf.good = 0;
-  perf.heatSum = 0; perf.heatN = 0; perf.bars = 0; perf.lastBar = -1; perf.practiceGold = 0;
-  heat = Math.max(heat, 14);
+  perf.bars = 0; perf.lastBar = -1; perf.practiceGold = 0;
   beat.last = nowT() + 0.12;
   beat.interval = 60 / currentBpm();
   beat.beats = piece.beats;
@@ -349,39 +248,39 @@ async function startPerformance(mode = 'show') {
   if (stage) stage.setPlaying(true);
   updatePlayBtn();
   $('stageHint').classList.add('hide');
-  if (mode === 'show') { /* 공연 모드 */ } else toast('자유 연습 — 마음껏 지휘해 보세요', 2600);
+  if (mode === 'show') toast('공연 시작 — 관객이 숨을 죽입니다', 2200);
+  else toast('자유 연습 — 템포와 다이내믹을 마음껏 시험해 보세요', 2600);
 }
 
 function stopPerformance(silent = false) {
   if (!perf.active) return;
   seq.stop();
   if (stage) stage.setPlaying(false);
-  const elapsed = nowT() - perf.start;
   const wasShow = perf.mode === 'show';
-  const acc = perf.strikes ? clamp(perf.score / perf.strikes, 0, 1) : 0;
-  const heatAvg = perf.heatN ? perf.heatSum / perf.heatN : heat;
+  const q = showQuality();
   perf.active = false;
   updatePlayBtn();
   if (silent) return;
-  if (wasShow) finishShow(acc, heatAvg);
+  if (wasShow) finishShow(q);
   else {
-    toast(`연습 종료 · 정확도 ${Math.round(acc * 100)}% · 열기 ${Math.round(heatAvg)}`, 3200);
+    toast(`연습 종료 · 연주 완성도 ${Math.round(q * 100)}% (별 ${starsFor(q)}개 예상)`, 3200);
     if (perf.practiceGold > 0) toast(`연습 보상 +${perf.practiceGold} 골드`, 2600);
     renderAll();
   }
 }
 
-function finishShow(acc, heatAvg) {
-  const q = acc * 0.72 + (heatAvg / 100) * 0.28;
-  const stars = q >= 0.86 ? 5 : q >= 0.7 ? 4 : q >= 0.52 ? 3 : q >= 0.32 ? 2 : 1;
+function finishShow(q) {
+  const stars = starsFor(q);
   const hallMult = HALLS[state.hall].mult;
   const starMult = 0.72 + stars * 0.13;
-  const gold = Math.max(20, Math.round((42 + acc * 118 + heatAvg * 0.72) * hallMult * starMult));
+  const gold = Math.max(20, Math.round((40 + q * 150) * hallMult * starMult));
   const fame = Math.max(1, Math.round(gold * 0.2 + stars * 2.2));
   state.gold += gold; state.fame += fame; state.shows++;
   const piece = currentPiece();
   const prev = state.best[piece.id] || 0;
   if (stars > prev) state.best[piece.id] = stars;
+  const parts = liveParts().filter(p => p.on);
+  const members = parts.reduce((a, p) => a + p.members, 0);
   save();
   if (audio.ctx) audio.applause(stars / 5);
   if (stage) { stage.applaud(); stage.setHeat(1); for (let i = 0; i < 6; i++) stage.beat(1); }
@@ -392,7 +291,7 @@ function finishShow(acc, heatAvg) {
       <div style="font-size:10px;letter-spacing:.22em;color:var(--gold)">공연 종료 · ${HALLS[state.hall].name}</div>
       <h2 class="serif" style="margin-top:6px">${piece.title}</h2>
       <div class="result-stars">${starsHtml}</div>
-      <div class="lead" style="margin-bottom:0">관객 기립 박수 · 정확도 ${Math.round(acc * 100)}% · 평균 열기 ${Math.round(heatAvg)}</div>
+      <div class="lead" style="margin-bottom:0">관객 기립 박수 · 연주 완성도 ${Math.round(q * 100)}% · ${parts.length}파트 ${members}명</div>
     </div>
     <div class="rew">
       <div><b>+${fmt(gold)}</b><span>골드</span></div>
@@ -421,18 +320,18 @@ $('modal').addEventListener('click', (e) => { if (e.target.id === 'modal') close
 
 function helpModal() {
   showModal(`
-    <h2 class="serif">지휘 안내</h2>
-    <div class="lead">웅장한 3D 콘서트홀에서 단원을 모으고, 지휘봉으로 오케스트라를 이끄세요.</div>
+    <h2 class="serif">연주 안내</h2>
+    <div class="lead">웅장한 3D 콘서트홀에서 단원을 모으고, 파트를 조율해 나만의 오케스트라를 완성하세요.</div>
     <ul>
-      <li><b>지휘봉</b> — 아래 지휘대를 박자에 맞춰 아래로 그으면 판정이 뜹니다. 정확할수록 <b>열기</b>가 올라 관객 호응과 보상이 커집니다.</li>
-      <li><b>템포·다이내믹</b> — BPM과 p~ff 셈여림을 실시간으로 바꿀 수 있습니다.</li>
-      <li><b>파트</b> — 악기별 ON/OFF·솔로·강화(1~3단계)로 합주를 조합합니다.</li>
+      <li><b>파트</b> — 악기별 ON/OFF·솔로·강화(1~3단계)로 합주를 조합합니다. 저음·화음·리듬이 고루 차면 <b>연주 완성도</b>가 올라갑니다.</li>
+      <li><b>연주 완성도</b> — 하단에 표시됩니다. 공연을 마치면 이 값으로 별점과 보상(골드·명성)이 정해집니다.</li>
+      <li><b>템포·다이내믹</b> — BPM과 p~ff 셈여림을 실시간으로 바꿔 합주를 다듬습니다.</li>
       <li><b>병맛 스페셜</b> — 고무 닭, 냄비 뚜껑 심벌즈, 삑사리 리코더, 혼신의 트라이앵글, 선풍기 콰이어까지. 진지한 클래식에 섞어보세요.</li>
-      <li><b>성장</b> — 공연 보상(골드·명성)으로 단원 해금, 인원 증원, 레퍼토리, 콘서트홀 등급을 올립니다. 진행은 자동 저장됩니다.</li>
-      <li><b>카메라</b> — 무대를 드래그해 회전, 휠·핀치로 확대. 상단의 객석/지휘자/조감 버튼으로 시점 전환.</li>
+      <li><b>성장</b> — 보상으로 단원 해금, 인원 증원, 레퍼토리, 콘서트홀 등급을 올립니다. 진행은 자동 저장됩니다.</li>
+      <li><b>카메라</b> — 무대를 드래그해 회전, 휠·핀치로 확대. 상단의 객석/무대/조감 버튼으로 시점 전환.</li>
     </ul>
     <div style="display:flex;gap:8px">
-      <button class="btn gold" style="flex:1" data-act="close">지휘 시작</button>
+      <button class="btn gold" style="flex:1" data-act="close">연주 시작</button>
       <button class="btn ghost" data-act="reset">진행 초기화</button>
     </div>
   `);
@@ -493,9 +392,11 @@ function renderPlay() {
       <div class="cd">단원 탭에서 새 악기를 해금하고 무대를 채우세요.</div></div>
       <button class="btn" data-act="tab" data-tab="members">단원</button></div>`;
   }
-  html += `<div class="sec-title" style="margin-top:14px"><b>지휘 팁</b></div>
-    <div class="card"><div class="ce">🎼</div><div class="cm"><div class="ct">박자에 맞춰 지휘하세요</div>
-    <div class="cd">지휘대를 아래로 그을 때마다 판정이 뜹니다. 열기가 높을수록 관객 박수와 보상이 커집니다.</div></div></div>`;
+  const q = showQuality();
+  html += `<div class="sec-title" style="margin-top:14px"><b>연주 완성도</b> ${Math.round(q * 100)}%</div>
+    <div class="card"><div class="ce">🎼</div><div class="cm">
+      <div class="ct">예상 별점 <span class="stars">${'★'.repeat(starsFor(q))}${'☆'.repeat(5 - starsFor(q))}</span></div>
+      <div class="cd">${qualityHint(q)}</div></div></div>`;
   $('tab-play').innerHTML = html;
 }
 
@@ -582,7 +483,18 @@ function renderHall() {
     <div class="sec-title" style="margin-top:16px"><b>등급</b></div>${rows}`;
 }
 
-function renderAll() { renderStats(); renderPlay(); renderMembers(); renderRepo(); renderHall(); syncStage(); }
+function renderEnsemble() {
+  const parts = liveParts().filter(p => p.on);
+  const members = parts.reduce((a, p) => a + p.members, 0);
+  const q = showQuality();
+  $('ensParts').textContent = parts.length;
+  $('ensMembers').textContent = members;
+  $('qualityFill').style.width = (q * 100).toFixed(1) + '%';
+  $('qualityVal').textContent = Math.round(q * 100) + '%';
+  $('ensBeat').textContent = `${currentPiece().beats}/4`;
+}
+
+function renderAll() { renderStats(); renderPlay(); renderMembers(); renderRepo(); renderHall(); renderEnsemble(); syncStage(); }
 
 /* ── 이벤트 ── */
 document.addEventListener('click', (e) => {
@@ -670,7 +582,6 @@ function uiTick() {
     beat.interval = seq.stepDur * 2;
     beat.count++;
     beat.beats = e.beats;
-    beat.flash = 1;
     if (!perf.active) {
       perf.lastBar = e.bar;
     }
@@ -696,24 +607,16 @@ function uiTick() {
       beat.interval = interval;
       beat.nextIdle += interval;
       beat.count++;
-      beat.flash = 1;
       if (stage) stage.beat(0.6);
       updateBeatLamp(beat.count % currentPiece().beats);
     }
   }
-  beat.flash = Math.max(0, beat.flash - 0.06);
 
-  // 열기
+  // 무대 조명 밝기(편성이 클수록·연주 중일수록 밝아진다) — 화면 게이지는 없음
   const activeCount = liveParts().filter(p => p.on).length;
-  let target = 6 + activeCount * 3.2;
-  if (perf.active) {
-    heat = clamp(heat + (target * 0.16 - 3.4) * (1 / 60), 0, 100);
-    perf.heatSum += heat; perf.heatN++;
-  } else {
-    heat = clamp(heat + (target * 0.12 - 2.2) * (1 / 60), 0, 100);
-  }
-  $('heatFill').style.width = heat.toFixed(1) + '%';
-  if (stage) stage.setHeat(heat / 100);
+  const target = 0.12 + activeCount * 0.045 + (perf.active ? 0.28 : 0) + (soloActive() ? 0.08 : 0);
+  energy += (clamp(target, 0, 1) - energy) * 0.02;
+  if (stage) stage.setHeat(energy);
 
   // 공연 타이머
   if (perf.active) {
@@ -748,8 +651,9 @@ save();
 /* 테스트/디버그 훅 */
 window.__orchestra = {
   get state() { return state; }, audio, seq, perf, stage,
-  startPerformance, stopPerformance, judgeStrike, renderAll,
+  startPerformance, stopPerformance, renderAll, showQuality, starsFor,
   addGold(n) { state.gold += n; renderAll(); save(); },
   unlockAll() { PARTS.forEach(p => { if (!state.parts[p.id]) state.parts[p.id] = { members: 1, on: true, boost: 1, solo: false }; }); renderAll(); save(); },
-  heatValue() { return heat; },
+  energyValue() { return energy; },
+  quality() { return showQuality(); },
 };

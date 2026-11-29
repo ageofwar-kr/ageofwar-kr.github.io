@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<title>그랜드 오케스트라 v1.0 — 드카게임즈</title>
-<meta name="description" content="3D 콘서트홀에서 단원을 모으고 직접 지휘하는 클래식 오케스트라 게임. 드카게임즈 v1.0" />
+<title>그랜드 오케스트라 v1.1 — 드카게임즈</title>
+<meta name="description" content="3D 콘서트홀에서 단원을 모아 나만의 오케스트라를 키우는 클래식 합주 게임. 드카게임즈 v1.1" />
 <meta name="theme-color" content="#07080c" />
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -92,12 +92,6 @@
   }
   .views button.on{background:rgba(217,178,95,.16); border-color:rgba(217,178,95,.55); color:var(--gold-2);}
   .views button:hover{border-color:rgba(217,178,95,.5);}
-  .heat{margin-top:auto; display:flex; align-items:center; gap:9px; pointer-events:none; padding:8px 12px; border-radius:11px;
-        background:rgba(6,8,14,.62); border:1px solid var(--line); align-self:flex-start; backdrop-filter:blur(6px);}
-  .heat span{font-size:10.5px; letter-spacing:.16em; color:var(--muted);}
-  .heat-bar{width:clamp(90px,18vw,200px); height:6px; border-radius:999px; background:rgba(255,255,255,.09); overflow:hidden;}
-  .heat-bar i{display:block; height:100%; width:0%; border-radius:999px;
-     background:linear-gradient(90deg,#8a6b2c,#d9b25f,#ffe6ab); transition:width .18s ease; box-shadow:0 0 12px rgba(255,210,130,.6);}
   .stage-hint{
     position:absolute; left:50%; bottom:12px; transform:translateX(-50%);
     font-size:11px; color:var(--muted); background:rgba(6,8,14,.7); padding:6px 12px; border-radius:999px;
@@ -190,30 +184,34 @@
   .piece .locks{font-size:10px; color:var(--red); margin-top:5px;}
   .stars{color:var(--gold); font-size:10px; letter-spacing:1px;}
 
-  /* ── 콘솔(지휘대) ── */
+  /* ── 콘솔(합주 현황 · 템포 · 다이내믹 · 공연) ── */
   .console{
     grid-column:2; grid-row:2; min-height:0;
-    display:grid; grid-template-columns:minmax(200px,1fr) 210px 200px 168px; gap:12px; align-items:stretch;
+    display:grid; grid-template-columns:minmax(190px,1fr) 210px 200px 178px; gap:12px; align-items:stretch;
     border-radius:var(--r); border:1px solid var(--line);
     background:linear-gradient(180deg,rgba(15,21,38,.94),rgba(7,9,16,.94));
     padding:11px 13px;
   }
-  .baton-wrap{
-    position:relative; border-radius:11px; overflow:hidden; min-width:0;
-    border:1px solid var(--line); background:radial-gradient(circle at 50% 120%, rgba(217,178,95,.14), rgba(4,6,12,.9) 70%);
-    cursor:grab; touch-action:none;
+  .ensemble{
+    display:flex; flex-direction:column; justify-content:center; gap:7px; min-width:0;
+    padding:9px 12px; border-radius:11px; border:1px solid var(--line);
+    background:radial-gradient(circle at 12% 0%, rgba(217,178,95,.10), rgba(4,6,12,.55) 70%);
   }
-  .baton-wrap:active{cursor:grabbing;}
-  #batonCanvas{display:block; width:100%; height:100%;}
-  .baton-label{position:absolute; left:12px; top:9px; font-size:10px; letter-spacing:.14em; color:var(--muted); pointer-events:none;}
-  .baton-label b{color:var(--gold-2);}
-  .baton-judge{position:absolute; right:12px; top:8px; font-size:12px; font-weight:700; letter-spacing:.04em; opacity:0; transition:opacity .18s;}
-  .baton-judge.perfect{opacity:1; color:#ffe6ab; text-shadow:0 0 14px rgba(255,210,130,.8);}
-  .baton-judge.good{opacity:1; color:var(--green);}
-  .baton-judge.miss{opacity:1; color:var(--muted);}
-  .beat-row{display:flex; gap:6px; position:absolute; right:12px; bottom:9px; pointer-events:none;}
-  .beat-row i{width:7px;height:7px;border-radius:50%; background:rgba(255,255,255,.16); transition:all .1s;}
-  .beat-row i.on{background:var(--gold-2); box-shadow:0 0 10px rgba(255,214,140,.9); transform:scale(1.25);}
+  .ens-top{display:flex; align-items:baseline; justify-content:space-between; gap:8px; min-width:0;}
+  .ens-label{font-size:10px; letter-spacing:.16em; color:var(--muted); white-space:nowrap;}
+  .ens-num{font-size:10.5px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .ens-num b{color:var(--gold-2); font-size:12.5px; font-variant-numeric:tabular-nums;}
+  .ens-mid{display:flex; align-items:center; gap:10px;}
+  .ens-beat{font-size:10.5px; color:var(--muted); letter-spacing:.08em; font-variant-numeric:tabular-nums;}
+  .beat-row{display:flex; gap:7px;}
+  .beat-row i{width:8px; height:8px; border-radius:50%; background:rgba(255,255,255,.15); transition:all .1s;}
+  .beat-row i.on{background:var(--gold-2); box-shadow:0 0 10px rgba(255,214,140,.9); transform:scale(1.3);}
+  .quality{display:flex; align-items:center; gap:8px;}
+  .quality span{font-size:10px; letter-spacing:.12em; color:var(--muted); white-space:nowrap;}
+  .quality-bar{flex:1; min-width:36px; height:6px; border-radius:999px; background:rgba(255,255,255,.09); overflow:hidden;}
+  .quality-bar i{display:block; height:100%; width:0%; border-radius:999px;
+     background:linear-gradient(90deg,#8a6b2c,#d9b25f,#ffe6ab); transition:width .25s ease;}
+  .quality b{font-size:11.5px; color:var(--gold-2); font-variant-numeric:tabular-nums; white-space:nowrap;}
 
   .ctl{display:flex; flex-direction:column; justify-content:center; gap:7px; min-width:0;}
   .ctl .lbl{display:flex; justify-content:space-between; align-items:baseline; font-size:10px; letter-spacing:.14em; color:var(--muted);}
@@ -289,7 +287,7 @@
     main{display:flex; flex-direction:column; gap:10px; padding:10px 11px 16px; overflow:visible;}
     .stage-wrap{height:40dvh; min-height:250px; order:1; flex:none;}
     .console{order:2; flex:none; display:grid; grid-template-columns:1fr 1fr; grid-template-rows:auto auto; gap:9px; padding:9px;}
-    .baton-wrap{grid-column:1 / span 2; height:96px;}
+    .ensemble{grid-column:1 / span 2; padding:8px 11px; gap:6px;}
     .ctl.tempo{grid-column:1;} .ctl.dyn{grid-column:2;}
     .action{grid-column:1 / span 2; flex-direction:row; align-items:center; gap:10px;}
     .big-play{flex:1; padding:12px 8px; font-size:13px;}
@@ -302,9 +300,6 @@
     .nowplaying{max-width:56%; padding:6px 9px;}
     .nowplaying b{font-size:12.5px;}
     .nowplaying s{font-size:10px;}
-    .heat{padding:6px 9px;}
-    .heat span{font-size:9.5px;}
-    .heat-bar{width:76px;}
   }
   @media (max-width: 380px){
     h1{font-size:15px;} .chip{padding:3px 6px; font-size:10px;}
@@ -316,7 +311,7 @@
   <header>
     <div class="brand">
       <span class="maker">드카게임즈</span>
-      <h1 class="serif">그랜드 오케스트라 <em>v1.0</em></h1>
+      <h1 class="serif">그랜드 오케스트라 <em>v1.1</em></h1>
       <span class="sub serif">3D 클래식 오케스트라</span>
     </div>
     <div class="stats">
@@ -339,13 +334,12 @@
           </div>
           <div class="views">
             <button data-view="audience" class="on">객석</button>
-            <button data-view="conductor">지휘자</button>
+            <button data-view="stage">무대</button>
             <button data-view="over">조감</button>
           </div>
         </div>
-        <div class="heat"><span>열기</span><div class="heat-bar"><i id="heatFill"></i></div></div>
       </div>
-      <div class="stage-hint" id="stageHint">무대를 드래그해 둘러보세요 · 아래 지휘봉을 위아래로 그어 지휘!</div>
+      <div class="stage-hint" id="stageHint">무대를 드래그해 둘러보세요 · 파트를 조합해 합주를 완성하세요</div>
     </section>
 
     <aside class="panel">
@@ -362,11 +356,20 @@
     </aside>
 
     <section class="console">
-      <div class="baton-wrap" id="batonWrap">
-        <canvas id="batonCanvas"></canvas>
-        <div class="baton-label">지휘봉 <b>↓</b> 박자에 맞춰 그으세요</div>
-        <div class="baton-judge" id="batonJudge"></div>
-        <div class="beat-row" id="beatRow"><i></i><i></i><i></i><i></i></div>
+      <div class="ensemble">
+        <div class="ens-top">
+          <span class="ens-label">합주 현황</span>
+          <span class="ens-num"><b id="ensParts">0</b>파트 · <b id="ensMembers">0</b>명</span>
+        </div>
+        <div class="ens-mid">
+          <div class="beat-row" id="beatRow"><i></i><i></i><i></i><i></i></div>
+          <span class="ens-beat" id="ensBeat">4/4</span>
+        </div>
+        <div class="quality">
+          <span>연주 완성도</span>
+          <div class="quality-bar"><i id="qualityFill"></i></div>
+          <b id="qualityVal">0%</b>
+        </div>
       </div>
       <div class="ctl tempo">
         <div class="lbl"><span>템포</span><b><span id="bpmVal">96</span> BPM</b></div>

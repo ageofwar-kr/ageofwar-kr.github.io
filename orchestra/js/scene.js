@@ -558,7 +558,6 @@ export class Stage {
     this._lights();
     this._hall(0);
     this._stage();
-    this._conductor();
     this._effects();
     this._audience();
     this.resize();
@@ -763,35 +762,6 @@ export class Stage {
 
   }
 
-  _conductor() {
-    const G = new THREE.Group(); this.conductorGroup = G; this.scene.add(G);
-    const pal = this.pal;
-    const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.9, 0.5, 16), new THREE.MeshStandardMaterial({ color: 0x2a1208, roughness: 0.8 }));
-    pod.position.y = 0.25; pod.receiveShadow = true; G.add(pod);
-    const rail = new THREE.Mesh(new THREE.TorusGeometry(0.78, 0.03, 5, 24), pal.gold);
-    rail.rotation.x = Math.PI / 2; rail.position.y = 0.52; G.add(rail);
-
-    const ch = buildCharacter('violin', pal, 0, { bare: true });
-    ch.root.position.y = 0.5; ch.root.rotation.y = Math.PI;
-    ch.root.scale.setScalar(1.08);
-    G.add(ch.root);
-    this.maestro = ch;
-
-    // 지휘봉
-    const baton = new THREE.Group();
-    const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.004, 0.62, 6), new THREE.MeshStandardMaterial({ color: 0xf6f1e2, emissive: 0x2a2418 }));
-    stick.position.y = 0.3; baton.add(stick);
-    const tip = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), new THREE.MeshStandardMaterial({ color: 0xfff3c8, emissive: 0xffcf74, emissiveIntensity: 2.4 }));
-    tip.position.y = 0.62; baton.add(tip);
-    baton.position.set(0.42, 1.85, 0.2);
-    G.add(baton);
-    this.baton = baton;
-    this.batonTip = tip;
-    this.conductorGlow = new THREE.PointLight(0xffd9a0, 1.2, 2.2, 2);
-    this.conductorGlow.position.set(0.42, 1.9, 0.3);
-    G.add(this.conductorGlow);
-  }
-
   _audience() { /* 좌석 인원은 _seats에서 처리 */ }
 
   _effects() {
@@ -933,7 +903,6 @@ export class Stage {
   beat(strength = 1) {
     this.beatPhase = 1;
     this.glowPulse = Math.max(this.glowPulse || 0, strength);
-    if (this.baton) this.baton.rotation.z = 0.55 * strength;
   }
 
   setHall(level) { if (!this.ready) return; this._hall(level); this._hallLevel = level; }
@@ -950,8 +919,8 @@ export class Stage {
   setView(kind, immediate) {
     if (!this.orbit) return;
     const v = {
-      conductor: [[0, 4.0, 4.2], [0, 0.9, -5.0]],
       audience: [[0, 5.1, -14.2], [0, 1.15, -4.2]],
+      stage: [[0, 2.2, 1.4], [0, 1.4, -6.6]],
       over: [[0, 17.5, -9.5], [0, 0.4, -4.2]],
     }[kind];
     if (!v) return;
@@ -991,20 +960,6 @@ export class Stage {
     // 박자/열기에 따른 조명
     if (this.beatPhase > 0) this.beatPhase = Math.max(0, this.beatPhase - dt * 3.2);
     this.glowPulse = Math.max(0, (this.glowPulse || 0) - dt * 2.2);
-    if (this.conductorGlow) {
-      const gt = 0.5 + this.heat * 1.1 + this.glowPulse * 1.4;
-      this.conductorGlow.intensity += (gt - this.conductorGlow.intensity) * dt * 6;
-    }
-    if (this.baton) {
-      this.baton.rotation.z += (Math.sin(t * (this.playing ? 2.2 : 1.1)) * 0.35 - this.baton.rotation.z) * dt * 6;
-      this.baton.rotation.x = Math.sin(t * 1.7) * 0.12;
-    }
-    if (this.maestro) {
-      this.maestro.armR.rotation.x = -0.7 + Math.sin(t * (this.playing ? 2.6 : 1.2)) * 0.4;
-      this.maestro.armL.rotation.x = -0.5 + Math.cos(t * (this.playing ? 2.6 : 1.2)) * 0.25;
-      this.maestro.body.rotation.z = Math.sin(t * 1.3) * 0.03;
-      this.maestro.head.rotation.y = Math.sin(t * 0.7) * 0.2;
-    }
     if (this.keyLight) this.keyLight.intensity = 96 + this.heat * 46 + Math.sin(t * 1.6) * 5;
 
     // 단원 애니메이션
