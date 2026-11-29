@@ -1,8 +1,8 @@
 /* ===== 그랜드 오케스트라 — scene.js =====
    Three.js 콘서트홀 · 반원 계단식 무대 · 3D 단원 · 조명/이펙트 · 카메라 */
-import * as THREE from './three.module.js?v=1.5';
-import { PART_BY_ID, PARTS } from './data.js?v=1.5';
-import { makePalette, buildCharacter } from './model.js?v=1.5';
+import * as THREE from './three.module.js?v=1.6';
+import { PART_BY_ID, PARTS } from './data.js?v=1.6';
+import { makePalette, buildCharacter } from './model.js?v=1.6';
 
 const D2R = Math.PI / 180;
 const _q = new THREE.Quaternion();
