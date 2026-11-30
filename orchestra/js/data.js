@@ -564,5 +564,5 @@ export const ROLE_LABEL = {
   melody: '선율', harmony: '화음', bass: '저음', subbass: '저음', arp: '아르페지오',
   chordal: '화음', rhythm: '리듬', fanfare: '팡파르', squeak: '삑삑 선율', clang: '금속 타격',
   ting: '딩', cracks: '삑사리 선율', choir: '아아아 합창', grandchoir: '합창',
-  snare: '군고 리듬', lowreed: '저음 목관', sax: '테너 화음', mallet: '반짝 건반', slide: '금관 화음',
+  snare: '스네어 리듬', lowreed: '저음 목관', sax: '테너 화음', mallet: '반짝 건반', slide: '금관 화음',
 };
