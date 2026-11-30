@@ -1,13 +1,13 @@
 /* ===== 그랜드 오케스트라 v2.2 — scene.js =====
    Three.js 콘서트홀 · 넓은 직사각 계단식 본 무대 + 가운데 둥근 돌출 무대 ·
    무대 앞 통로로 분리된 직사각 객석 · 3D 단원 · 조명/이펙트 · 카메라 */
-import * as THREE from './three.module.js?v=2.5';
-import { PART_BY_ID, PARTS } from './data.js?v=2.5';
-import { makePalette, buildCharacter } from './model.js?v=2.5';
+import * as THREE from './three.module.js?v=2.6';
+import { PART_BY_ID, PARTS } from './data.js?v=2.6';
+import { makePalette, buildCharacter } from './model.js?v=2.6';
 import {
   STAGE, TIERS, CHOIR_ROWS, STAGE_STEPS, SLOT, PART_GAP, CONDUCTOR_Z,
   computeLayout, choirSlots as choirSlotsOf,
-} from './layout.js?v=2.5';
+} from './layout.js?v=2.6';
 const D2R = Math.PI / 180;
 const _q = new THREE.Quaternion();
 const _e = new THREE.Euler();

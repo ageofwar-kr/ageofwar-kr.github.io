@@ -1,8 +1,9 @@
-/* ===== 그랜드 오케스트라 v2.2 — game.js =====
-   상태·성장·합주 편성·곡별 기본 편성(v2.2)·볼레로 적층 연출·무한 연주·즉시 자동저장·UI */
-import { PARTS, PART_BY_ID, PIECES, PIECE_BY_ID, HALLS, ROLE_LABEL } from './data.js?v=2.5';
-import { OrchestraAudio, Sequencer } from './audio.js?v=2.5';
-import { Stage } from './scene.js?v=2.5';
+/* ===== 그랜드 오케스트라 v2.3 — game.js =====
+   상태·성장·합주 편성·곡별 기본 편성·필수 악기 안내(v2.3)·설정 모달(v2.3)·
+   재생 방식 반복/한 곡(v2.3)·볼레로 적층 연출·무한 연주·즉시 자동저장·UI */
+import { PARTS, PART_BY_ID, PIECES, PIECE_BY_ID, HALLS, ROLE_LABEL } from './data.js?v=2.6';
+import { OrchestraAudio, Sequencer } from './audio.js?v=2.6';
+import { Stage } from './scene.js?v=2.6';
 
 const $ = (id) => document.getElementById(id);
 const SAVE_KEY = 'grandOrchestra.v1.2';
@@ -18,8 +19,13 @@ function defaultState() {
     pieces: ['fate'], piece: 'fate', bpm: {}, dyn: 58, shows: 0, tutorial: false,
     inf: false, allPieces: false, goldBefore: null, fameBefore: null, piecesBefore: null,
     castAuto: true, casts: {},
+    /* v2.3 설정 — 전체 음량·음소거·콘서트홀 잔향 */
+    vol: 80, mute: false, reverb: 100,
+    /* v2.3 재생 방식 — repeat: 한 곡 반복 / next: 한 곡 끝나면 다음 곡 */
+    playMode: 'repeat',
   };
 }
+const pct = (v, d) => { const n = parseInt(v, 10); return Number.isFinite(n) ? clamp(n, 0, 100) : d; };
 function loadState() {
   const base = defaultState();
   try {
@@ -48,6 +54,10 @@ function loadState() {
     merged.inf = !!merged.inf;
     merged.allPieces = !!merged.allPieces;
     merged.castAuto = merged.castAuto !== false;
+    merged.vol = pct(merged.vol, 80);
+    merged.reverb = pct(merged.reverb, 100);
+    merged.mute = merged.mute === true;
+    merged.playMode = merged.playMode === 'next' ? 'next' : 'repeat';
     merged.casts = (merged.casts && typeof merged.casts === 'object') ? merged.casts : {};
     Object.keys(merged.casts).forEach(id => {
       if (!PIECE_BY_ID[id] || !Array.isArray(merged.casts[id])) delete merged.casts[id];
@@ -101,6 +111,12 @@ function setAllPieces(on) {
 
 /* ── 오디오 / 무대 ── */
 const audio = new OrchestraAudio();
+/* v2.3 — 저장된 소리 설정을 오디오 엔진에 바로 입힌다 */
+function applyAudioPrefs() {
+  audio.setVolume(state.mute ? 0 : state.vol / 100);
+  audio.setReverb(state.reverb / 100);
+}
+applyAudioPrefs();
 let stage = null;
 try {
   stage = new Stage($('stage'));
@@ -123,6 +139,7 @@ const seq = new Sequencer(audio, {
   onNote: (e) => { if (visQ.length < 240) visQ.push(e); },
   onBeat: (e) => { if (beatQ.length < 60) beatQ.push(e); },
   onLayer: (e) => applyBoleroLayer(e),
+  onPass: (e) => onPassEnd(e),
 });
 
 /* ── 볼레로 적층 연출 ─────────────────────────────────────────────
@@ -274,7 +291,104 @@ function setCastAuto(on) {
   renderAll();
   toast(state.castAuto ? '곡을 고르면 그 곡의 기본 편성이 자동으로 켜집니다.' : '편성을 직접 고정합니다 — 지금 켜 둔 파트를 그대로 유지합니다.', 2400);
 }
+/* 현재 곡을 원래 기본 편성으로 되돌린다 (설정 모달) */
+function restoreCast() {
+  if (state.casts) delete state.casts[state.piece];
+  applyCast(state.piece, false);
+  settingsModal();
+}
 function memberCost(def, members) { return Math.round((def.cost ? def.cost * 0.52 : 78) * (0.8 + members * 0.62)); }
+
+/* ── 필수 악기(v2.3) ─────────────────────────────────────────────
+   곡마다 핵심 음색을 맡는 악기(piece.need)가 있다. 그 악기를 아직 사지 않았으면
+   연주를 시작하지 않고 "악기를 먼저 구매하세요" 안내와 구매 목록을 보여 준다.
+   · 시작 악기(바이올린·첼로·플루트·팀파니)만 필요한 곡은 처음부터 연주된다.
+   · 비밀 설정의 '곡 전부 잠금해제'는 곡만 열고 악기는 열지 않으므로,
+     필수 악기 안내는 그대로 동작한다(악기 구매 여부를 시험해 볼 수 있다). */
+function pieceNeeds(id) { const p = PIECE_BY_ID[id]; return (p && p.need) || []; }
+function missingNeeds(id) {
+  return pieceNeeds(id).filter(pid => !state.parts[pid]).map(pid => PART_BY_ID[pid]).filter(Boolean);
+}
+/* "스네어 드럼 외 4개" 처럼 한 줄로 줄인 이름 */
+function needSummary(id) {
+  const miss = missingNeeds(id);
+  if (!miss.length) return '';
+  return miss.length > 1 ? `${miss[0].name} 외 ${miss.length - 1}개` : miss[0].name;
+}
+/* 단원 탭으로 가서 그 악기 카드를 강조 */
+function gotoMember(partId) {
+  switchTab('members');
+  const el = $('member-' + partId);
+  if (!el) return;
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  el.classList.remove('flash');
+  void el.offsetWidth;
+  el.classList.add('flash');
+  setTimeout(() => el.classList.remove('flash'), 1900);
+}
+
+/* "이 곡을 연주하려면 먼저 악기를 구매하세요!" — 미보유 필수 악기 목록과 구매 버튼 */
+function gateModal(id) {
+  const piece = PIECE_BY_ID[id] || currentPiece();
+  const miss = missingNeeds(piece.id);
+  if (!miss.length) return;
+  const rows = miss.map(p => {
+    const can = hasGold(p.cost);
+    return `<div class="need-row">
+      <span class="ne">${p.emoji}</span>
+      <div class="nm"><b>${p.name}</b><s>◈ ${fmt(p.cost)}</s></div>
+      <button class="btn" data-act="buyneed" data-part="${p.id}" ${can ? '' : 'disabled'}>구매</button>
+    </div>`;
+  }).join('');
+  showModal(`
+    <div style="font-size:10px;letter-spacing:.22em;color:var(--gold)">필수 악기</div>
+    <h2 class="serif" style="font-size:20px;margin:5px 0 7px;line-height:1.35">이 곡을 연주하려면<br>먼저 악기를 구매하세요!</h2>
+    <div class="lead" style="margin-bottom:11px">『${piece.title}』에 꼭 필요한 악기 <b style="color:var(--gold-2)">${miss.length}개</b>가 아직 없습니다.</div>
+    ${rows}
+    <div style="display:flex;gap:8px;margin-top:14px">
+      <button class="btn gold" style="flex:1" data-act="goneed" data-part="${miss[0].id}">단원 탭에서 구매</button>
+      <button class="btn ghost" data-act="close">닫기</button>
+    </div>`);
+}
+
+/* ⚙️ 설정 — 소리 설정 + 곡 기본 편성 */
+function settingsModal() {
+  const piece = currentPiece();
+  showModal(`
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+      <h2 class="serif" style="font-size:20px;margin:0">설정</h2>
+      <button class="btn ghost" data-act="close" style="padding:5px 11px;font-size:11px">닫기</button>
+    </div>
+    <div class="sec-title" style="margin-top:16px"><b>소리</b></div>
+    <div class="set-row">
+      <div class="set-lbl"><span>전체 음량</span><b id="volVal">${state.mute ? '음소거' : state.vol + '%'}</b></div>
+      <input type="range" id="volRange" min="0" max="100" value="${state.vol}" />
+    </div>
+    <div class="set-row">
+      <div class="set-lbl"><span>콘서트홀 잔향</span><b id="revVal">${state.reverb}%</b></div>
+      <input type="range" id="revRange" min="0" max="100" value="${state.reverb}" />
+    </div>
+    <div class="card" style="margin-bottom:6px;align-items:center">
+      <div class="ce" style="font-size:17px">${state.mute ? '🔇' : '🔊'}</div>
+      <div class="cm"><div class="ct">음소거</div><div class="cd">연주·효과음 전체를 끕니다.</div></div>
+      <button class="sw ${state.mute ? 'on' : ''}" data-act="mute"><i></i><span>${state.mute ? 'ON' : 'OFF'}</span></button>
+    </div>
+    <div class="sec-title" style="margin-top:16px"><b>재생</b></div>
+    <div class="seg">
+      <button class="segbtn ${state.playMode === 'repeat' ? 'on' : ''}" data-act="playmode" data-mode="repeat">반복 연주</button>
+      <button class="segbtn ${state.playMode === 'next' ? 'on' : ''}" data-act="playmode" data-mode="next">한 곡 연주</button>
+    </div>
+    <div class="cd" style="font-size:10.5px;color:var(--muted);margin:0 0 10px;line-height:1.5">
+      ${state.playMode === 'repeat' ? '지금 곡을 끝없이 반복합니다.' : '한 곡이 끝나면 다음 곡으로 넘어갑니다.'}</div>
+    <div class="sec-title" style="margin-top:16px"><b>편성</b></div>
+    <div class="card" style="margin-bottom:8px;align-items:center">
+      <div class="ce">🎯</div>
+      <div class="cm"><div class="ct">곡 기본 편성</div><div class="cd">곡에 맞는 악기만 자동 선택</div></div>
+      <button class="sw ${state.castAuto ? 'on' : ''}" data-act="castauto"><i></i><span>${state.castAuto ? '자동' : '고정'}</span></button>
+    </div>
+    <button class="btn ghost wide" data-act="castapply">『${piece.title}』 기본 편성으로 되돌리기</button>
+  `);
+}
 
 function unlockPart(id) {
   const def = PART_BY_ID[id]; if (!def || state.parts[id]) return;
@@ -307,7 +421,15 @@ function selectPiece(id) {
   if (!state.bpm[id]) state.bpm[id] = PIECE_BY_ID[id].bpm;
   if (state.castAuto) applyCast(id, true);
   saveNow(); renderAll(); stageBeatParams();
-  if (perf.active && changed) switchPieceSmoothly(id);
+  clearPassTimers();
+  const miss = missingNeeds(id);
+  if (perf.active && changed) {
+    /* 필수 악기가 없으면 연주를 이어 가지 않고 안내를 띄운다 */
+    if (miss.length) { haltPerformance(true); gateModal(id); }
+    else switchPieceSmoothly(id);
+  } else if (changed && miss.length) {
+    toast(`『${PIECE_BY_ID[id].title}』 — ${needSummary(id)} 구매가 필요합니다`, 2600);
+  }
 }
 function unlockPiece(id) {
   const piece = PIECE_BY_ID[id]; if (!piece || state.pieces.includes(id)) return;
@@ -356,8 +478,63 @@ function nowT() { return audio.ctx ? audio.ctx.currentTime : performance.now() /
 function currentPiece() { return PIECE_BY_ID[state.piece] || PIECES[0]; }
 function currentBpm() { return state.bpm[state.piece] || currentPiece().bpm; }
 
+/* ── 재생 방식(v2.3) ───────────────────────────────────────────
+   반복 연주(기본) = 지금처럼 그 곡을 끝없이 반복.
+   한 곡 연주      = 한 바퀴(볼레로는 13겹 적층 1완주)를 끝내면 기존 전환 텀 이후
+                    해금·필수 악기 조건이 맞는 다음 곡으로 넘어간다. */
+let passTimer = 0, nextStartTimer = 0;
+function clearPassTimers() {
+  clearTimeout(passTimer); clearTimeout(nextStartTimer);
+  passTimer = 0; nextStartTimer = 0;
+}
+/* 지금 곡 다음으로 연주할 수 있는 곡 — 연주 가능한 곡이 한 곡뿐이면 그 곡 */
+function nextPlayablePiece() {
+  const ok = PIECES.filter(p => state.pieces.includes(p.id) && !missingNeeds(p.id).length);
+  if (!ok.length) return state.piece;
+  const i = ok.findIndex(p => p.id === state.piece);
+  if (i < 0) return ok[0].id;
+  return ok[(i + 1) % ok.length].id;
+}
+function onPassEnd(e) {
+  if (state.playMode !== 'next' || !perf.active || switching) return;
+  const delay = Math.max(0, (e.time - (audio.ctx ? audio.ctx.currentTime : 0)) * 1000);
+  clearTimeout(passTimer);
+  passTimer = setTimeout(playNextPiece, delay + 30);
+}
+function playNextPiece() {
+  if (!perf.active || switching) return;
+  switching = true;
+  const nextId = nextPlayablePiece();
+  if (audio.ctx) audio.fade(0.0001, 0.34);
+  passTimer = setTimeout(() => {
+    seq.stop();
+    visQ.length = 0; beatQ.length = 0;
+    perf.active = false; updatePlayBtn();
+    if (stage) { stage.setPlaying(false); stage.setDormant(null); }
+    layerState.index = -1;
+    state.shows++; saveNow(); renderAll();
+    if (audio.ctx) audio.applause(0.55);
+    if (stage) { stage.applaud(); for (let i = 0; i < 4; i++) stage.beat(1); }
+    toast(`『${currentPiece().title}』 한 곡 끝 — 박수`, 2200);
+  }, 380);
+  // 기존 곡 전환 텀(3.5초)과 같은 호흡으로 다음 곡을 준비한다
+  nextStartTimer = setTimeout(async () => {
+    nextStartTimer = 0;
+    state.piece = nextId;
+    if (!state.bpm[nextId]) state.bpm[nextId] = PIECE_BY_ID[nextId].bpm;
+    if (state.castAuto) applyCast(nextId, true);
+    saveNow(); renderAll(); stageBeatParams();
+    switching = false;
+    await startPerformance();
+    toast(`『${PIECE_BY_ID[nextId].title}』 — 다음 곡을 연주합니다`, 2200);
+  }, 380 + 3500);
+}
+
 async function startPerformance() {
   if (perf.active) return;
+  clearPassTimers();
+  /* v2.3 — 필수 악기가 없으면 연주를 막고 구매 안내를 띄운다 */
+  if (missingNeeds(state.piece).length) { gateModal(state.piece); return; }
   try { await ensureAudio(); } catch (e) { toast('이 브라우저에서 소리를 낼 수 없습니다.'); return; }
   if (!liveParts().some(p => p.on)) {
     if (state.parts.violin) { state.parts.violin.on = true; renderAll(); }
@@ -380,6 +557,7 @@ async function startPerformance() {
 }
 
 function stopPerformance(silent = false) {
+  clearPassTimers();
   if (!perf.active) return;
   haltPerformance(silent);
 }
@@ -465,7 +643,10 @@ function helpModal() {
     <ul>
       <li><b>연주</b> — <b>연주 시작</b>을 누르면 <b>연주 중지</b>까지 곡이 계속 이어집니다. 연주 중에 곡·단원·파트를 바꿔도 멈추지 않고 바로 반영됩니다.</li>
       <li><b>파트</b> — 악기별 ON/OFF·솔로·강화(1~3단계)로 합주를 조합합니다. 단원이 늘수록 실제 섹션처럼 소리가 두터워지고 무대도 화려해집니다.</li>
-      <li><b>곡 기본 편성</b> — 곡을 고르면 그 곡에 실제로 나오는 악기(예: 사계는 현악·하프)가 자동으로 켜집니다. 직접 만지면 그 곡의 커스텀 편성으로 기억되고, 카드의 <b>자동/고정</b> 버튼으로 다시 켤 수 있습니다.</li>
+      <li><b>곡 기본 편성</b> — 곡을 고르면 그 곡에 실제로 나오는 악기(예: 사계는 현악·하프)가 자동으로 켜집니다. 직접 만지면 그 곡의 커스텀 편성으로 기억되고, 상단 <b>⚙️ 설정</b>에서 <b>자동/고정</b>을 바꿀 수 있습니다.</li>
+      <li><b>필수 악기</b> — 곡마다 꼭 필요한 악기가 있습니다(볼레로는 스네어·바순·색소폰·첼레스타·트롬본). 아직 없으면 연주 대신 구매 안내가 뜨고, 누르면 단원 탭으로 이동합니다.</li>
+      <li><b>⚙️ 설정</b> — 전체 음량·콘서트홀 잔향·음소거와 곡 기본 편성, 재생 방식을 한곳에서 조정합니다.</li>
+      <li><b>재생 방식</b> — <b>반복 연주</b>는 지금 곡을 끝없이, <b>한 곡 연주</b>는 한 곡이 끝나면 박수와 함께 다음 곡으로 넘어갑니다(연주할 수 있는 곡만).</li>
       <li><b>볼레로</b> — 스네어의 리듬으로 시작해 마디마다 악기가 한 겹씩 쌓이는 곡입니다. 차례가 아닌 단원은 무대에서 기다리고, 자기 차례에 깨어나 합류하며 합주가 자동으로 크레셴도됩니다.</li>
       <li><b>템포·다이내믹</b> — BPM과 p~ff 셈여림을 실시간으로 바꿔 합주를 다듬습니다.</li>
       <li><b>병맛 스페셜</b> — 고무 닭, 냄비 뚜껑 심벌즈, 삑사리 리코더, 혼신의 트라이앵글, 선풍기 콰이어까지. 진지한 클래식에 섞어보세요.</li>
@@ -534,19 +715,15 @@ function partRow(p) {
   </div>`;
 }
 
-/* 곡 기본 편성 카드 */
-function castRow() {
-  const piece = currentPiece();
-  const cast = pieceCast(state.piece);
-  if (!cast.length) return '';
-  const have = cast.filter(id => state.parts[id]).length;
-  const locked = cast.length - have;
-  const auto = state.castAuto;
-  return `<div class="card" style="align-items:center;margin-bottom:8px">
-    <div class="ce">🎯</div>
-    <div class="cm"><div class="ct">곡 기본 편성</div>
-      <div class="cd">『${piece.title}』에 실제로 나오는 ${cast.length}파트${locked ? ` · 미해금 ${locked}` : ''} · 지금 ${have}파트 해금</div></div>
-    <button class="sw ${auto ? 'on' : ''}" data-act="castauto" style="flex:0 0 auto"><i></i><span>${auto ? '자동' : '고정'}</span></button>
+/* 필수 악기 안내 카드 — 미보유 악기가 있으면 연주 탭 맨 위에 뜼다 */
+function needCard() {
+  const miss = missingNeeds(state.piece);
+  if (!miss.length) return '';
+  return `<div class="card need-card" style="margin-bottom:8px">
+    <div class="ce" style="background:rgba(224,121,111,.14);border-color:rgba(224,121,111,.34);font-size:17px">🔒</div>
+    <div class="cm"><div class="ct">필수 악기 ${miss.length}개 부족</div>
+      <div class="cd">『${currentPiece().title}』 연주에는 ${needSummary(state.piece)}가 필요합니다.</div></div>
+    <button class="btn" data-act="gatemodal">구매</button>
   </div>`;
 }
 
@@ -588,7 +765,7 @@ function renderPlay() {
   const locked = PARTS.filter(p => !state.parts[p.id]);
   const e = ensembleNow();
   let html = '';
-  html += castRow();
+  html += needCard();
   html += layerPanel();
   html += `<div class="sec-title"><b>파트</b> ${classic.length + goofy.length}개 · ${e.members}명</div>`;
   html += classic.map(partRow).join('');
@@ -612,7 +789,7 @@ function renderMembers() {
     const s = state.parts[p.id];
     if (!s) {
       const can = hasGold(p.cost);
-      return `<div class="card locked">
+      return `<div class="card locked" id="member-${p.id}">
         <div class="ce">${p.emoji}</div>
         <div class="cm"><div class="ct">${p.name}${p.goofy ? '<span class="tag">B급</span>' : ''}</div>
           <div class="cd">${p.desc}</div></div>
@@ -624,7 +801,7 @@ function renderMembers() {
     }
     const full = s.members >= p.max;
     const cost = memberCost(p, s.members);
-    return `<div class="card">
+    return `<div class="card" id="member-${p.id}">
       <div class="ce">${p.emoji}</div>
       <div class="cm"><div class="ct">${p.name}${p.goofy ? '<span class="tag">B급</span>' : ''}</div>
         <div class="cd">${p.desc}</div></div>
@@ -647,16 +824,22 @@ function renderRepo() {
   const html = PIECES.map(p => {
     const owned = state.pieces.includes(p.id);
     const on = state.piece === p.id;
+    const miss = missingNeeds(p.id);
+    /* 미보유 필수 악기 배지 — 한눈에 "스네어 드럼 외 4개 구매 필요" */
+    const badge = miss.length
+      ? `<div class="needbadge">🔒 필요 악기: ${needSummary(p.id)} 구매 필요</div>` : '';
     if (owned) {
       return `<button class="piece ${on ? 'on' : ''}" data-act="piece" data-piece="${p.id}">
         <div class="pt"><span>${p.title}${p.layered ? ' <span class="tag" style="background:rgba(217,178,95,.18);color:var(--gold-2)">적층</span>' : ''}</span><span style="font-size:10.5px;color:var(--muted)">${p.bpm} BPM</span></div>
         <div class="ps">${p.sub} · ${p.key} · ${p.cast.length}파트${on ? ' · <b style="color:var(--gold-2)">연주 중</b>' : ''}</div>
+        ${badge}
       </button>`;
     }
     const okFame = hasFame(p.fameReq), okGold = hasGold(p.cost);
     return `<div class="piece">
       <div class="pt"><span style="color:var(--muted)">${p.title}</span><span class="price">◈ ${fmt(p.cost)}</span></div>
       <div class="ps">${p.sub} · ${p.key} · ${p.cast.length}파트</div>
+      ${badge}
       <div class="locks">${okFame ? '' : `명성 ${p.fameReq} 필요 · `}${okGold ? '' : '골드 부족'}</div>
       <div style="margin-top:8px"><button class="btn" data-act="unlockpiece" data-piece="${p.id}" ${okFame && okGold ? '' : 'disabled'}>레퍼토리 해금</button></div>
     </div>`;
@@ -708,8 +891,25 @@ document.addEventListener('click', (e) => {
   const act = el.dataset.act;
   const id = el.dataset.part, pid = el.dataset.piece;
   switch (act) {
-    case 'castauto': setCastAuto(!state.castAuto); break;
-    case 'castapply': applyCast(state.piece, false); break;
+    case 'settings': settingsModal(); break;
+    case 'mute':
+      state.mute = !state.mute; saveNow(); applyAudioPrefs(); settingsModal();
+      toast(state.mute ? '음소거했습니다.' : '소리를 켰습니다.');
+      break;
+    case 'castauto': setCastAuto(!state.castAuto); settingsModal(); break;
+    case 'playmode':
+      state.playMode = el.dataset.mode === 'next' ? 'next' : 'repeat';
+      saveNow(); settingsModal();
+      toast(state.playMode === 'next' ? '한 곡 연주 — 곡이 끝나면 다음 곡으로 넘어갑니다.' : '반복 연주 — 지금 곡을 끝없이 반복합니다.', 2400);
+      break;
+    case 'castapply': restoreCast(); break;
+    case 'gatemodal': gateModal(state.piece); break;
+    case 'goneed': closeModal(); gotoMember(id); break;
+    case 'buyneed':
+      unlockPart(id);
+      if (missingNeeds(state.piece).length) gateModal(state.piece);
+      else { closeModal(); toast(`『${currentPiece().title}』 연주 준비 완료!`, 2300); }
+      break;
     case 'toggle': ensureAudio(); ensureSamples(); togglePart(id); break;
     case 'solo': ensureAudio(); ensureSamples(); toggleSolo(id); break;
     case 'boost': ensureAudio(); ensureSamples(); cycleBoost(id); break;
@@ -745,6 +945,35 @@ document.querySelectorAll('.views button').forEach(b => b.addEventListener('clic
 }));
 
 $('helpBtn').addEventListener('click', helpModal);
+$('setBtn').addEventListener('click', settingsModal);
+
+/* 설정 모달의 음량·잔향 슬라이더 (모달은 필요할 때 새로 그려지지므로 위임으로 받는다) */
+document.addEventListener('input', (e) => {
+  const t = e.target;
+  if (!t || !t.id) return;
+  if (t.id === 'volRange') {
+    state.vol = clamp(parseInt(t.value, 10) || 0, 0, 100);
+    if (state.mute && state.vol > 0) state.mute = false;   // 음량을 올리면 음소거가 풀린다
+    applyAudioPrefs();
+    const lv = $('volVal'); if (lv) lv.textContent = state.mute ? '음소거' : state.vol + '%';
+    const mb = document.querySelector('[data-act="mute"]');
+    if (mb) {
+      mb.classList.toggle('on', state.mute);
+      const sp = mb.querySelector('span'); if (sp) sp.textContent = state.mute ? 'ON' : 'OFF';
+    }
+    save();
+  } else if (t.id === 'revRange') {
+    state.reverb = clamp(parseInt(t.value, 10) || 0, 0, 100);
+    audio.setReverb(state.reverb / 100);
+    const lv = $('revVal'); if (lv) lv.textContent = state.reverb + '%';
+    if (state.reverb <= 0) audio.setReverb(0);
+    save();
+  }
+});
+document.addEventListener('pointerdown', (e) => {
+  const t = e.target;
+  if (t && t.tagName === 'INPUT' && t.type === 'range') ensureAudio();
+});
 
 $('playBtn').addEventListener('click', () => {
   if (perf.active) stopPerformance();
@@ -845,5 +1074,8 @@ window.__orchestra = {
   sampleDiag() { const ids = PARTS.filter(p => state.parts[p.id]).map(p => p.id); return { ids: ids.length, job: !!sampleJob, ready: window.__samplesReady || null, stats: audio.sampleStats, loading: Object.keys(audio.bank.loading), failed: audio.bank.failed }; },
   setInfinite, setAllPieces, secretModal,
   pieceCast, applyCast, setCastAuto, layerState, currentOnIds,
+  /* v2.3 */
+  pieceNeeds, missingNeeds, needSummary, gateModal, settingsModal, gotoMember, restoreCast, applyAudioPrefs,
+  nextPlayablePiece, playNextPiece, onPassEnd,
   energyValue() { return energy; },
 };

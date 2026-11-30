@@ -12,8 +12,8 @@
    · 선율 보호: 동시 발음 상한에 걸리면 반주를 비켜 세우고 선율은 절대 생략하지 않는다
    · 긴 음에서 샘플이 짧아도 뚝 끊기지 않게 샘플별 크로스페이드 루프 지점을 사용
 */
-import { chordTones, noteToMidi, midiToFreq, PART_BY_ID } from './data.js?v=2.5';
-import { SAMPLE_NOTES } from './samples.js?v=2.5';
+import { chordTones, noteToMidi, midiToFreq, PART_BY_ID } from './data.js?v=2.6';
+import { SAMPLE_NOTES } from './samples.js?v=2.6';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -530,6 +530,8 @@ export class OrchestraAudio {
     this.bank = new SampleBank();
     this.buses = {};
     this.grand = 0.25;
+    /* v2.3 설정 모달 — 사용자가 고른 음량·잔향 (0~1) */
+    this.vol = 1; this.revAmt = 1;
     this.stats = { skipped: {}, ducked: 0, played: 0, voices: 0 };
   }
   get sampleStats() {
@@ -589,7 +591,7 @@ export class OrchestraAudio {
     this.softclip.curve = curve;
     this.softclip.oversample = '2x';
     this.dry = ctx.createGain(); this.dry.gain.value = 0.78;
-    this.wet = ctx.createGain(); this.wet.gain.value = 0.30;
+    this.wet = ctx.createGain(); this.wet.gain.value = 0.30 * this.revAmt;
     this.rev = ctx.createConvolver();
     this.rev.buffer = this._impulse(ctx, 3.6, 2.2);
     const revLp = biquad(ctx, 'lowpass', 5200, 0.5);
@@ -658,22 +660,39 @@ export class OrchestraAudio {
     const t = this.ctx.currentTime;
     this._applyMaster(t);
     this.filter.frequency.setTargetAtTime(5200 + this.dyn * 6800, t, 0.12);
-    this.wet.gain.setTargetAtTime(0.30 + (1 - this.dyn) * 0.10 + this.grand * 0.20, t, 0.25);
+    this._applyWet(t);
   }
   /* 편성 규모 → 홀 공간감 */
   setGrand(g) {
     this.grand = clamp(g, 0, 1);
     if (this.ctx) {
       const t = this.ctx.currentTime;
-      this.wet.gain.setTargetAtTime(0.30 + (1 - this.dyn) * 0.08 + this.grand * 0.26, t, 0.3);
+      this._applyWet(t);
       // 편성이 클수록 홀 전체를 채우는 음량으로
       this._applyMaster(t);
     }
   }
+  /* v2.3 — 전체 음량 (0~1). 마스터 게인에 바로 반영된다 */
+  setVolume(v) {
+    this.vol = clamp(v, 0, 1);
+    if (this.ctx) this._applyMaster(this.ctx.currentTime);
+    return this.vol;
+  }
+  /* v2.3 — 콘서트홀 잔향 세기 (0~1). 0이면 마른 소리, 1이면 기본 홀 울림 */
+  setReverb(v) {
+    this.revAmt = clamp(v, 0, 1);
+    if (this.ctx) this._applyWet(this.ctx.currentTime);
+    return this.revAmt;
+  }
+  _applyWet(t) {
+    if (!this.ctx || !this.wet) return;
+    const base = 0.30 + (1 - this.dyn) * 0.09 + this.grand * 0.23;
+    this.wet.gain.setTargetAtTime(base * this.revAmt, t || this.ctx.currentTime, 0.22);
+  }
   _applyMaster(t) {
-    if (!this.ctx) return;
+    if (!this.ctx || !this.master) return;
     // 헤드룸 확보: 풀 편성 ff 에서도 피크가 0.5 언저리에 머물도록
-    const g = (0.290 + this.dyn * 0.235) * (0.86 + this.grand * 0.26);
+    const g = (0.290 + this.dyn * 0.235) * (0.86 + this.grand * 0.26) * this.vol;
     this.master.gain.setTargetAtTime(g, t || this.ctx.currentTime, 0.15);
   }
   fade(level, dur = 0.2) {
@@ -1080,6 +1099,14 @@ export class Sequencer {
     if (bpm) this.bpm = clamp(bpm, 40, 200);
   }
   get stepDur() { return 60 / this.bpm / 4; }   // 16분음표 스텝
+  /* v2.3 — 한 바퀴(1완주) 길이. 볼레로는 13겹 적층이 다 쌓일 때까지가 한 바퀴다 */
+  get passSteps() {
+    const p = this.piece;
+    if (!p) return 0;
+    const spb = p.beats * 4;
+    if (p.layered && p.layers && p.layers.length) return p.layers.length * (p.barsPerLayer || 4) * spb;
+    return (p.bars || 8) * spb;
+  }
   /* ── 볼레로식 적층 안내 ──────────────────────────────────────────
      piece.layers = [{ label, parts:[...] }, ...] 이면 barsPerLayer 마디마다
      새 악기가 한 겹씩 합류하고, 겹이 쌓일수록 음량도 커진다(자동 크레셴도).
@@ -1136,6 +1163,9 @@ export class Sequencer {
     }
     const piece = this.piece;
     const spb = piece.beats * 4;
+    /* v2.3 — 한 곡을 꾸같이 다 연주했으면 알린다(한 곡 연주 모드에서 다음 곡으로) */
+    const ps = this.passSteps;
+    if (ps && step > 0 && step % ps === 0 && this.hooks.onPass) this.hooks.onPass({ time: t, step, piece });
     const sIB = step % spb;
     const lay = this._layerAt(piece, step, spb);
     if (lay && this._lastLayer !== lay.index) {

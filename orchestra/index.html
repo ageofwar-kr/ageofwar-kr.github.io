@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<title>그랜드 오케스트라 v2.2 — 드카게임즈</title>
-<meta name="description" content="3D 콘서트홀에서 단원을 모아 나만의 오케스트라를 키우는 클래식 합주 게임. 드카게임즈 v2.2" />
+<title>그랜드 오케스트라 v2.3 — 드카게임즈</title>
+<meta name="description" content="3D 콘서트홀에서 단원을 모아 나만의 오케스트라를 키우는 클래식 합주 게임. 드카게임즈 v2.3" />
 <meta name="theme-color" content="#07080c" />
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -240,7 +240,7 @@
   /* ── 모달 / 토스트 ── */
   .modal{
     position:fixed; inset:0; z-index:60; display:grid; place-items:center; padding:20px;
-    background:rgba(3,4,8,.78); backdrop-filter:blur(7px); opacity:0; pointer-events:none; transition:opacity .25s;
+    background:rgba(3,4,8,.78); backdrop-filter:blur(7px); opacity:0; pointer-events:none;
   }
   .modal.show{opacity:1; pointer-events:auto;}
   .sheet{
@@ -267,6 +267,32 @@
     padding:9px 16px; border-radius:999px; box-shadow:0 10px 30px rgba(0,0,0,.5); animation:tin .25s ease;
   }
   @keyframes tin{from{opacity:0; transform:translateY(8px);} to{opacity:1; transform:none;}}
+
+  /* ── v2.3 설정 모달 · 필수 악기 안내 ── */
+  #setBtn{font-size:14px; line-height:1; padding:0; display:grid; place-items:center;}
+  #setBtn svg{display:block;}
+  .set-row{margin:0 0 12px;}
+  .set-lbl{display:flex; align-items:baseline; justify-content:space-between; gap:8px; font-size:11.5px; color:var(--txt); margin-bottom:1px;}
+  .set-lbl b{color:var(--gold-2); font-size:12px; font-variant-numeric:tabular-nums;}
+  .need-row{display:flex; align-items:center; gap:10px; padding:9px 11px; border:1px solid var(--line);
+    border-radius:11px; background:rgba(255,255,255,.025); margin-bottom:7px;}
+  .need-row .ne{width:32px; height:32px; border-radius:9px; display:grid; place-items:center; font-size:16px;
+    background:rgba(224,121,111,.12); border:1px solid rgba(224,121,111,.28); flex:none;}
+  .need-row .nm{flex:1; min-width:0;}
+  .need-row .nm b{display:block; font-size:12.5px; font-weight:600;}
+  .need-row .nm s{display:block; text-decoration:none; font-size:10.5px; color:var(--gold); margin-top:2px; font-variant-numeric:tabular-nums;}
+  .need-row .btn{padding:7px 12px;}
+  .needbadge{display:inline-block; font-size:10px; color:#f0b8a8; background:rgba(224,121,111,.12);
+    border:1px solid rgba(224,121,111,.28); border-radius:999px; padding:2px 8px; margin-top:6px; line-height:1.5;}
+  .card.need-card{border-color:rgba(224,121,111,.34); background:linear-gradient(180deg,rgba(224,121,111,.08),rgba(255,255,255,.012));}
+  .card.flash{animation:nflash 1.8s ease;}
+  @keyframes nflash{0%,100%{box-shadow:none;} 12%,55%{box-shadow:0 0 0 2px rgba(242,215,149,.85), 0 0 24px rgba(242,215,149,.32);}}
+  /* v2.3 재생 방식 선택 */
+  .seg{display:flex; gap:6px; margin-bottom:6px;}
+  .segbtn{flex:1; padding:9px 6px; border-radius:9px; border:1px solid var(--line); background:rgba(255,255,255,.03);
+    color:var(--muted); font-family:inherit; font-size:11.5px; cursor:pointer; transition:background .18s, color .18s;}
+  .segbtn:hover{border-color:rgba(217,178,95,.45);}
+  .segbtn.on{border-color:rgba(217,178,95,.55); background:rgba(217,178,95,.16); color:var(--gold-2); font-weight:600;}
 
   /* ── 모바일 ── */
   @media (max-width: 900px){
@@ -374,13 +400,14 @@
   <header>
     <div class="brand">
       <span class="maker">드카게임즈</span>
-      <h1 class="serif">그랜드 오케스트라 <em>v2.2</em></h1>
+      <h1 class="serif">그랜드 오케스트라 <em>v2.3</em></h1>
       <span class="sub serif">3D 클래식 오케스트라</span>
     </div>
     <div class="stats">
       <div class="chip gold-chip" id="goldChip"><i>◈</i><b id="goldVal">0</b><span>골드</span></div>
       <div class="chip"><i>★</i><b id="fameVal">0</b><span>명성</span></div>
       <div class="chip hall"><i>🏛</i><b id="hallVal">소극장</b></div>
+      <button class="icon" id="setBtn" title="설정" aria-label="설정"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
       <button class="icon" id="helpBtn" title="도움말">?</button>
     </div>
   </header>
@@ -442,6 +469,6 @@
 <div class="modal" id="modal"><div class="sheet" id="sheet"></div></div>
 <div id="toast"></div>
 
-<script type="module" src="js/game.js?v=2.5"></script>
+<script type="module" src="js/game.js?v=2.6"></script>
 </body>
 </html>

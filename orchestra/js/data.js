@@ -543,6 +543,36 @@ export const PIECE_CAST = {
 };
 PIECES.forEach(p => { p.cast = PIECE_CAST[p.id] || []; });
 
+/* ───────────── 곡마다 반드시 있어야 하는 악기 (v2.3) ─────────────
+   그 곡의 핵심 음색을 맡는 악기 = 없으면 연주를 시작할 수 없다.
+   비어 있는 곡([])은 시작 악기(바이올린·첼로·플루트·팀파니)만으로 연주되므로,
+   새로 시작한 원재님도 운명 교향곡·환희의 노래·캐논 같은 입문곡은 바로 연주해 골드를 모을 수 있다.
+   미보유 악기가 있으면 연주 대신 "악기를 구매하세요" 안내와 구매 목록이 뜬다. */
+export const PIECE_NEED = {
+  fate: [],                          /* 기본 4파트 — 시작부터 연주 가능 */
+  ode: [],                           /* 입문곡 — 기본 현악만으로 */
+  pompe: ['trumpet'],                /* 위풍당당 — 금관 팡파르 */
+  spring: [],                        /* 사계 봄 — 바이올린 협주곡 */
+  radetzky: ['trumpet'],             /* 라데츠키 — 군악 행진 */
+  mozart: ['oboe'],                  /* 아이네 클라이네 — 오보에 필수 편성 */
+  victory: ['trumpet'],              /* 승전의 행진곡 */
+  carmen: ['trumpet', 'trombone'],   /* 투우사의 행진 — 금관 */
+  blitz: ['trumpet', 'horn'],        /* 강철 돌격 군가 */
+  canon: [],                         /* 세 바이올린과 통주저음 — 기본 현악 */
+  swan: ['oboe', 'harp'],            /* 백조의 호수 — 오보에 주제 + 하프 아르페지오 */
+  elise: ['piano'],                  /* 피아노 소곡 */
+  jeonseon: ['trumpet', 'choir'],    /* 군가 — 금관과 합창 */
+  turca: ['piano'],                  /* 피아노 소나타 */
+  canonvar: [],                      /* 기본 현악 변주 */
+  bolero: ['snare', 'bassoon', 'saxophone', 'celesta', 'trombone'],  /* 적층 주역 악기 */
+  dvorak: ['horn', 'trumpet', 'trombone'],
+  winter: [],                        /* 사계 겨울 — 바이올린 */
+  mountainking: ['bassoon'],         /* 산왕의 궁전 — 저음 목관 */
+  hungarian5: ['clarinet'],          /* 헝가리 무곡 5번 — 클라리넷 */
+  cancan: ['trumpet', 'trombone'],   /* 캉캉 — 금관 */
+};
+PIECES.forEach(p => { p.need = PIECE_NEED[p.id] || []; });
+
 /* ───────────── 콘서트홀 등급 ─────────────
    · look.style: 'classic'(벨벳·금장 오페라하우스) | 'modern'(다크 차콜·대리석·다크 우드)
    · 한 번 해금한 홀은 hallMax 로 기억해 두고, 홀 탭에서 언제든 다시 옮겨 갈 수 있다. */

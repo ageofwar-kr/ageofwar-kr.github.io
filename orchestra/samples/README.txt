@@ -1,4 +1,4 @@
-그랜드 오케스트라 v2.2 — 악기 샘플 출처
+그랜드 오케스트라 v2.3 — 악기 샘플 출처
 ========================================
 
 이 폴더의 mp3 샘플은 VSCO 2 Community Edition (CC0 1.0) 원본 wav를
@@ -25,13 +25,22 @@
 · piano      Keys/Upright Piano (dyn2)
 · timpani    Percussion/Timpani (Timpani2~5)
 
-v2.2 신규 5악기
-· bassoon   VSCO 2 Woodwinds/Bassoon/sus (지속음, 크로스페이드 루프)
-· snare     VSCO 1 Percussion/drums/snare/drum1 — ppp·pp·mp·f·ff 5단계 단발 (MIDI 60~64)
-· saxophone FluidR3_GM tenor_sax (지속음, 루프) — gleitz/midi-js-soundfonts
-· trombone  FluidR3_GM trombone (지속음, 루프) — 텐어 트롬본 원음역(Bb2~A4)
-· celesta   FluidR3_GM celesta (자연 감쇠 단발, 잔향 유지)
-  생성 스크립트: tools/build_v22.py
+v2.3 고음질 교체 5악기 (v2.2에서 FluidR3_GM·VSCO 1으로 임시 구성했던 5종)
+· 바순     Sonatina Symphonic Orchestra — Samples/Bassoon/bassoon-<음>.wav  (지속음, 크로스페이드 루프)
+· 트롬본   Sonatina Symphonic Orchestra — Samples/Tenor Trombone/tenor_trombone-<음>.wav
+· 첼레스타 Sonatina Symphonic Orchestra — Samples/Celeste/celeste-<음>-hard.flac (자연 감쇠 단발)
+· 색소폰   FreePats Tenor Saxophone 2020-07-17 — v3(센) 레이어 FLAC (지속음, 루프)
+· 스네어   Philharmonia Orchestra Sound Samples — Percussion/snare drum (mezzo-forte·forte·fortissimo
+           with-snares 실제 녹음을 ppp~ff 5단계로 확장)
+  생성 스크립트: tools/build_v23_hq.py  (모노 44.1kHz · 160kbps mp3)
+
+  라이선스
+  · Sonatina Symphonic Orchestra — CC Sampling Plus 1.0 (Mattias Westlund / Peter Eastman,
+    원출처 Philharmonia Orchestra · University of Iowa MIS 등)  https://github.com/peastman/sso
+  · FreePats Tenor Saxophone — CC0 1.0 (Versilian Community Sample Library 발췌, roberto@zenvoid.org 편집)
+    https://freepats.zenvoid.org/Reed/saxophone.html
+  · Philharmonia Orchestra Sound Samples — CC BY-SA 3.0 (Philharmonia Orchestra)
+    https://philharmonia.co.uk/resources/sound-samples/
 
 special/ (고무 닭·냄비 뚜껑·트라이앵글)은 v1.2의 병맛 단발 샘플을 그대로 씁니다.
 
