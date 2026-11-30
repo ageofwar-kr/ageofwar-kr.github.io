@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<title>그랜드 오케스트라 v2.1 — 드카게임즈</title>
-<meta name="description" content="3D 콘서트홀에서 단원을 모아 나만의 오케스트라를 키우는 클래식 합주 게임. 드카게임즈 v2.1" />
+<title>그랜드 오케스트라 v2.2 — 드카게임즈</title>
+<meta name="description" content="3D 콘서트홀에서 단원을 모아 나만의 오케스트라를 키우는 클래식 합주 게임. 드카게임즈 v2.2" />
 <meta name="theme-color" content="#07080c" />
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -120,6 +120,13 @@
   .sec-title{display:flex; align-items:center; gap:8px; margin:2px 0 9px; font-size:11px; letter-spacing:.16em; color:var(--muted);}
   .sec-title::after{content:""; flex:1; height:1px; background:var(--line);}
   .sec-title b{color:var(--gold); font-weight:600; letter-spacing:.04em; font-size:11.5px;}
+  /* v2.2 — 볼레로 적층 칩 */
+  .layerbar{display:flex; flex-wrap:wrap; gap:5px;}
+  .lchip{font-size:10px; line-height:1.35; padding:3px 7px; border-radius:999px; border:1px solid rgba(217,178,95,.22);
+    color:var(--muted); background:rgba(255,255,255,.02); white-space:nowrap;}
+  .lchip.on{color:var(--gold-2); border-color:rgba(217,178,95,.45); background:rgba(217,178,95,.08);}
+  .lchip.now{color:#140f06; background:var(--gold-2); border-color:var(--gold-2); font-weight:700;
+    box-shadow:0 0 12px rgba(242,215,149,.45);}
 
   /* 파트 행 */
   .part-row{
@@ -367,7 +374,7 @@
   <header>
     <div class="brand">
       <span class="maker">드카게임즈</span>
-      <h1 class="serif">그랜드 오케스트라 <em>v2.1</em></h1>
+      <h1 class="serif">그랜드 오케스트라 <em>v2.2</em></h1>
       <span class="sub serif">3D 클래식 오케스트라</span>
     </div>
     <div class="stats">
@@ -435,6 +442,6 @@
 <div class="modal" id="modal"><div class="sheet" id="sheet"></div></div>
 <div id="toast"></div>
 
-<script type="module" src="js/game.js?v=2.4"></script>
+<script type="module" src="js/game.js?v=2.5"></script>
 </body>
 </html>

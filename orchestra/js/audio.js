@@ -12,8 +12,8 @@
    · 선율 보호: 동시 발음 상한에 걸리면 반주를 비켜 세우고 선율은 절대 생략하지 않는다
    · 긴 음에서 샘플이 짧아도 뚝 끊기지 않게 샘플별 크로스페이드 루프 지점을 사용
 */
-import { chordTones, noteToMidi, midiToFreq, PART_BY_ID } from './data.js?v=2.4';
-import { SAMPLE_NOTES } from './samples.js?v=2.4';
+import { chordTones, noteToMidi, midiToFreq, PART_BY_ID } from './data.js?v=2.5';
+import { SAMPLE_NOTES } from './samples.js?v=2.5';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -25,6 +25,7 @@ const HARD_VOICES = 64;      // 선율 보호용 절대 상한(넘으면 겹 수
 /* 역할 → 발음 우선순위 (3=선율, 2=저음·리듬·합창, 1=반주) */
 const ROLE_PRIO = {
   melody: 3, grandchoir: 3, cracks: 2, squeak: 2, bass: 2, subbass: 2, rhythm: 2, fanfare: 2,
+  snare: 2, lowreed: 2, sax: 2, mallet: 2, slide: 2,
   arp: 2, choir: 1, harmony: 1, chordal: 1, clang: 1, ting: 1,
 };
 export function rolePriority(role) { return ROLE_PRIO[role] || 1; }
@@ -35,12 +36,14 @@ const INSTR = {
   oboe: 'oboe', clarinet: 'clarinet', trumpet: 'trumpet', horn: 'horn',
   harp: 'harp', piano: 'piano', timpani: 'timpani', recorder: 'recorder',
   fanchoir: 'fanchoir', choir: 'choir',
+  bassoon: 'bassoon', saxophone: 'saxophone', trombone: 'trombone', celesta: 'celesta', snare: 'snare',
   chicken: 'chicken', potlid: 'potlid', triangle: 'triangle',
 };
 /* 자연스럽게 길게 이어지는(루프가 필요한) 악기 */
 const SUSTAIN = {
   violin: 1, cello: 1, contrabass: 1, flute: 1, oboe: 1, clarinet: 1,
   trumpet: 1, horn: 1, recorder: 1, fanchoir: 1, choir: 1,
+  bassoon: 1, saxophone: 1, trombone: 1,
 };
 /* 병맛 단발 샘플: 파일 하나를 음높이만 바꿔 쓴다 */
 const ONE_SHOT = { chicken: 'samples/special/chicken.wav', potlid: 'samples/special/potlid.wav', triangle: 'samples/special/triangle.wav' };
@@ -52,13 +55,14 @@ const PAN = {
   violin: -0.42, cello: 0.34, contrabass: 0.48, flute: -0.30, oboe: -0.16,
   clarinet: 0.14, horn: 0.30, trumpet: 0.42, harp: -0.50, piano: 0.0,
   timpani: 0.22, recorder: -0.36, fanchoir: -0.10, choir: 0.0,
+  bassoon: 0.36, saxophone: 0.24, trombone: 0.34, celesta: -0.22, snare: 0.10,
   chicken: 0.38, potlid: 0.46, triangle: -0.44,
 };
 /* 파트별 리버브 비중 */
 const WET = {
   timpani: 0.46, potlid: 0.40, fanchoir: 0.52, triangle: 0.50, piano: 0.34,
   harp: 0.62, horn: 0.38, violin: 0.34, cello: 0.34, contrabass: 0.30, choir: 0.58,
-  flute: 0.42,
+  flute: 0.42, bassoon: 0.38, saxophone: 0.36, trombone: 0.38, celesta: 0.52, snare: 0.34,
 };
 
 /* ── 샘플 재생 후처리 (v1.6 음색 교정) ──
@@ -300,6 +304,60 @@ const VOICE = {
     noiseBurst(ctx, g, t, 0.14, 150, 1.0, 0.09 * vel);
   },
 
+  /* ── v2.2 신규 5악기 신스 폴백 (샘플을 못 받았을 때도 소리가 나게) ── */
+  bassoon(ctx, out, midi, t, dur, vel) {
+    section(ctx, out, midi, t, dur, vel, {
+      wave: 'clarinet', voices: 3, spread: 7, attack: 0.075, release: 0.38,
+      cutoff: 1500, q: 0.7, bodyFreq: 320, bodyGain: 6, harsh: -3,
+      vib: 6, vibRate: 4.2, sub: 0.05, peak: 0.125, breath: 0.012, breathFreq: 1500,
+    });
+  },
+  saxophone(ctx, out, midi, t, dur, vel) {
+    section(ctx, out, midi, t, dur, vel, {
+      wave: 'oboe', voices: 3, spread: 8, attack: 0.055, release: 0.34,
+      cutoff: 3000, q: 0.8, bodyFreq: 800, bodyGain: 5.5, harsh: -3,
+      vib: 9, vibRate: 5.4, peak: 0.10, breath: 0.014, breathFreq: 2100,
+    });
+  },
+  trombone(ctx, out, midi, t, dur, vel) {
+    section(ctx, out, midi, t, dur, vel, {
+      wave: 'brass', voices: 4, spread: 9, attack: 0.06, release: 0.36,
+      cutoff: 2600, q: 0.8, bodyFreq: 520, bodyGain: 5.5, harsh: -3,
+      vib: 6, vibRate: 4.8, peak: 0.115, breath: 0.009, breathFreq: 1500,
+    });
+  },
+  celesta(ctx, out, midi, t, dur, vel) {
+    const f = midiToFreq(midi);
+    const g = gainNode(ctx, out, 1);
+    const lp = biquad(ctx, 'lowpass', 6200, 0.5); lp.connect(g);
+    [[1, 0.34], [2.01, 0.14], [3.02, 0.07], [4.03, 0.035], [5.05, 0.018], [6.1, 0.009]].forEach(([k, a]) => {
+      const o = ctx.createOscillator(); o.type = 'sine';
+      o.frequency.setValueAtTime(f * k, t);
+      const gg = gainNode(ctx, lp, 0);
+      o.connect(gg);
+      gg.gain.setValueAtTime(0.0001, t);
+      gg.gain.linearRampToValueAtTime(a * vel, t + 0.005);
+      gg.gain.exponentialRampToValueAtTime(0.0001, t + 2.1 / Math.sqrt(k + 0.5));
+      o.start(t); o.stop(t + 2.4);
+    });
+  },
+  snare(ctx, out, midi, t, dur, vel) {
+    const g = gainNode(ctx, out, 1);
+    const bp = biquad(ctx, 'bandpass', 2400, 0.9); bp.connect(g);
+    noiseBurst(ctx, bp, t, 0.07, 2600, 1.0, 0.16 * vel);
+    noiseBurst(ctx, bp, t + 0.005, 0.13, 1900, 0.8, 0.09 * vel);
+    // 북통의 낮은 몸통 소리
+    const o = ctx.createOscillator(); o.type = 'triangle';
+    o.frequency.setValueAtTime(190, t);
+    o.frequency.exponentialRampToValueAtTime(150, t + 0.05);
+    const og = gainNode(ctx, g, 0);
+    o.connect(og);
+    og.gain.setValueAtTime(0.0001, t);
+    og.gain.linearRampToValueAtTime(0.10 * vel, t + 0.004);
+    og.gain.exponentialRampToValueAtTime(0.0001, t + 0.13);
+    o.start(t); o.stop(t + 0.16);
+  },
+
   /* ── 병맛 스페셜 (합주 밸런스 안에서 귀 아프지 않게) ── */
   chicken(ctx, out, midi, t, dur, vel) {
     const f = midiToFreq(midi);
@@ -399,6 +457,7 @@ const VOICE = {
 const TRIM = {
   violin: 1.05, cello: 1.0, contrabass: 1.05, flute: 0.98, oboe: 1.0, clarinet: 1.0,
   trumpet: 1.0, horn: 1.0, harp: 1.28, piano: 0.95, timpani: 1.0,
+  bassoon: 1.06, saxophone: 1.15, trombone: 1.0, celesta: 1.55, snare: 1.05,
   chicken: 1.35, potlid: 1.25, triangle: 1.15, recorder: 1.05, fanchoir: 1.0, choir: 1.0,
 };
 
@@ -835,7 +894,7 @@ function fluteOctave(piece) {
 const ROLE_GAIN = {
   melody: 1.12, harmony: 0.5, bass: 0.72, subbass: 0.45, arp: 0.54, chordal: 0.34,
   rhythm: 0.8, fanfare: 0.62, squeak: 0.58, clang: 0.5, ting: 0.45, cracks: 0.46, choir: 0.32,
-  grandchoir: 0.42,
+  grandchoir: 0.42, snare: 0.80, lowreed: 0.56, sax: 0.62, mallet: 0.70, slide: 0.5,
 };
 
 /* 한 스텝(16분음표)에서 파트가 낼 음 목록 */
@@ -942,6 +1001,50 @@ export function notesForStep(piece, step, part) {
       }
       break;
     }
+    /* ── v2.2 신규 역할 ── */
+    case 'snare': {
+      // 볼레로: 그 유명한 16분음표 리듬(4스텝마다 강세) / 다른 곡: 군고 행진 리듬
+      if (piece.layered) {
+        const acc = (sIB % 4 === 0) ? 1.12 : (sIB % 2 === 0 ? 0.86 : 0.60);
+        out.push({ midi: 60 + Math.round((acc - 0.5) * 4), dur: 1, vel: acc });
+      } else if (sIB === 0) out.push({ midi: 64, dur: 1, vel: 1.05 });
+      else if (sIB % 4 === 0) out.push({ midi: 62, dur: 1, vel: 0.82 });
+      else if (sIB % 2 === 0) out.push({ midi: 61, dur: 1, vel: 0.52 });
+      break;
+    }
+    case 'lowreed': {
+      // 바순 — 마디 뿌리 저음을 길게 깔고, 반마디에서 화음 3음을 받친다.
+      // 가끔 주제 선율을 두 옥타브 아래에서 함께 노래한다.
+      if (sIB === 0) out.push({ midi: Math.max(34, tones[0] - 12), dur: spb - 1, vel: 0.9 });
+      else if (sIB === halfBar) out.push({ midi: Math.max(34, tones[1] - 12), dur: 4, vel: 0.7 });
+      else if (sIB % 4 === 2) out.push({ midi: Math.max(34, tones[2] - 12), dur: 3, vel: 0.5 });
+      if (m && sIB === 0 && bar % 2 === 0) {
+        out.push({ midi: Math.max(36, m.midi - 24), dur: Math.min(6, Math.max(2, m.dur)), vel: 0.78 });
+      }
+      break;
+    }
+    case 'sax': {
+      // 색소폰 — 테너 음역의 화음 + 살짝 늦게 따라오는 카운터 선율
+      if (sIB % 4 === 0) out.push({ midi: tones[1], dur: 3, vel: 0.62 });
+      else if (sIB % 4 === 2) out.push({ midi: tones[Math.min(2, tones.length - 1)], dur: 2, vel: 0.48 });
+      if (m && sIB % 8 === 4) out.push({ midi: m.midi - 12, dur: 2, vel: 0.66 });
+      break;
+    }
+    case 'mallet': {
+      // 첼레스타 — 높은 음역의 반짝이는 아르페지오
+      if (sIB % 2 === 0) {
+        const k = (sIB / 2) % 4;
+        const idx = [0, 1, 2, 1][k];
+        out.push({ midi: Math.min(88, tones[idx % tones.length] + 24 + (k === 0 ? 12 : 0)), dur: 2, vel: k === 0 ? 0.46 : 0.32 });
+      }
+      break;
+    }
+    case 'slide': {
+      // 트롬본 — 마디를 받치는 금관 화음, 악센트에서는 반마디에서 밀어 올린다
+      if (sIB === 0) out.push({ midi: Math.max(46, tones[1] - 12), dur: spb - 2, vel: 0.85 });
+      if (sIB === halfBar) out.push({ midi: Math.max(46, tones[2] - 12), dur: accent ? halfBar - 1 : 3, vel: accent ? 0.72 : 0.5 });
+      break;
+    }
     default: break;
   }
   const g = ROLE_GAIN[role] ?? 0.6;
@@ -958,7 +1061,7 @@ export class Sequencer {
   }
   start(piece, bpm, parts, gainOf) {
     this.piece = piece; this.bpm = bpm; this.parts = parts; this.gainOf = gainOf || (() => 1);
-    this.step = 0; this.running = true;
+    this.step = 0; this.running = true; this._lastLayer = -1;
     const ctx = this.audio.ctx;
     this.nextTime = ctx.currentTime + 0.14;
     this.timer = setInterval(() => this._tick(), 25);
@@ -977,6 +1080,34 @@ export class Sequencer {
     if (bpm) this.bpm = clamp(bpm, 40, 200);
   }
   get stepDur() { return 60 / this.bpm / 4; }   // 16분음표 스텝
+  /* ── 볼레로식 적층 안내 ──────────────────────────────────────────
+     piece.layers = [{ label, parts:[...] }, ...] 이면 barsPerLayer 마디마다
+     새 악기가 한 겹씩 합류하고, 겹이 쌓일수록 음량도 커진다(자동 크레셴도).
+     곡의 전체 바퀴(cycle)가 끝나면 다시 1겹(스네어)부터 시작한다. */
+  _layerInfo(piece) {
+    if (this._layerCache && this._layerCache.piece === piece) return this._layerCache;
+    const layers = (piece && piece.layers) || null;
+    let first = null;
+    if (piece && piece.layered && layers && layers.length) {
+      first = {};
+      layers.forEach((L, i) => (L.parts || []).forEach(id => { if (first[id] == null) first[id] = i; }));
+    }
+    this._layerCache = { piece, layers, first };
+    return this._layerCache;
+  }
+  _layerAt(piece, step, spb) {
+    const info = this._layerInfo(piece);
+    if (!info.first) return null;
+    const bars = Math.floor(step / spb);
+    const bpl = piece.barsPerLayer || 4;
+    const cycle = info.layers.length * bpl;
+    const phase = ((bars % cycle) + cycle) % cycle;
+    const index = Math.min(info.layers.length - 1, Math.floor(phase / bpl));
+    const t = info.layers.length > 1 ? index / (info.layers.length - 1) : 1;
+    const L = info.layers[index];
+    return { index, count: info.layers.length, label: L.label, parts: L.parts || [], first: info.first,
+      gain: 0.55 + 0.85 * t, progress: phase / cycle };
+  }
   _tick() {
     if (!this.running || !this.piece) return;
     const ctx = this.audio.ctx;
@@ -1006,12 +1137,19 @@ export class Sequencer {
     const piece = this.piece;
     const spb = piece.beats * 4;
     const sIB = step % spb;
+    const lay = this._layerAt(piece, step, spb);
+    if (lay && this._lastLayer !== lay.index) {
+      this._lastLayer = lay.index;
+      if (this.hooks.onLayer) this.hooks.onLayer({ ...lay, time: t });
+    }
     // 파트별 음
     for (const part of this.parts) {
       if (!part.on || !part.unlocked) continue;
+      // 아직 등장 차례가 오지 않은 악기는 이 곡에서 조용히 기다린다
+      if (lay && lay.first[part.id] != null && lay.index < lay.first[part.id]) continue;
       const notes = notesForStep(piece, step, part);
       if (!notes.length) continue;
-      const g = this.gainOf(part);
+      const g = this.gainOf(part) * (lay ? lay.gain : 1);
       if (g <= 0.001) continue;
       notes.forEach(n => {
         const durSec = Math.max(0.12, n.dur * this.stepDur);

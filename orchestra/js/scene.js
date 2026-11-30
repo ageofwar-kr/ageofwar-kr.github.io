@@ -1,10 +1,13 @@
-/* ===== 그랜드 오케스트라 v2.1 — scene.js =====
+/* ===== 그랜드 오케스트라 v2.2 — scene.js =====
    Three.js 콘서트홀 · 넓은 직사각 계단식 본 무대 + 가운데 둥근 돌출 무대 ·
    무대 앞 통로로 분리된 직사각 객석 · 3D 단원 · 조명/이펙트 · 카메라 */
-import * as THREE from './three.module.js?v=2.4';
-import { PART_BY_ID, PARTS } from './data.js?v=2.4';
-import { makePalette, buildCharacter } from './model.js?v=2.4';
-
+import * as THREE from './three.module.js?v=2.5';
+import { PART_BY_ID, PARTS } from './data.js?v=2.5';
+import { makePalette, buildCharacter } from './model.js?v=2.5';
+import {
+  STAGE, TIERS, CHOIR_ROWS, STAGE_STEPS, SLOT, PART_GAP, CONDUCTOR_Z,
+  computeLayout, choirSlots as choirSlotsOf,
+} from './layout.js?v=2.5';
 const D2R = Math.PI / 180;
 const _q = new THREE.Quaternion();
 const _e = new THREE.Euler();
@@ -15,53 +18,12 @@ const _qa = new THREE.Quaternion();
 const _ea = new THREE.Euler();
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-/* ── 콘서트홀 치수 ─────────────────────────────────────────────
+/* ── 콘서트홀 치수 · 배치 ──────────────────────────────────────
    원재님 스케치 그대로: 위쪽에 넓고 당당한 직사각 본 무대,
-   그 앞 가운데로 부드럽게 이어진 둥근 돌출 무대(에이프런),
+   그 앞 가운데로 부드럽게 이어 둥근 돌출 무대(에이프런),
    아래쪽에 통로 간격을 두고 깔끔하게 분리된 객석.
-   x = 좌우, z = 앞뒤(무대 안쪽이 0에 가깝고 객석 쪽이 음수), y = 높이 */
-const STAGE = {
-  halfW: 13.0,     // 본 무대 반폭(총 26m)
-  back: -1.10,     // 본 무대 뒤 경계
-  front: -11.30,   // 본 무대 앞 경계
-  deck: 0.95,      // 본 무대 바닥 높이
-  apronR: 3.40,    // 가운데 돌출(반원) 무대 반지름
-  apronZ: -11.30,  // 돌출 무대 중심 = 본 무대 앞 경계선
-  rim: 0.95,       // 단원이 설 수 있는 좌우 한계(가장자리 여유)
-};
-const CONDUCTOR_Z = -13.55;   // 돌출 무대 위 지휘대(객석과 가장 가까운 곳)
-/* 단별 높이·깊이 — 뒤로 갈수록 한 단씩 올라가는 계단형 무대 */
-const TIERS = [
-  { z: -10.15, y: 0.95, front: -11.30 },   // 1단 현악
-  { z: -8.55, y: 1.32, front: -9.35 },     // 2단 목관
-  { z: -7.15, y: 1.69, front: -7.95 },     // 3단 금관·특수
-  { z: -5.70, y: 2.06, front: -6.55 },     // 4단 타악·건반
-];
-/* 합창단석 3줄(7+5+4=16명) — 4단 뒤에 한 단 더 올린다 */
-const CHOIR_ROWS = [
-  { z: -4.02, y: 2.43, n: 7 },
-  { z: -2.94, y: 2.80, n: 5 },
-  { z: -1.88, y: 3.17, n: 4 },
-];
-/* 무대 기둥(단) 단계 — 앞 경계선과 윗면 높이 */
-const STAGE_STEPS = [
-  { front: -9.35, y: 1.32 },
-  { front: -7.95, y: 1.69 },
-  { front: -6.55, y: 2.06 },
-  { front: -4.60, y: 2.43 },
-  { front: -3.40, y: 2.80 },
-  { front: -2.30, y: 3.17 },
-];
-const PART_GAP = 0.5;    // 파트 블록 사이 여유
-/* 파트별 배치 — [단 번호, 1인당 좌우 폭, 같은 단 안 왼→오 순서]
-   악기 폭(하프·피아노·팀파니)을 반영해 서로 절대 겹치지 않게 잡는다. */
-const SLOT = {
-  harp: [0, 1.55, 0], violin: [0, 0.98, 1], cello: [0, 1.04, 2],
-  flute: [1, 0.90, 0], oboe: [1, 0.86, 1], clarinet: [1, 0.90, 2], recorder: [1, 0.86, 3],
-  contrabass: [2, 1.06, 0], horn: [2, 1.00, 1], trumpet: [2, 0.98, 2], fanchoir: [2, 0.96, 3],
-  piano: [3, 2.60, 1], timpani: [3, 1.32, 0], potlid: [3, 1.00, 2], triangle: [3, 0.82, 3], chicken: [3, 0.88, 4],
-};
-
+   v2.2: 파트가 22개로 늘어 무대 폭·깊이와 단 수를 넓혔다.
+   치수와 배치 계산은 layout.js(순수 모듈)에 있고, 여기서는 그대로 쓴다. */
 /* ── 절차적 텍스처 ── */
 function canvasTex(w, h, draw, repeat) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -592,16 +554,8 @@ export class Stage {
      악기석(4단)보다 한 단 더 높은 뒤쪽 계단이라 단원과 절대 겹치지 않는다. */
   choirSlots() {
     if (this._choirSlotCache) return this._choirSlotCache;
-    const out = [];
-    CHOIR_ROWS.forEach((row, ri) => {
-      const sp = row.n > 5 ? 1.12 : 1.18;
-      for (let i = 0; i < row.n; i++) {
-        const x = (i - (row.n - 1) / 2) * sp;
-        out.push({ x, y: row.y, z: row.z, ang: 0, ring: ri, choir: ri });
-      }
-    });
-    this._choirSlotCache = out;
-    return out;
+    this._choirSlotCache = choirSlotsOf();
+    return this._choirSlotCache;
   }
 
   /* ── 객석 — 무대 앞 통로를 두고 분리된 직사각 객석 ──────────────
@@ -613,7 +567,7 @@ export class Stage {
   _seats(rows) {
     if (this.seatGroup) { this.scene.remove(this.seatGroup); this.seatGroup.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
     const G = new THREE.Group(); this.seatGroup = G; this.scene.add(G);
-    const COLS = 17, PX = 1.06, PZ = 1.24, FRONT = -17.0, RAKE = 0.30;
+    const COLS = 21, PX = 1.06, PZ = 1.24, FRONT = -17.0, RAKE = 0.30;
     const total = rows * COLS;
 
     /* ── 관객석 계단(레이크): 앞줄이 가장 낮고 뒷줄이 한 단씩 높다 ── */
@@ -957,68 +911,13 @@ export class Stage {
   }
 
   /* ── 무대 위 단원 배치 ──────────────────────────────────────────
-     직사각 본 무대의 계단마다 한 줄씩, 파트 블록을 악기 폭만큼 떼어
-     왼→오로 나눈다. 블록 폭의 합이 무대 폭을 넘으면 이웃한 단으로 옮겨
+     layout.js 의 computeLayout() 이 단마다 파트 블록을 악기 폭만큼 떼어
+     왼→오로 나누고, 넘치는 블록은 이웃한 단으로 옮긴다.
      어떤 편성에서도 악기·단원이 서로 겹치지 않는다. */
   _layout(list) {
-    const halfLimit = STAGE.halfW - STAGE.rim;          // 좌우 배치 한계
-    const width = (arr) => arr.reduce((a, q) => a + q.members * q.w, 0) + Math.max(0, arr.length - 1) * PART_GAP;
-
-    const tiers = [[], [], [], []];
-    list.forEach(p => {
-      const conf = SLOT[p.id];
-      if (!p.unlocked || !p.members || !conf) return;
-      if (PART_BY_ID[p.id] && PART_BY_ID[p.id].chorus) return;
-      tiers[conf[0]].push({ id: p.id, members: Math.min(p.members, 12), w: conf[1], ord: conf[2] });
+    return computeLayout(list, {
+      isChorus: (id) => !!(PART_BY_ID[id] && PART_BY_ID[id].chorus),
     });
-
-    // 넘치는 단은 가장 넓은 블록부터 여유 있는 이웃 단으로 내려보낸다
-    for (let pass = 0; pass < 8; pass++) {
-      let moved = false;
-      for (let t = 0; t < tiers.length; t++) {
-        let guard = 0;
-        while (width(tiers[t]) > halfLimit * 2 && tiers[t].length > 1 && guard++ < 24) {
-          const cand = tiers[t].slice().sort((a, b) => b.members * b.w - a.members * a.w);
-          let done = false;
-          for (const c of cand) {
-            for (const nt of [t - 1, t + 1, t - 2, t + 2]) {
-              if (nt < 0 || nt >= tiers.length) continue;
-              if (width(tiers[nt]) + c.members * c.w + (tiers[nt].length ? PART_GAP : 0) <= halfLimit * 2) {
-                tiers[t] = tiers[t].filter(x => x !== c);
-                tiers[nt].push(c);
-                done = moved = true;
-                break;
-              }
-            }
-            if (done) break;
-          }
-          if (!done) break;
-        }
-      }
-      if (!moved) break;
-    }
-
-    // 블록을 가운데 정렬로 배치
-    const out = new Map();
-    tiers.forEach((arr, t) => {
-      if (!arr.length) return;
-      arr.sort((a, b) => a.ord - b.ord);
-      const total = width(arr);
-      let x = -total / 2;
-      const tier = TIERS[t];
-      arr.forEach(q => {
-        const pos = [];
-        for (let i = 0; i < q.members; i++) {
-          const px = x + (i + 0.5) * q.w;
-          // 가장자리로 갈수록 아주 살짝 뒤로 — 자연스러운 부채꼴 오케스트라 배치
-          const zoff = Math.min(0.5, Math.abs(px) * 0.038);
-          pos.push({ x: px, y: tier.y, z: tier.z - 0 + zoff, ang: 0, ring: t });
-        }
-        out.set(q.id, pos);
-        x += q.members * q.w + PART_GAP;
-      });
-    });
-    return out;
   }
 
   syncParts(list) {
@@ -1050,7 +949,7 @@ export class Stage {
         c.root.position.set(s.x, s.y, s.z);
         const dx = 0 - s.x, dz = CONDUCTOR_Z - s.z;
         c.root.rotation.y = Math.atan2(dx, dz);
-        const sc = def.id === 'piano' ? 1.06 : (def.chorus ? 1.16 : 1.24);
+        const sc = def.id === 'piano' ? 1.06 : (def.id === 'celesta' ? 1.10 : (def.chorus ? 1.16 : 1.24));
         c.root.scale.setScalar(sc);
         c.homeX = s.x; c.homeZ = s.z; c.homeY = s.y;
       });
@@ -1072,6 +971,24 @@ export class Stage {
       }
       if (entry.cone) entry.cone.visible = want > 0;
     });
+  }
+
+  /* ── 볼레로 적층: 아직 등장 차례가 아닌 파트는 무대 위에서 대기 자세 ── */
+  setDormant(ids) {
+    if (!ids) { this.dormantSet = null; return; }
+    const next = new Set(ids);
+    const prev = this.dormantSet;
+    this.dormantSet = next;
+    if (prev) next.forEach(id => { if (!prev.has(id)) this._wake(id); });
+  }
+  _wake(id) {
+    const e = this.parts.get(id);
+    if (!e || !e.chars.length) return;
+    e.glow = 1;
+    const c = e.chars[Math.floor(Math.random() * e.chars.length)];
+    c.pulse = 1;
+    this._spawnRing(c, e.def);
+    this._spawnNote(c, 0.7, e.def);
   }
 
   setActive(partId, active) {
@@ -1149,7 +1066,7 @@ export class Stage {
   /* 편성 규모 → 무대 연출 강도 (0~1) */
   setEnsemble(count, members) {
     this.ensCount = count; this.ensMembers = members;
-    const c = clamp((count - 3) / 13, 0, 1);
+    const c = clamp((count - 3) / 17, 0, 1);
     const m = clamp((members - 5) / 32, 0, 1);
     this.grand = clamp(c * 0.55 + m * 0.45, 0, 1);
     if (this.seatMeshes) {
@@ -1207,7 +1124,7 @@ export class Stage {
         P(-STAGE.halfW - 0.4, 0.3, STAGE.front), P(STAGE.halfW + 0.4, 0.3, STAGE.front),
         P(-STAGE.halfW - 0.4, 0.3, STAGE.back), P(STAGE.halfW + 0.4, 0.3, STAGE.back),
         P(0, 5.5, -1.9), P(-3.6, 2.2, CONDUCTOR_Z), P(3.6, 2.2, CONDUCTOR_Z),
-        P(-9.6, 0.1, -17.0), P(9.6, 0.1, -17.0),
+        P(-11.4, 0.1, -17.0), P(11.4, 0.1, -17.0),
       ];
       dist = this._fitPoints(pts, T, dir, 0.985);
     } else if (kind === 'over') {
@@ -1217,7 +1134,7 @@ export class Stage {
       const pts = [
         P(-STAGE.halfW - 0.4, 0.3, STAGE.front), P(STAGE.halfW + 0.4, 0.3, STAGE.front),
         P(-STAGE.halfW - 0.4, 0.3, STAGE.back), P(STAGE.halfW + 0.4, 0.3, STAGE.back),
-        P(0, 5.5, -1.9), P(-9.6, 0.1, -17.0), P(9.6, 0.1, -17.0), P(0, 0.1, -18.8),
+        P(0, 5.5, -1.9), P(-11.4, 0.1, -17.0), P(11.4, 0.1, -17.0), P(0, 0.1, -18.8),
         P(-9.6, 0.1, -20.0), P(9.6, 0.1, -20.0),
       ];
       dist = this._fitPoints(pts, T, dir, 0.97);
@@ -1358,7 +1275,9 @@ export class Stage {
       e.glow = Math.max(0, e.glow - dt * 1.4);
       const soloed = e.part && (e.part.solo || e.part.boost > 1);
       if (e.cone) {
-        const target = (e.part && e.part.on && e.chars.length) ? (soloed ? 0.9 : 0.16 + grand * 0.14) : 0;
+        const dorm = !!(this.dormantSet && this.dormantSet.has(id));
+        const target = (e.part && e.part.on && e.chars.length)
+          ? (soloed ? 0.9 : 0.16 + grand * 0.14) * (dorm ? 0.22 : 1) : 0;
         e.cone.material.opacity += (target * 0.055 - e.cone.material.opacity) * dt * 3;
         e.cone.rotation.y = t * 0.2;
       }
@@ -1372,7 +1291,8 @@ export class Stage {
         c.body.rotation.x = 0;
         let ax = 0, ay = 0, az = 0, fx = 0, bx = 0, by = 0, bz = 0, fly = 0;
         const bp = this.maestroPeriod || 0.62;
-        switch (c.style) {
+        const dorm = !!(this.dormantSet && this.dormantSet.has(id));
+        switch (dorm ? 'idle' : c.style) {
           case 'bow': {
             // 현악기 — 활이 현을 '가로질러' 왔다갔다 긋는다.
             // 활은 악기에 붙어 있어 몸통을 뚫지 않고, 이동 축은 활의 길이 방향(악기 로컬 ±Y).
@@ -1434,6 +1354,25 @@ export class Stage {
             c.body.rotation.z = Math.sin(t * 0.8 + ph) * 0.03;
             c.body.rotation.y = Math.sin(t * 0.45 + ph) * 0.04;
             c.head.rotation.x = -0.10 + Math.sin(t * 1.4 + ph) * 0.03;
+            break;
+          }
+          case 'snare': {
+            // 스네어 — 두 손이 번갈아 채를 내려친다. beatPhase 에 맞춰 실제 박에 떨어진다
+            const hit = Math.pow(clamp(this.beatPhase || 0, 0, 1), 1.5);
+            const alt = ((this.maestroBeatIdx | 0) % 2) === 0;
+            if (alt) { bx = -hit * 0.36; by = hit * 0.03; }
+            else { ax = -hit * 0.36; ay = -hit * 0.03; }
+            c.head.rotation.x = -0.02 + hit * 0.05;
+            c.body.rotation.z = (alt ? -1 : 1) * hit * 0.022;
+            break;
+          }
+          case 'slide': {
+            // 트롬본 — 슬라이드가 앞뒤로 미끄러지며 금관 화음을 밀고 당긴다
+            const s2 = Math.sin(t * (Math.PI / (bp * 2.0)) + ph);
+            if (c.inst && c.inst.slide) c.inst.slide.position.x = s2 * 0.10;
+            ax = -pul * 0.14 + Math.sin(t * 1.9 + ph) * 0.022;
+            c.body.rotation.y = s2 * 0.022;
+            c.head.rotation.x = -0.05 - pul * 0.04;
             break;
           }
           case 'keys': {

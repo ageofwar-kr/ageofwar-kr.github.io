@@ -1,8 +1,8 @@
-/* ===== 그랜드 오케스트라 v2.1 — game.js =====
-   상태·성장·합주 편성·무한 연주·즉시 자동저장(v2.0)·UI */
-import { PARTS, PART_BY_ID, PIECES, PIECE_BY_ID, HALLS, ROLE_LABEL } from './data.js?v=2.4';
-import { OrchestraAudio, Sequencer } from './audio.js?v=2.4';
-import { Stage } from './scene.js?v=2.4';
+/* ===== 그랜드 오케스트라 v2.2 — game.js =====
+   상태·성장·합주 편성·곡별 기본 편성(v2.2)·볼레로 적층 연출·무한 연주·즉시 자동저장·UI */
+import { PARTS, PART_BY_ID, PIECES, PIECE_BY_ID, HALLS, ROLE_LABEL } from './data.js?v=2.5';
+import { OrchestraAudio, Sequencer } from './audio.js?v=2.5';
+import { Stage } from './scene.js?v=2.5';
 
 const $ = (id) => document.getElementById(id);
 const SAVE_KEY = 'grandOrchestra.v1.2';
@@ -17,6 +17,7 @@ function defaultState() {
     v: 2, gold: 220, fame: 0, hall: 0, hallMax: 0, parts,
     pieces: ['fate'], piece: 'fate', bpm: {}, dyn: 58, shows: 0, tutorial: false,
     inf: false, allPieces: false, goldBefore: null, fameBefore: null, piecesBefore: null,
+    castAuto: true, casts: {},
   };
 }
 function loadState() {
@@ -46,6 +47,11 @@ function loadState() {
     merged.shows = Math.max(0, parseInt(merged.shows, 10) || 0);
     merged.inf = !!merged.inf;
     merged.allPieces = !!merged.allPieces;
+    merged.castAuto = merged.castAuto !== false;
+    merged.casts = (merged.casts && typeof merged.casts === 'object') ? merged.casts : {};
+    Object.keys(merged.casts).forEach(id => {
+      if (!PIECE_BY_ID[id] || !Array.isArray(merged.casts[id])) delete merged.casts[id];
+    });
     return merged;
   } catch (e) { return base; }
 }
@@ -116,7 +122,28 @@ const visQ = [], beatQ = [];
 const seq = new Sequencer(audio, {
   onNote: (e) => { if (visQ.length < 240) visQ.push(e); },
   onBeat: (e) => { if (beatQ.length < 60) beatQ.push(e); },
+  onLayer: (e) => applyBoleroLayer(e),
 });
+
+/* ── 볼레로 적층 연출 ─────────────────────────────────────────────
+   새 악기가 합류할 때마다 무대의 대기 단원이 깨어나고, 화면에 단계가 뜬다. */
+const layerState = { index: -1, count: 0, label: '', progress: 0, pieceId: null };
+function applyBoleroLayer(e) {
+  if (!e) return;
+  layerState.index = e.index; layerState.count = e.count;
+  layerState.label = e.label; layerState.progress = e.progress || 0;
+  layerState.pieceId = state.piece;
+  if (stage) {
+    const active = new Set();
+    const layers = currentPiece().layers || [];
+    for (let i = 0; i <= e.index && i < layers.length; i++) (layers[i].parts || []).forEach(id => active.add(id));
+    const dormant = [];
+    PARTS.forEach(p => { if (state.parts[p.id] && !active.has(p.id)) dormant.push(p.id); });
+    stage.setDormant(dormant);
+  }
+  renderPlayLayer();
+  if (e.index > 0) toast(`🎼 ${e.label} 합류 — ${e.index + 1}/${e.count}겹`, 1900);
+}
 
 function liveParts() {
   return PARTS.filter(p => state.parts[p.id]).map(p => {
@@ -145,7 +172,7 @@ function ensembleNow() {
 function applyEnsemble() {
   const e = ensembleNow();
   if (stage) stage.setEnsemble(e.count, e.members);
-  audio.setGrand(stage ? stage.grand : clamp((e.count - 3) / 13, 0, 1) * 0.55 + clamp((e.members - 5) / 32, 0, 1) * 0.45);
+  audio.setGrand(stage ? stage.grand : clamp((e.count - 3) / 17, 0, 1) * 0.55 + clamp((e.members - 5) / 32, 0, 1) * 0.45);
   return e;
 }
 
@@ -191,6 +218,8 @@ function toast(msg, ms = 2200) {
 function setPart(id, patch) {
   const p = state.parts[id]; if (!p) return;
   Object.assign(p, patch);
+  // 파트 ON/OFF 를 직접 만졌으면 이 곡의 편성을 커스텀으로 기억한다
+  if ('on' in patch && state.castAuto) rememberCast();
   saveNow(); syncStage(); applyPartsToSeq(); renderPlay(); renderMembers(); renderStats(); applyEnsemble();
 }
 function togglePart(id) { const p = state.parts[id]; if (p) setPart(id, { on: !p.on }); }
@@ -210,13 +239,49 @@ function stageBeatParams() {
   if (stage) { stage.setBpm(currentBpm()); stage.setDynamics(state.dyn / 100); }
 }
 
+/* ── 곡별 기본 편성(v2.2) ─────────────────────────────────────────
+   곡을 고르면 그 곡에 실제로 나오는 악기가 기본으로 켜진다.
+   사용자가 파트를 직접 만지면 그 곡의 편성은 커스텀으로 기억된다. */
+function pieceCast(id) {
+  const piece = PIECE_BY_ID[id];
+  const saved = state.casts && state.casts[id];
+  if (Array.isArray(saved) && saved.length) return saved;
+  return (piece && piece.cast) || [];
+}
+function currentOnIds() {
+  return PARTS.filter(p => state.parts[p.id] && state.parts[p.id].on).map(p => p.id);
+}
+function rememberCast() {
+  if (!state.casts) state.casts = {};
+  state.casts[state.piece] = currentOnIds();
+}
+function applyCast(id, silent) {
+  const cast = pieceCast(id);
+  if (!cast.length) return;
+  const set = new Set(cast);
+  PARTS.forEach(p => { const s = state.parts[p.id]; if (s) s.on = set.has(p.id); });
+  saveNow(); syncStage(); applyPartsToSeq(); renderAll(); applyEnsemble();
+  if (!silent) {
+    const onNow = PARTS.filter(p => state.parts[p.id] && state.parts[p.id].on).length;
+    const locked = cast.filter(cid => !state.parts[cid]).length;
+    toast(`『${PIECE_BY_ID[id].title}』 기본 편성 — ${onNow}파트 ON` + (locked ? ` · 미해금 ${locked}파트` : ''), 2400);
+  }
+}
+function setCastAuto(on) {
+  state.castAuto = !!on;
+  saveNow();
+  if (state.castAuto) { delete state.casts[state.piece]; applyCast(state.piece, true); }
+  renderAll();
+  toast(state.castAuto ? '곡을 고르면 그 곡의 기본 편성이 자동으로 켜집니다.' : '편성을 직접 고정합니다 — 지금 켜 둔 파트를 그대로 유지합니다.', 2400);
+}
 function memberCost(def, members) { return Math.round((def.cost ? def.cost * 0.52 : 78) * (0.8 + members * 0.62)); }
 
 function unlockPart(id) {
   const def = PART_BY_ID[id]; if (!def || state.parts[id]) return;
   if (!hasGold(def.cost)) { toast('골드가 부족합니다.'); return; }
   payGold(def.cost);
-  state.parts[id] = { members: 1, on: true, boost: 1, solo: false };
+  const wish = pieceCast(state.piece);
+  state.parts[id] = { members: 1, on: wish.length ? wish.includes(id) : true, boost: 1, solo: false };
   saveNow(); syncStage(); applyPartsToSeq(); renderAll(); applyEnsemble();
   ensureSamples();
   toast(`${def.name} 단원이 무대에 올랐습니다!`);
@@ -235,9 +300,12 @@ function addMember(id) {
 }
 function selectPiece(id) {
   if (!state.pieces.includes(id)) return;
+  // 곡을 바꾸기 전에 지금 편성을 이전 곡의 커스텀으로 남겨 둔다
+  if (state.castAuto && state.piece !== id) rememberCast();
   const changed = state.piece !== id;
   state.piece = id;
   if (!state.bpm[id]) state.bpm[id] = PIECE_BY_ID[id].bpm;
+  if (state.castAuto) applyCast(id, true);
   saveNow(); renderAll(); stageBeatParams();
   if (perf.active && changed) switchPieceSmoothly(id);
 }
@@ -301,8 +369,11 @@ async function startPerformance() {
   audio.setDynamics(state.dyn / 100);
   applyEnsemble();
   stageBeatParams();
+  layerState.index = -1; layerState.count = 0; layerState.label = ''; layerState.pieceId = piece.id;
+  if (stage && !piece.layered) stage.setDormant(null);
   seq.start(piece, currentBpm(), liveParts(), gainOf);
   if (stage) stage.setPlaying(true);
+  renderPlayLayer();
   updatePlayBtn();
   $('stageHint').classList.add('hide');
   toast('연주 시작 — 멈출 때까지 계속됩니다', 2400);
@@ -322,7 +393,9 @@ function haltPerformance(silent, after) {
   setTimeout(() => {
     seq.stop();
     visQ.length = 0; beatQ.length = 0;
-    if (stage) stage.setPlaying(false);
+    if (stage) { stage.setPlaying(false); stage.setDormant(null); }
+    layerState.index = -1;
+    renderPlay();
     updatePlayBtn();
     if (nowT() - perf.start > 20) { state.shows++; saveNow(); }
     if (!silent) {
@@ -392,6 +465,8 @@ function helpModal() {
     <ul>
       <li><b>연주</b> — <b>연주 시작</b>을 누르면 <b>연주 중지</b>까지 곡이 계속 이어집니다. 연주 중에 곡·단원·파트를 바꿔도 멈추지 않고 바로 반영됩니다.</li>
       <li><b>파트</b> — 악기별 ON/OFF·솔로·강화(1~3단계)로 합주를 조합합니다. 단원이 늘수록 실제 섹션처럼 소리가 두터워지고 무대도 화려해집니다.</li>
+      <li><b>곡 기본 편성</b> — 곡을 고르면 그 곡에 실제로 나오는 악기(예: 사계는 현악·하프)가 자동으로 켜집니다. 직접 만지면 그 곡의 커스텀 편성으로 기억되고, 카드의 <b>자동/고정</b> 버튼으로 다시 켤 수 있습니다.</li>
+      <li><b>볼레로</b> — 스네어의 리듬으로 시작해 마디마다 악기가 한 겹씩 쌓이는 곡입니다. 차례가 아닌 단원은 무대에서 기다리고, 자기 차례에 깨어나 합류하며 합주가 자동으로 크레셴도됩니다.</li>
       <li><b>템포·다이내믹</b> — BPM과 p~ff 셈여림을 실시간으로 바꿔 합주를 다듬습니다.</li>
       <li><b>병맛 스페셜</b> — 고무 닭, 냄비 뚜껑 심벌즈, 삑사리 리코더, 혼신의 트라이앵글, 선풍기 콰이어까지. 진지한 클래식에 섞어보세요.</li>
       <li><b>성장</b> — 공연 보상으로 단원 해금·증원, 레퍼토리, 콘서트홀 등급을 올립니다. 진행은 자동 저장됩니다.</li>
@@ -459,12 +534,62 @@ function partRow(p) {
   </div>`;
 }
 
+/* 곡 기본 편성 카드 */
+function castRow() {
+  const piece = currentPiece();
+  const cast = pieceCast(state.piece);
+  if (!cast.length) return '';
+  const have = cast.filter(id => state.parts[id]).length;
+  const locked = cast.length - have;
+  const auto = state.castAuto;
+  return `<div class="card" style="align-items:center;margin-bottom:8px">
+    <div class="ce">🎯</div>
+    <div class="cm"><div class="ct">곡 기본 편성</div>
+      <div class="cd">『${piece.title}』에 실제로 나오는 ${cast.length}파트${locked ? ` · 미해금 ${locked}` : ''} · 지금 ${have}파트 해금</div></div>
+    <button class="sw ${auto ? 'on' : ''}" data-act="castauto" style="flex:0 0 auto"><i></i><span>${auto ? '자동' : '고정'}</span></button>
+  </div>`;
+}
+
+/* 볼레로 적층 진행 패널 */
+function layerPanel() {
+  const piece = currentPiece();
+  if (!piece.layered || !piece.layers) return '';
+  const cur = (layerState.pieceId === piece.id) ? layerState.index : -1;
+  const chips = piece.layers.map((L, i) => {
+    const cls = i === cur ? 'now' : (cur >= 0 && i < cur ? 'on' : '');
+    return `<span class="lchip ${cls}">${i + 1}. ${L.label}</span>`;
+  }).join('');
+  const txt = cur >= 0 ? `${cur + 1}/${piece.layers.length}겹 · 지금 ${piece.layers[cur].label} 합류` : `${piece.layers.length}겹으로 쌓입니다`;
+  return `<div class="card" style="flex-direction:column;align-items:stretch;gap:8px;margin-bottom:8px">
+    <div class="ct" style="font-size:13px;display:flex;justify-content:space-between;align-items:center">
+      <span>🎼 볼레로 적층</span><span id="layerStatus" style="font-size:10.5px;color:var(--muted)">${txt}</span></div>
+    <div class="layerbar" id="layerbar">${chips}</div>
+    <div class="cd" style="font-size:10.5px">스네어의 리듬으로 시작해 마디마다 악기가 한 겹씩 쌓이고, 겹이 늘수록 자동으로 크레셴도됩니다.
+      아직 차례가 아닌 단원은 무대에서 대기하고, 자기 차례가 오면 깨어나 연주합니다.</div>
+  </div>`;
+}
+function renderPlayLayer() {
+  const piece = currentPiece();
+  if (!piece.layered) return;
+  const bar = $('layerbar');
+  if (!bar) { renderPlay(); return; }
+  const cur = (layerState.pieceId === piece.id) ? layerState.index : -1;
+  bar.innerHTML = piece.layers.map((L, i) => {
+    const cls = i === cur ? 'now' : (cur >= 0 && i < cur ? 'on' : '');
+    return `<span class="lchip ${cls}">${i + 1}. ${L.label}</span>`;
+  }).join('');
+  const st = $('layerStatus');
+  if (st) st.textContent = cur >= 0 ? `${cur + 1}/${piece.layers.length}겹 · 지금 ${piece.layers[cur].label} 합류` : `${piece.layers.length}겹으로 쌓입니다`;
+}
+
 function renderPlay() {
   const classic = PARTS.filter(p => !p.goofy && state.parts[p.id]);
   const goofy = PARTS.filter(p => p.goofy && state.parts[p.id]);
   const locked = PARTS.filter(p => !state.parts[p.id]);
   const e = ensembleNow();
   let html = '';
+  html += castRow();
+  html += layerPanel();
   html += `<div class="sec-title"><b>파트</b> ${classic.length + goofy.length}개 · ${e.members}명</div>`;
   html += classic.map(partRow).join('');
   if (goofy.length) {
@@ -524,14 +649,14 @@ function renderRepo() {
     const on = state.piece === p.id;
     if (owned) {
       return `<button class="piece ${on ? 'on' : ''}" data-act="piece" data-piece="${p.id}">
-        <div class="pt"><span>${p.title}</span><span style="font-size:10.5px;color:var(--muted)">${p.bpm} BPM</span></div>
-        <div class="ps">${p.sub} · ${p.key}${on ? ' · <b style="color:var(--gold-2)">연주 중</b>' : ''}</div>
+        <div class="pt"><span>${p.title}${p.layered ? ' <span class="tag" style="background:rgba(217,178,95,.18);color:var(--gold-2)">적층</span>' : ''}</span><span style="font-size:10.5px;color:var(--muted)">${p.bpm} BPM</span></div>
+        <div class="ps">${p.sub} · ${p.key} · ${p.cast.length}파트${on ? ' · <b style="color:var(--gold-2)">연주 중</b>' : ''}</div>
       </button>`;
     }
     const okFame = hasFame(p.fameReq), okGold = hasGold(p.cost);
     return `<div class="piece">
       <div class="pt"><span style="color:var(--muted)">${p.title}</span><span class="price">◈ ${fmt(p.cost)}</span></div>
-      <div class="ps">${p.sub} · ${p.key}</div>
+      <div class="ps">${p.sub} · ${p.key} · ${p.cast.length}파트</div>
       <div class="locks">${okFame ? '' : `명성 ${p.fameReq} 필요 · `}${okGold ? '' : '골드 부족'}</div>
       <div style="margin-top:8px"><button class="btn" data-act="unlockpiece" data-piece="${p.id}" ${okFame && okGold ? '' : 'disabled'}>레퍼토리 해금</button></div>
     </div>`;
@@ -583,6 +708,8 @@ document.addEventListener('click', (e) => {
   const act = el.dataset.act;
   const id = el.dataset.part, pid = el.dataset.piece;
   switch (act) {
+    case 'castauto': setCastAuto(!state.castAuto); break;
+    case 'castapply': applyCast(state.piece, false); break;
     case 'toggle': ensureAudio(); ensureSamples(); togglePart(id); break;
     case 'solo': ensureAudio(); ensureSamples(); toggleSolo(id); break;
     case 'boost': ensureAudio(); ensureSamples(); cycleBoost(id); break;
@@ -708,7 +835,7 @@ setTimeout(() => { ensureSamples(); }, 900);
 /* 테스트/디버그 훅 */
 window.__orchestra = {
   get state() { return state; }, audio, seq, perf, stage,
-  startPerformance, stopPerformance, renderAll,
+  startPerformance, stopPerformance, renderAll, selectPiece, togglePart, unlockPart, addMember,
   saveNow,
   addGold(n) { state.gold += n; renderAll(); saveNow(); },
   unlockAll() { PARTS.forEach(p => { if (!state.parts[p.id]) state.parts[p.id] = { members: 1, on: true, boost: 1, solo: false }; }); renderAll(); saveNow(); ensureSamples(); },
@@ -717,5 +844,6 @@ window.__orchestra = {
   ensemble: ensembleNow,
   sampleDiag() { const ids = PARTS.filter(p => state.parts[p.id]).map(p => p.id); return { ids: ids.length, job: !!sampleJob, ready: window.__samplesReady || null, stats: audio.sampleStats, loading: Object.keys(audio.bank.loading), failed: audio.bank.failed }; },
   setInfinite, setAllPieces, secretModal,
+  pieceCast, applyCast, setCastAuto, layerState, currentOnIds,
   energyValue() { return energy; },
 };

@@ -7,8 +7,8 @@
    · 자세(POSES)는 'at'(몸 기준 목표점) + 'anchor'(악기 로컬 기준점)로 악기를 붙이고,
      손은 'Lloc/Rloc'(악기 로컬 좌표)로 악기 위에 정확히 얹는다.
 */
-import * as THREE from './three.module.js?v=2.4';
-import { PART_BY_ID } from './data.js?v=2.4';
+import * as THREE from './three.module.js?v=2.5';
+import { PART_BY_ID } from './data.js?v=2.5';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const D2R = Math.PI / 180;
@@ -296,6 +296,131 @@ function buildInstrument(partId, pal) {
       for (let i = 0; i < 3; i++) cyl(0.008, 0.008, 0.045, pal.gold, -0.06 + i * 0.04, 0.045, 0, 0, 0, 0, 6);
       cyl(0.011, 0.011, 0.05, pal.gold, -0.16, -0.02, 0, 0, 0, Math.PI / 2, 6);  // 마우스피스
       return { group: g, kind: 'brass' };
+    }
+    /* ── v2.2 신규 5악기 ── */
+    case 'snare': {
+      // 스탠드 위 작은북 — 원점 = 드럼 가죽 중심, 스탠드는 아래로
+      const shell = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.15, 18), pal.silver);
+      g.add(shell);
+      const head = new THREE.Mesh(new THREE.CircleGeometry(0.168, 20), pal.ivory);
+      head.rotation.x = -Math.PI / 2; head.position.y = 0.076; g.add(head);
+      const bottom = new THREE.Mesh(new THREE.CircleGeometry(0.165, 18), pal.ivory);
+      bottom.rotation.x = Math.PI / 2; bottom.position.y = -0.076; g.add(bottom);
+      [-1, 1].forEach(sd => {
+        const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.170, 0.009, 5, 20), pal.gold);
+        hoop.rotation.x = Math.PI / 2; hoop.position.y = sd * 0.074; g.add(hoop);
+      });
+      // 조임 나사 6개
+      for (let i = 0; i < 6; i++) {
+        const a = i / 6 * Math.PI * 2;
+        cyl(0.006, 0.006, 0.10, pal.silver, Math.cos(a) * 0.172, 0.02, Math.sin(a) * 0.172, 0, 0, 0, 5);
+      }
+      // 스탠드 — 가운데 기둥 + 세 다리 + 받침 고리
+      cyl(0.014, 0.014, 0.62, pal.black, 0, -0.45, 0, 0, 0, 0, 6);
+      for (let k = 0; k < 3; k++) {
+        const a = k / 3 * Math.PI * 2 + 0.4;
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.010, 0.010, 0.34, 5), pal.black);
+        leg.position.set(Math.cos(a) * 0.11, -0.70, Math.sin(a) * 0.11);
+        leg.rotation.set(Math.sin(a) * 0.55, 0, -Math.cos(a) * 0.55);
+        g.add(leg);
+      }
+      const cradle = new THREE.Mesh(new THREE.TorusGeometry(0.175, 0.012, 5, 20), pal.black);
+      cradle.rotation.x = Math.PI / 2; cradle.position.y = -0.10; g.add(cradle);
+      // 채 — 각 손에 하나
+      const stick = () => {
+        const h = new THREE.Group();
+        const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.005, 0.34, 6), pal.ivory);
+        rod.position.x = 0.17; rod.rotation.z = Math.PI / 2; h.add(rod);
+        const tip = new THREE.Mesh(new THREE.SphereGeometry(0.015, 7, 6), pal.wood);
+        tip.position.x = 0.34; h.add(tip);
+        return h;
+      };
+      hand.R = stick(); hand.L = stick();
+      return { group: g, kind: 'snare', hand };
+    }
+    case 'bassoon': {
+      // 바순 — 길게 두 번 접힌 목관. 원점은 관 가운데, +X 가 벨 쪽
+      cyl(0.028, 0.034, 1.02, pal.woodDark, 0.0, 0, 0, 0, 0, Math.PI / 2, 12);       // 앞관
+      cyl(0.026, 0.030, 0.78, pal.woodDark, -0.06, 0, -0.055, 0, 0, Math.PI / 2, 12); // 뒤관
+      sph(0.042, pal.woodDark, -0.44, 0, -0.028, 1.1, 1.5, 1.1);                     // 부트(아래 굽이)
+      cyl(0.044, 0.052, 0.20, pal.woodDark, 0.50, 0.012, 0, 0, 0, Math.PI / 2, 12);  // 벨
+      const bell = new THREE.Mesh(new THREE.TorusGeometry(0.053, 0.008, 5, 16), pal.gold);
+      bell.position.set(0.60, 0.012, 0); bell.rotation.y = Math.PI / 2; g.add(bell);
+      // 보컬(은빛 가는 관) — 입 쪽으로 살짝 휜다
+      const bocal = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.20, 6), pal.silver);
+      bocal.position.set(-0.50, 0.075, 0.02); bocal.rotation.z = 0.62; g.add(bocal);
+      // 키와 손가락 구멍
+      for (let i = 0; i < 8; i++) {
+        cyl(0.010, 0.010, 0.008, pal.silver, -0.30 + i * 0.095, 0.030, 0, 0, 0, 0, 6);
+        box(0.016, 0.006, 0.014, pal.silver, -0.30 + i * 0.095, 0.036, 0);
+      }
+      cyl(0.006, 0.006, 0.56, pal.silver, 0.06, 0.030, 0.022, 0, 0, Math.PI / 2, 5);
+      return { group: g, kind: 'wind' };
+    }
+    case 'saxophone': {
+      // 테너 색소폰 — 금빛 원추관 + 아래 굽이 + 앞으로 벌어진 벨
+      const bodyT = new THREE.Mesh(new THREE.CylinderGeometry(0.030, 0.052, 0.62, 14), pal.gold);
+      bodyT.position.set(0.06, 0, 0); bodyT.rotation.z = Math.PI / 2; g.add(bodyT);
+      const bow = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.030, 8, 16, Math.PI), pal.gold);
+      bow.position.set(-0.25, 0.0, 0); bow.rotation.set(Math.PI / 2, 0, 0); g.add(bow);
+      const bellCone = new THREE.Mesh(new THREE.CylinderGeometry(0.050, 0.088, 0.22, 16, 1, true),
+        new THREE.MeshStandardMaterial({ color: 0xd8b25c, metalness: 0.95, roughness: 0.26, side: THREE.DoubleSide }));
+      bellCone.position.set(0.43, 0.02, 0.02); bellCone.rotation.z = -Math.PI / 2; g.add(bellCone);
+      const bellRim = new THREE.Mesh(new THREE.TorusGeometry(0.088, 0.008, 5, 20), pal.gold);
+      bellRim.position.set(0.545, 0.02, 0.02); bellRim.rotation.y = Math.PI / 2; g.add(bellRim);
+      // 마우스피스 · 리드
+      cyl(0.014, 0.020, 0.11, pal.black, -0.36, 0.02, 0, 0, 0, Math.PI / 2, 8);
+      box(0.05, 0.008, 0.014, pal.reed, -0.40, 0.026, 0);
+      // 키 패드
+      for (let i = 0; i < 7; i++) {
+        cyl(0.014, 0.014, 0.010, pal.ivory, -0.14 + i * 0.072, 0.040, 0, 0, 0, 0, 8);
+      }
+      cyl(0.007, 0.007, 0.46, pal.gold, 0.06, 0.040, 0.024, 0, 0, Math.PI / 2, 5);
+      return { group: g, kind: 'wind' };
+    }
+    case 'celesta': {
+      // 첼레스타 — 작은 건반 악기. 연주자 쪽(+Z)에 건반, 뒤로 울림통
+      box(0.92, 0.34, 0.56, pal.woodDark, 0, 0.60, 0.20);         // 울림통
+      box(0.96, 0.05, 0.60, pal.woodDark, 0, 0.79, 0.20);         // 상판
+      box(0.80, 0.055, 0.20, pal.woodDark, 0, 0.74, 0.47);        // 건반대
+      box(0.78, 0.026, 0.17, pal.ivory, 0, 0.775, 0.47);          // 흰 건반
+      for (let i = 0; i < 10; i++) box(0.016, 0.022, 0.075, pal.black, -0.34 + i * 0.0755, 0.792, 0.505);
+      // 금장 장식 · 악보대
+      box(0.86, 0.02, 0.03, pal.gold, 0, 0.66, -0.06);
+      box(0.26, 0.016, 0.10, pal.woodDark, 0, 0.905, 0.54, -0.55, 0, 0);
+      box(0.24, 0.12, 0.007, pal.ivory, 0, 0.95, 0.57, -0.42, 0, 0);
+      // 다리 4개
+      [-1, 1].forEach(sx => [-1, 1].forEach(sz => {
+        cyl(0.022, 0.024, 0.44, pal.woodDark, sx * 0.38, 0.22, 0.20 + sz * 0.22, 0, 0, 0, 8);
+      }));
+      return { group: g, kind: 'celesta' };
+    }
+    case 'trombone': {
+      // 트롬본 — 고정관 + 앞뒤로 미끄러지는 슬라이드 + 나팔
+      cyl(0.014, 0.014, 0.40, pal.brass, 0.10, 0.028, 0, 0, 0, Math.PI / 2, 10);   // 위쪽 고정관
+      const bellCone = new THREE.Mesh(new THREE.CylinderGeometry(0.020, 0.080, 0.26, 14, 1, true),
+        new THREE.MeshStandardMaterial({ color: 0xc9a24a, metalness: 0.94, roughness: 0.28, side: THREE.DoubleSide }));
+      bellCone.position.set(0.42, 0.012, 0); bellCone.rotation.z = -Math.PI / 2; g.add(bellCone);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.080, 0.007, 5, 18), pal.gold);
+      rim.position.set(0.55, 0.012, 0); rim.rotation.y = Math.PI / 2; g.add(rim);
+      // 마우스피스
+      cyl(0.012, 0.016, 0.09, pal.gold, -0.34, 0.030, 0, 0, 0, Math.PI / 2, 8);
+      box(0.05, 0.013, 0.013, pal.brass, -0.30, 0.030, 0);
+      // 슬라이드 — 앞뒤로 움직이는 부분(두 관 + 크로스바)
+      const slide = new THREE.Group();
+      [0.055, -0.055].forEach(zz => {
+        const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.62, 8), pal.brass);
+        tube.position.set(-0.02, 0, zz); tube.rotation.z = Math.PI / 2; slide.add(tube);
+      });
+      const cross = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.10, 0.15), pal.gold);
+      cross.position.set(-0.32, 0, 0); slide.add(cross);
+      const brace = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.04, 0.11), pal.brass);
+      brace.position.set(0.16, 0, 0); slide.add(brace);
+      g.add(slide);
+      // 밸브(트리거) 관 — 생김새만
+      const trig = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.010, 5, 14), pal.brass);
+      trig.position.set(-0.10, 0.055, 0.02); trig.rotation.y = Math.PI / 2; g.add(trig);
+      return { group: g, kind: 'brass', slide };
     }
     /* ── 타현·건반 ── */
     case 'harp': {
@@ -603,6 +728,37 @@ const POSES = {
     L: [-0.22, 1.02, 0.24], R: [0.22, 1.02, 0.24],
     poleR: [0.48, 0.86, 0.0], poleL: [-0.50, 0.86, 0.02],
     style: 'choir',
+  },
+  /* ── v2.2 신규 5악기 자세 ── */
+  snare: {
+    at: [0, 0.74, 0.40], anchor: [0, 0, 0], dir: [1, 0, 0], roll: 0, scale: 1.0,
+    L: [-0.15, 0.99, 0.38], R: [0.15, 0.99, 0.38],
+    poleR: [0.40, 0.84, 0.04], poleL: [-0.40, 0.84, 0.04],
+    toolR: [0.02, -0.94, 0.34], toolL: [-0.02, -0.94, 0.34], style: 'snare',
+  },
+  bassoon: {
+    at: [0.12, 1.24, 0.12], anchor: [-0.52, 0.02, 0], dir: [0.30, -0.58, 0.76], roll: 0.12,
+    Rloc: [-0.18, 0.03, 0.01], Lloc: [0.14, 0.03, 0.01],
+    poleR: [0.32, 0.84, 0.02], poleL: [-0.34, 0.84, 0.06],
+    style: 'wind',
+  },
+  saxophone: {
+    at: [-0.02, 1.27, 0.12], anchor: [-0.30, 0.02, 0], dir: [0.14, -0.42, 0.90], roll: 0.10, scale: 0.96,
+    Rloc: [-0.12, 0.03, 0.01], Lloc: [0.10, 0.03, 0.01],
+    poleR: [0.32, 0.84, 0.02], poleL: [-0.34, 0.84, 0.06],
+    style: 'brass',
+  },
+  celesta: {
+    pos: [0, 0, 0], dir: [1, 0, 0], roll: 0, sit: true,
+    L: [-0.16, 0.72, 0.50], R: [0.16, 0.72, 0.50],
+    poleR: [0.40, 0.66, 0.04], poleL: [-0.40, 0.66, 0.04],
+    style: 'keys',
+  },
+  trombone: {
+    at: [0.02, 1.30, 0.15], anchor: [-0.28, 0.03, 0], dir: [0.02, -0.06, 0.99], roll: 0, scale: 0.94,
+    Lloc: [-0.16, 0.0, 0.0], Rloc: [-0.34, 0.02, 0.01],
+    poleR: [0.32, 0.86, 0.02], poleL: [-0.34, 0.86, 0.06],
+    style: 'slide',
   },
   choir: {
     at: [0, 1.09, 0.26], anchor: [0, 0, 0], dir: [1, 0, 0], roll: -0.80,

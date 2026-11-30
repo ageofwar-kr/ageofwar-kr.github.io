@@ -50,6 +50,17 @@ export const PARTS = [
     desc: '88개의 건반으로 화음의 뼈대를 세웁니다.' },
   { id: 'contrabass', name: '콘트라베이스', en: 'Contrabass', family: 'strings', emoji: '🎸', color: '#a8763f', brand: 'bass', role: 'subbass', row: 1, deg: 49, max: 5, cost: 500,
     desc: '들리지 않을 듯 깔리지만, 없으면 무대가 휑합니다.' },
+  /* ── v2.2 신규 5악기 — 볼레로에 등장하지만 없던 파트 ── */
+  { id: 'bassoon', name: '바순', en: 'Bassoon', family: 'woodwind', emoji: '🪵', color: '#c08a5a', brand: 'bassoon', role: 'lowreed', row: 1, deg: 40, max: 4, cost: 380,
+    desc: '목관의 할아버지. 낮고 너털웃음 같은 저음으로 화음의 뿌리를 받칩니다.' },
+  { id: 'trombone', name: '트롬본', en: 'Trombone', family: 'brass', emoji: '🎺', color: '#e0b25c', brand: 'trombone', role: 'slide', row: 2, deg: 26, max: 5, cost: 520,
+    desc: '슬라이드를 밀고 당기며 금관의 두께를 만듭니다. 볼레로의 크레셴도 주역.' },
+  { id: 'snare', name: '스네어 드럼', en: 'Snare Drum', family: 'percussion', emoji: '🥁', color: '#cfd6dd', brand: 'snare', role: 'snare', row: 2, deg: -6, max: 3, cost: 640,
+    desc: '작은북. 볼레로의 처음과 끝을 여는 그 유명한 16분음표 리듬을 칩니다.' },
+  { id: 'saxophone', name: '색소폰', en: 'Saxophone', family: 'woodwind', emoji: '🎷', color: '#e8c46a', brand: 'sax', role: 'sax', row: 1, deg: 34, max: 5, cost: 780,
+    desc: '금빛 몸통의 테너 색소폰. 관현악에 재즈의 온기를 얹습니다.' },
+  { id: 'celesta', name: '첼레스타', en: 'Celesta', family: 'keys', emoji: '🔔', color: '#bfe2f0', brand: 'celesta', role: 'mallet', row: 3, deg: -26, max: 2, cost: 940,
+    desc: '별빛처럼 맑은 건반. 높은 음역의 아르페지오로 무대에 반짝임을 뿌립니다.' },
   { id: 'choir', name: '합창단', en: 'Concert Choir', family: 'voice', emoji: '🎼', color: '#d8c79a', brand: 'choir', role: 'grandchoir', row: 3, max: 16, cost: 620, chorus: true,
     desc: '무대 맨 뒤 합창단석에서 긴 화음으로 홀을 감싸는 웅장한 성악 합창단. 클라이맥스에서는 선율까지 함께 부릅니다.' },
   // 병맛 스페셜
@@ -66,6 +77,8 @@ export const PARTS = [
 ];
 
 export const PART_BY_ID = Object.fromEntries(PARTS.map(p => [p.id, p]));
+/* 볼레로 악기 적층 순서에 쓰는 이름 */
+export const PART_NAME = Object.fromEntries(PARTS.map(p => [p.id, p.name]));
 
 /* ───────────── 레퍼토리 ─────────────
    mel = [스텝(16분음표), 음이름, 길이(스텝)] — 4/4 한 마디 = 16스텝, 3/4 한 마디 = 12스텝
@@ -352,9 +365,183 @@ const P = {
       [112, 'D4', 16]],
     accent: [0, 4],
   },
+
+  /* ── v2.2 신규 명곡 6곡 ────────────────────────────────────────── */
+  /* 모리스 라벨 〈볼레로〉 — v2.2 대표곡
+     3/4, 16마디 주제를 악기가 한 겹씩 쌓이며 열두 번 반복한다(실제 볼레로와 같은 구조).
+     스네어의 16분음표 리듬 위에 플루트 → 클라리넷 → 바순 → 오보에 → 트럼펫 → 색소폰 →
+     첼레스타 → 트롬본 → 호른·현악 → 피아노·팀파니 → 합창단 순으로 합류하는 전용 적층 시스템(layers).
+     주제 선율은 가장 널리 쓰이는 C장조 전사본을 그대로 옮겼다: 도-시 솔 / 라-시 도 / 레 … */
+  bolero: {
+    id: 'bolero', title: '볼레로', sub: '모리스 라벨 · 볼레로 (Boléro)', mood: '웅장', bpm: 76, beats: 3, bars: 16,
+    key: 'C major', cost: 2600, fameReq: 360,
+    chords: ['C', 'C', 'G7', 'C', 'C', 'F', 'G7', 'C', 'C', 'C', 'Am', 'C', 'F', 'G7', 'C', 'C'],
+    mel: [[0, 'C5', 8], [8, 'B4', 4],
+      [12, 'G4', 8], [20, 'A4', 4],
+      [24, 'B4', 8], [32, 'C5', 4],
+      [36, 'D5', 12],
+      [48, 'C5', 8], [56, 'B4', 4],
+      [60, 'A4', 8], [68, 'B4', 4],
+      [72, 'C5', 4], [76, 'B4', 4], [80, 'A4', 4],
+      [84, 'G4', 12],
+      [96, 'E5', 8], [104, 'D5', 4],
+      [108, 'C5', 8], [116, 'B4', 4],
+      [120, 'A4', 8], [128, 'G4', 4],
+      [132, 'F4', 12],
+      [144, 'G4', 4], [148, 'A4', 4], [152, 'B4', 4],
+      [156, 'C5', 12],
+      [168, 'D5', 8], [176, 'B4', 4],
+      [180, 'C5', 12]],
+    accent: [0, 4, 8, 12],
+    /* 적층 편성 — barsPerLayer 마디마다 한 줄씩 새 악기가 합류한다 */
+    layered: true, barsPerLayer: 4,
+    layers: [
+      { label: '스네어 드럼', parts: ['snare'] },
+      { label: '플루트', parts: ['flute'] },
+      { label: '클라리넷', parts: ['clarinet'] },
+      { label: '바순', parts: ['bassoon'] },
+      { label: '오보에', parts: ['oboe'] },
+      { label: '트럼펫', parts: ['trumpet'] },
+      { label: '색소폰', parts: ['saxophone'] },
+      { label: '첼레스타', parts: ['celesta'] },
+      { label: '트롬본', parts: ['trombone'] },
+      { label: '호른 · 현악 · 하프', parts: ['horn', 'violin', 'cello', 'contrabass', 'harp'] },
+      { label: '피아노 · 팀파니', parts: ['piano', 'timpani'] },
+      { label: '합창단', parts: ['choir'] },
+      { label: '앵콜 — 병맛 스페셜', parts: ['chicken', 'potlid', 'triangle', 'recorder', 'fanchoir'] },
+    ],
+  },
+  /* 안토닌 드보르자크 〈신세계 교향곡〉 4악장 — Allegro con fuoco, 호른·트럼펫의 주제 (마단조) */
+  dvorak: {
+    id: 'dvorak', title: '신세계 교향곡 · 4악장', sub: '드보르자크 교향곡 9번 Op.95 · 4악장 알레그로 콘 푸오코', mood: '열정', bpm: 132, beats: 4, bars: 8,
+    key: 'E minor', cost: 2200, fameReq: 320,
+    chords: ['Em', 'Em', 'G', 'Em', 'C', 'G', 'B7', 'Em'],
+    mel: [[0, 'E4', 4], [4, 'G4', 4], [8, 'A4', 4], [12, 'B4', 4],
+      [16, 'B4', 6], [22, 'A4', 2], [24, 'G4', 4], [28, 'E4', 4],
+      [32, 'D4', 4], [36, 'E4', 4], [40, 'G4', 4], [44, 'A4', 4],
+      [48, 'B4', 8], [56, 'A4', 4], [60, 'G4', 4],
+      [64, 'E5', 6], [70, 'D5', 2], [72, 'B4', 4], [76, 'A4', 4],
+      [80, 'G4', 4], [84, 'A4', 4], [88, 'B4', 4], [92, 'D5', 4],
+      [96, 'E5', 8], [104, 'D5', 4], [108, 'B4', 4],
+      [112, 'B4', 16]],
+    accent: [0, 2, 4, 6],
+  },
+  /* 비발디 〈사계 · 겨울〉 1악장 — 얼음과 추위를 표현한 16분음표 트레몰로 (바단조) */
+  winter: {
+    id: 'winter', title: '사계 · 겨울', sub: '비발디 사계 · 1악장 알레그로 논 몰토', mood: '냉엽', bpm: 138, beats: 4, bars: 8,
+    key: 'F minor', cost: 1900, fameReq: 275,
+    chords: ['Fm', 'Fm', 'Fm', 'Db', 'Fm', 'Bbm', 'C7', 'Fm'],
+    mel: [[0, 'F5', 1], [1, 'F5', 1], [2, 'F5', 1], [3, 'F5', 1], [4, 'F5', 1], [5, 'F5', 1], [6, 'F5', 1], [7, 'F5', 1],
+      [8, 'F5', 1], [9, 'F5', 1], [10, 'F5', 1], [11, 'F5', 1], [12, 'F5', 1], [13, 'F5', 1], [14, 'F5', 1], [15, 'F5', 1],
+      [16, 'F5', 1], [17, 'F5', 1], [18, 'F5', 1], [19, 'F5', 1], [20, 'F5', 1], [21, 'F5', 1], [22, 'F5', 1], [23, 'F5', 1],
+      [24, 'Eb5', 2], [26, 'D5', 2], [28, 'C5', 2], [30, 'B4', 2],
+      [32, 'F5', 1], [33, 'F5', 1], [34, 'F5', 1], [35, 'F5', 1], [36, 'F5', 1], [37, 'F5', 1], [38, 'F5', 1], [39, 'F5', 1],
+      [40, 'F5', 1], [41, 'F5', 1], [42, 'F5', 1], [43, 'F5', 1], [44, 'F5', 1], [45, 'F5', 1], [46, 'F5', 1], [47, 'F5', 1],
+      [48, 'Ab5', 4], [52, 'G5', 4], [56, 'F5', 4], [60, 'E5', 4],
+      [64, 'F5', 1], [65, 'F5', 1], [66, 'F5', 1], [67, 'F5', 1], [68, 'F5', 1], [69, 'F5', 1], [70, 'F5', 1], [71, 'F5', 1],
+      [72, 'F5', 1], [73, 'F5', 1], [74, 'F5', 1], [75, 'F5', 1], [76, 'F5', 1], [77, 'F5', 1], [78, 'F5', 1], [79, 'F5', 1],
+      [80, 'Eb5', 4], [84, 'D5', 4], [88, 'C5', 4], [92, 'Db5', 4],
+      [96, 'C5', 8], [104, 'B4', 4], [108, 'C5', 4],
+      [112, 'F4', 16]],
+    accent: [0, 4, 8, 12],
+  },
+  /* 에드바르드 그리그 〈산왕의 궁전에서〉 Op.46 — 페르 귄트 모음곡 1번 4곡 (나단조) */
+  mountainking: {
+    id: 'mountainking', title: '산왕의 궁전에서', sub: '그리그 · 페르 귄트 모음곡 Op.46', mood: '음산', bpm: 126, beats: 4, bars: 8,
+    key: 'B minor', cost: 1650, fameReq: 240,
+    chords: ['Bm', 'Bm', 'Em', 'Bm', 'G', 'Em', 'F#7', 'Bm'],
+    mel: [[0, 'B3', 2], [2, 'C#4', 2], [4, 'D4', 2], [6, 'E4', 2], [8, 'D4', 2], [10, 'B3', 2], [12, 'D4', 4],
+      [16, 'E4', 2], [18, 'F#4', 2], [20, 'G4', 2], [22, 'E4', 2], [24, 'F#4', 2], [26, 'D4', 2], [28, 'F#4', 4],
+      [32, 'B4', 2], [34, 'A4', 2], [36, 'G4', 2], [38, 'F#4', 2], [40, 'G4', 2], [42, 'E4', 2], [44, 'G4', 4],
+      [48, 'F#4', 2], [50, 'E4', 2], [52, 'D4', 2], [54, 'C#4', 2], [56, 'D4', 2], [58, 'B3', 2], [60, 'C#4', 4],
+      [64, 'B4', 2], [66, 'C#5', 2], [68, 'D5', 2], [70, 'E5', 2], [72, 'D5', 2], [74, 'B4', 2], [76, 'D5', 4],
+      [80, 'E5', 2], [82, 'F#5', 2], [84, 'G5', 2], [86, 'E5', 2], [88, 'F#5', 2], [90, 'D5', 2], [92, 'F#5', 4],
+      [96, 'B5', 2], [98, 'A5', 2], [100, 'G5', 2], [102, 'F#5', 2], [104, 'G5', 2], [106, 'E5', 2], [108, 'G5', 4],
+      [112, 'F#5', 4], [116, 'D5', 4], [120, 'B4', 8]],
+    accent: [0, 2, 4, 6],
+  },
+  /* 브람스 〈헝가리 무곡 5번〉 — 피살단조 2/4 알레그로. "파# 파# 미# 파# 솔# 라…" */
+  hungarian5: {
+    id: 'hungarian5', title: '헝가리 무곡 5번', sub: '브람스 · 헝가리 무곡 WoO 1 No.5', mood: '격정', bpm: 152, beats: 2, bars: 16,
+    key: 'F# minor', cost: 1450, fameReq: 205,
+    chords: ['F#m', 'C#7', 'F#m', 'F#m', 'D', 'A', 'C#7', 'F#m',
+      'F#m', 'C#7', 'F#m', 'F#m', 'D', 'A', 'C#7', 'F#m'],
+    mel: [[0, 'F#5', 2], [2, 'E#5', 2], [4, 'F#5', 2], [6, 'G#5', 2],
+      [8, 'A5', 4], [12, 'G#5', 2], [14, 'F#5', 2],
+      [16, 'E#5', 2], [18, 'F#5', 2], [20, 'G#5', 2], [22, 'A5', 2],
+      [24, 'B5', 8],
+      [32, 'A5', 2], [34, 'G#5', 2], [36, 'F#5', 2], [38, 'E#5', 2],
+      [40, 'F#5', 4], [44, 'C#5', 4],
+      [48, 'D5', 2], [50, 'E5', 2], [52, 'F#5', 2], [54, 'G#5', 2],
+      [56, 'F#5', 8],
+      [64, 'F#5', 2], [66, 'E#5', 2], [68, 'F#5', 2], [70, 'G#5', 2],
+      [72, 'A5', 2], [74, 'B5', 2], [76, 'C#6', 2], [78, 'B5', 2],
+      [80, 'A5', 4], [84, 'F#5', 2], [86, 'E#5', 2],
+      [88, 'F#5', 8],
+      [96, 'A5', 2], [98, 'B5', 2], [100, 'C#6', 2], [102, 'A5', 2],
+      [104, 'B5', 4], [108, 'G#5', 4],
+      [112, 'F#5', 2], [114, 'E5', 2], [116, 'D5', 2], [118, 'C#5', 2],
+      [120, 'B4', 8]],
+    accent: [0, 4, 8, 12],
+  },
+  /* 자크 오펜바흐 〈지옥의 오르페우스〉 서곡 — 캉캉(지옥의 갤롭) 라장조 2/4 */
+  cancan: {
+    id: 'cancan', title: '천국과 지옥 서곡 · 캉캉', sub: '오펜바흐 · 지옥의 오르페우스 서곡 (갤롭)', mood: '환희', bpm: 156, beats: 2, bars: 16,
+    key: 'D major', cost: 1300, fameReq: 185,
+    chords: ['D', 'D', 'G', 'D', 'A7', 'D', 'D', 'D', 'D', 'D', 'G', 'D', 'A7', 'D', 'D', 'D'],
+    mel: [[0, 'A5', 2], [2, 'A5', 2], [4, 'G5', 2], [6, 'F#5', 2],
+      [8, 'E5', 2], [10, 'F#5', 2], [12, 'G5', 2], [14, 'A5', 2],
+      [16, 'D5', 4], [20, 'F#5', 2], [22, 'A5', 2],
+      [24, 'D6', 8],
+      [32, 'C#6', 2], [34, 'C#6', 2], [36, 'B5', 2], [38, 'A5', 2],
+      [40, 'G5', 2], [42, 'A5', 2], [44, 'B5', 2], [46, 'C#6', 2],
+      [48, 'D6', 4], [52, 'A5', 4],
+      [56, 'D6', 8],
+      [64, 'A5', 2], [66, 'A5', 2], [68, 'B5', 2], [70, 'C#6', 2],
+      [72, 'D6', 2], [74, 'C#6', 2], [76, 'B5', 2], [78, 'A5', 2],
+      [80, 'G5', 2], [82, 'F#5', 2], [84, 'E5', 2], [86, 'G5', 2],
+      [88, 'F#5', 8],
+      [96, 'F#5', 2], [98, 'G5', 2], [100, 'A5', 2], [102, 'B5', 2],
+      [104, 'C#6', 4], [108, 'A5', 4],
+      [112, 'D6', 2], [114, 'B5', 2], [116, 'G5', 2], [118, 'E5', 2],
+      [120, 'D5', 8]],
+    accent: [0, 4, 8, 12],
+  },
 };
-export const PIECES = [P.fate, P.ode, P.pompe, P.spring, P.radetzky, P.mozart, P.victory, P.carmen, P.blitz, P.canon, P.swan, P.elise, P.jeonseon, P.turca, P.canonvar];
+export const PIECES = [P.fate, P.ode, P.pompe, P.spring, P.radetzky, P.mozart, P.victory, P.carmen, P.blitz,
+  P.canon, P.swan, P.elise, P.jeonseon, P.turca, P.canonvar,
+  P.bolero, P.dvorak, P.winter, P.mountainking, P.hungarian5, P.cancan];
 export const PIECE_BY_ID = Object.fromEntries(PIECES.map(p => [p.id, p]));
+
+/* ───────────── 곡마다 실제로 연주되는 악기 편성 (v2.2) ─────────────
+   곡을 고르면 그 곡의 원곡 편성이 기본 ON 으로 적용된다.
+   (해금하지 않은 악기는 자동으로 빠지고, 언제든 ON/OFF·증원·커스텀 가능) */
+export const PIECE_CAST = {
+  fate: ['violin', 'cello', 'contrabass', 'flute', 'oboe', 'clarinet', 'bassoon', 'horn', 'trumpet', 'timpani'],
+  ode: ['violin', 'cello', 'contrabass', 'flute', 'oboe', 'clarinet', 'bassoon', 'horn', 'trumpet', 'trombone', 'timpani', 'choir'],
+  pompe: ['violin', 'cello', 'contrabass', 'flute', 'oboe', 'clarinet', 'bassoon', 'horn', 'trumpet', 'trombone', 'timpani'],
+  spring: ['violin', 'cello', 'contrabass', 'harp'],
+  radetzky: ['violin', 'cello', 'contrabass', 'flute', 'oboe', 'clarinet', 'bassoon', 'horn', 'trumpet', 'timpani', 'snare'],
+  mozart: ['violin', 'cello', 'contrabass', 'oboe', 'horn'],
+  victory: ['violin', 'cello', 'contrabass', 'flute', 'horn', 'trumpet', 'trombone', 'timpani', 'snare'],
+  carmen: ['violin', 'cello', 'contrabass', 'flute', 'oboe', 'clarinet', 'bassoon', 'horn', 'trumpet', 'trombone', 'timpani', 'snare'],
+  blitz: ['violin', 'cello', 'contrabass', 'horn', 'trumpet', 'trombone', 'timpani', 'snare'],
+  canon: ['violin', 'cello', 'contrabass', 'harp'],
+  swan: ['violin', 'cello', 'contrabass', 'flute', 'oboe', 'clarinet', 'bassoon', 'horn', 'harp'],
+  elise: ['piano'],
+  jeonseon: ['violin', 'cello', 'contrabass', 'flute', 'horn', 'trumpet', 'trombone', 'timpani', 'snare', 'choir'],
+  turca: ['piano'],
+  canonvar: ['violin', 'cello', 'contrabass', 'harp'],
+  bolero: ['snare', 'flute', 'clarinet', 'bassoon', 'oboe', 'trumpet', 'saxophone', 'celesta', 'trombone',
+    'horn', 'violin', 'cello', 'contrabass', 'harp', 'piano', 'timpani', 'choir',
+    'chicken', 'potlid', 'triangle', 'recorder', 'fanchoir'],
+  dvorak: ['violin', 'cello', 'contrabass', 'flute', 'oboe', 'clarinet', 'bassoon', 'horn', 'trumpet', 'trombone', 'timpani', 'choir'],
+  winter: ['violin', 'cello', 'contrabass', 'harp'],
+  mountainking: ['violin', 'cello', 'contrabass', 'flute', 'oboe', 'clarinet', 'bassoon', 'horn', 'trumpet', 'trombone', 'timpani'],
+  hungarian5: ['violin', 'cello', 'contrabass', 'flute', 'oboe', 'clarinet', 'bassoon', 'horn', 'trumpet', 'timpani'],
+  cancan: ['violin', 'cello', 'contrabass', 'flute', 'oboe', 'clarinet', 'bassoon', 'horn', 'trumpet', 'trombone', 'timpani', 'snare'],
+};
+PIECES.forEach(p => { p.cast = PIECE_CAST[p.id] || []; });
 
 /* ───────────── 콘서트홀 등급 ─────────────
    · look.style: 'classic'(벨벳·금장 오페라하우스) | 'modern'(다크 차콜·대리석·다크 우드)
@@ -377,4 +564,5 @@ export const ROLE_LABEL = {
   melody: '선율', harmony: '화음', bass: '저음', subbass: '저음', arp: '아르페지오',
   chordal: '화음', rhythm: '리듬', fanfare: '팡파르', squeak: '삑삑 선율', clang: '금속 타격',
   ting: '딩', cracks: '삑사리 선율', choir: '아아아 합창', grandchoir: '합창',
+  snare: '군고 리듬', lowreed: '저음 목관', sax: '테너 화음', mallet: '반짝 건반', slide: '금관 화음',
 };
