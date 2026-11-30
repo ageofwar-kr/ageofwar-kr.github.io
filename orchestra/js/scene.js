@@ -1,9 +1,9 @@
-/* ===== 그랜드 오케스트라 v2.0 — scene.js =====
+/* ===== 그랜드 오케스트라 v2.1 — scene.js =====
    Three.js 콘서트홀 · 넓은 직사각 계단식 본 무대 + 가운데 둥근 돌출 무대 ·
    무대 앞 통로로 분리된 직사각 객석 · 3D 단원 · 조명/이펙트 · 카메라 */
-import * as THREE from './three.module.js?v=2.3';
-import { PART_BY_ID, PARTS } from './data.js?v=2.3';
-import { makePalette, buildCharacter } from './model.js?v=2.3';
+import * as THREE from './three.module.js?v=2.4';
+import { PART_BY_ID, PARTS } from './data.js?v=2.4';
+import { makePalette, buildCharacter } from './model.js?v=2.4';
 
 const D2R = Math.PI / 180;
 const _q = new THREE.Quaternion();
@@ -1374,22 +1374,22 @@ export class Stage {
         const bp = this.maestroPeriod || 0.62;
         switch (c.style) {
           case 'bow': {
-            // 현악기 — 활이 현 위에서 미끄러진다(활은 악기에 붙어 있어 몸통을 뚫지 않는다).
+            // 현악기 — 활이 현을 '가로질러' 왔다갔다 긋는다.
+            // 활은 악기에 붙어 있어 몸통을 뚫지 않고, 이동 축은 활의 길이 방향(악기 로컬 ±Y).
             const stroke = Math.sin(t * (Math.PI / (bp * 1.9)) + ph);
             const bowLift = Math.sin(t * (Math.PI / (bp * 3.8)) + ph * 1.7);
             if (c.inst && c.inst.bow) {
               const bw = c.inst.bow;
-              bw.position.x = (bw.userData.bx0 || 0) + stroke * 0.072;
+              if (c.inst.bowStroke) c.inst.bowStroke(stroke);
+              else bw.position.y = (bw.userData.by0 || 0) + stroke * 0.10;
+              // 활 자체는 아주 조금만 돌려 긋는 결을 준다(축 이동을 해치지 않을 만큼만)
               bw.quaternion.copy(bw.userData.q0 || bw.quaternion)
-                .multiply(_q.setFromEuler(_e.set(0, 0, stroke * 0.010 + bowLift * 0.004)));
+                .multiply(_q.setFromEuler(_e.set(stroke * 0.008, 0, stroke * 0.004 + bowLift * 0.003)));
             }
-            // 활을 쥔 오른팔은 손잡이를 따라 아주 작게만 움직인다
-            bx = stroke * 0.020 * (0.6 + pul);
-            by = stroke * 0.012;
-            bz = stroke * 0.008;
+            // 오른팔은 활 손잡이를 따라 IK로 이미 같이 움직인다 — 여기서는 어깨의 결만
             ax = Math.sin(t * 1.3 + ph) * 0.025;
-            c.body.rotation.z = Math.sin(t * 0.9 + ph) * 0.03 + stroke * 0.012;
-            c.body.rotation.y = Math.sin(t * 0.42 + ph) * 0.035;
+            c.body.rotation.z = Math.sin(t * 0.9 + ph) * 0.03 + stroke * 0.010;
+            c.body.rotation.y = Math.sin(t * 0.42 + ph) * 0.035 + stroke * 0.020;
             c.head.rotation.y = Math.sin(t * 0.37 + ph) * 0.05 + stroke * 0.02;
             break;
           }

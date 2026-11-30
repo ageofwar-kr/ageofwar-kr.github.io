@@ -1,4 +1,4 @@
-/* ===== 그랜드 오케스트라 v1.7 — 단원/지휘자 모델 =====
+/* ===== 그랜드 오케스트라 v2.1 — 단원/지휘자 모델 =====
    · 악기는 몸통 앞쪽 '실제 연주 위치'에 놓고, 두 관절 팔 IK로 손이 악기를 잡는다.
    · 손에 쥐는 도구(활·채·지휘봉)는 손 본에 붙여 팔을 따라 자연스럽게 움직인다.
    · 얼굴은 머리 구체 텍스처로 처리해 드로우콜을 늘리지 않는다.
@@ -7,13 +7,14 @@
    · 자세(POSES)는 'at'(몸 기준 목표점) + 'anchor'(악기 로컬 기준점)로 악기를 붙이고,
      손은 'Lloc/Rloc'(악기 로컬 좌표)로 악기 위에 정확히 얹는다.
 */
-import * as THREE from './three.module.js?v=2.3';
-import { PART_BY_ID } from './data.js?v=2.3';
+import * as THREE from './three.module.js?v=2.4';
+import { PART_BY_ID } from './data.js?v=2.4';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const D2R = Math.PI / 180;
 const DOWN = new THREE.Vector3(0, -1, 0);
 const XAXIS = new THREE.Vector3(1, 0, 0);
+const _bs = new THREE.Vector3();   // 활 스트로크 손 목표점 계산용
 
 /* ── 재질 팔레트 ── */
 export function makePalette() {
@@ -192,7 +193,7 @@ function buildInstrument(partId, pal) {
       hair.position.set(0.15, -0.020, 0); bowGrp.add(hair);
       const frog = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.030, 0.020), pal.black);
       frog.position.set(-0.062, -0.010, 0); bowGrp.add(frog);
-      return { group: g, kind: 'violin', hand, bow: bowGrp, bowGrip: 0.10, stringZ: 0.040 };
+      return { group: g, kind: 'violin', hand, bow: bowGrp, bowGrip: 0.10, stringZ: 0.040, bowStrokeAmp: 0.105 };
     }
     case 'cello': {
       bodyShape(0.70, 0.135, pal.wood);
@@ -213,7 +214,7 @@ function buildInstrument(partId, pal) {
       hairB.position.set(0.19, -0.024, 0); bowGrp.add(hairB);
       const frogB = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.032, 0.022), pal.black);
       frogB.position.set(-0.10, -0.012, 0); bowGrp.add(frogB);
-      return { group: g, kind: 'cello', hand, bow: bowGrp, bowGrip: 0.13, stringZ: 0.050 };
+      return { group: g, kind: 'cello', hand, bow: bowGrp, bowGrip: 0.13, stringZ: 0.050, bowStrokeAmp: 0.100 };
     }
     case 'contrabass': {
       bodyShape(0.90, 0.165, pal.woodDark);
@@ -230,7 +231,7 @@ function buildInstrument(partId, pal) {
       hairC.position.set(0.17, -0.024, 0); bowGrp.add(hairC);
       const frogC = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.032, 0.022), pal.black);
       frogC.position.set(-0.08, -0.012, 0); bowGrp.add(frogC);
-      return { group: g, kind: 'cello', hand, bow: bowGrp, bowGrip: 0.11, stringZ: 0.058 };
+      return { group: g, kind: 'cello', hand, bow: bowGrp, bowGrip: 0.11, stringZ: 0.058, bowStrokeAmp: 0.100 };
     }
     /* ── 목관 ── */
     case 'flute': {
@@ -977,7 +978,7 @@ export function buildCharacter(partId, pal, variant, opts = {}) {
     const bq = new THREE.Quaternion().setFromRotationMatrix(basis);
     inst.bow.quaternion.copy(bq);
     inst.bow.position.set(0, 0, sz - 0.010);
-    inst.bow.userData.bx0 = 0;
+    inst.bow.userData.by0 = 0;
     inst.bow.userData.q0 = bq.clone();
     inst.group.add(inst.bow);
     L.copy(pick.p); L.y += sitUp;      // 오른손은 활 손잡이(프로크)에
@@ -993,6 +994,20 @@ export function buildCharacter(partId, pal, variant, opts = {}) {
   if (inst.hand) {
     if (pose.toolR && inst.hand.R) aimTool(inst.hand.R, foreR, pose.toolR);
     if (pose.toolL && inst.hand.L) aimTool(inst.hand.L, foreL, pose.toolL);
+  }
+
+  // 활 스트로크 — 활의 길이 방향(악기 로컬 ±Y = 현을 가로지르는 방향)으로 활을 미끄러뜨린다.
+  // (예전엔 악기 로컬 X — 현을 따라 위아래 — 로 움직여 활이 '걸레질'을 했다)
+  // 활을 쥔 오른손도 손잡이를 따라 같이 당기고 밀도록, 같은 방향으로 IK 목표점을 옮겨 다시 잡는다.
+  if (inst.bow) {
+    const bowDirBody = new THREE.Vector3(0, 1, 0).applyQuaternion(q).normalize();
+    const gripBase = L.clone();
+    const ampLocal = inst.bowStrokeAmp || 0.10;
+    inst.bowStroke = (s) => {
+      inst.bow.position.y = (inst.bow.userData.by0 || 0) + s * ampLocal;
+      ikArm(armL, foreL, ARM_L1, ARM_L2,
+        _bs.copy(gripBase).addScaledVector(bowDirBody, s * ampLocal * sc), poleL);
+    };
   }
 
   // 악보대 (일부 파트만, 낮게·작게) — 합창단은 악보를 손에 들고 부르므로 제외
