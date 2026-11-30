@@ -949,7 +949,7 @@ export class Stage {
         c.root.position.set(s.x, s.y, s.z);
         const dx = 0 - s.x, dz = CONDUCTOR_Z - s.z;
         c.root.rotation.y = Math.atan2(dx, dz);
-        const sc = def.id === 'piano' ? 1.06 : (def.id === 'celesta' ? 1.10 : (def.chorus ? 1.16 : 1.24));
+        const sc = def.id === 'piano' ? 0.90 : (def.id === 'celesta' ? 1.10 : (def.chorus ? 1.16 : 1.24));
         c.root.scale.setScalar(sc);
         c.homeX = s.x; c.homeZ = s.z; c.homeY = s.y;
       });

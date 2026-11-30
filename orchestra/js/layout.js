@@ -52,7 +52,9 @@ const SLOT = {
   harp: [0, 1.55, 0], violin: [0, 0.98, 1], cello: [0, 1.04, 2],
   flute: [1, 0.92, 0], oboe: [1, 0.88, 1], clarinet: [1, 0.92, 2], bassoon: [1, 1.18, 3], recorder: [1, 0.86, 4],
   contrabass: [2, 1.06, 0], horn: [2, 1.00, 1], trumpet: [2, 0.98, 2], trombone: [2, 1.10, 3], saxophone: [2, 0.96, 4],
-  celesta: [3, 2.30, 0], timpani: [3, 1.32, 1], snare: [3, 1.20, 2], piano: [4, 2.90, 0],
+  celesta: [3, 2.30, 0], timpani: [3, 1.32, 1], snare: [3, 1.20, 2],
+  /* 피아노는 꼬리(1.45m)가 뒤 계단에 파묻히지 않도록 맨 뒤 단의 앞쪽으로 당겨 놓는다 */
+  piano: [4, 2.90, 0, -0.74],
   chicken: [4, 0.92, 1], potlid: [4, 1.02, 2], triangle: [4, 0.84, 3], fanchoir: [4, 1.06, 4],
 };
 
@@ -66,7 +68,7 @@ const PART_BOX = {
   recorder: { w: 0.34, d: 0.30, dz: 0.12 }, saxophone: { w: 0.44, d: 0.34, dz: 0.16 },
   horn: { w: 0.44, d: 0.34, dz: 0.14 }, trumpet: { w: 0.44, d: 0.34, dz: 0.16 },
   trombone: { w: 0.52, d: 0.36, dz: 0.18 },
-  piano: { w: 0.78, d: 0.95, dz: 0.92 }, celesta: { w: 0.52, d: 0.50, dz: 0.36 },
+  piano: { w: 0.74, d: 0.72, dz: 0.10 }, celesta: { w: 0.52, d: 0.50, dz: 0.36 },
   timpani: { w: 0.62, d: 0.46, dz: 0.22 }, snare: { w: 0.46, d: 0.40, dz: 0.22 },
   choir: { w: 0.32, d: 0.30, dz: 0.10 },
   chicken: { w: 0.40, d: 0.36, dz: 0.14 }, potlid: { w: 0.44, d: 0.36, dz: 0.14 },
@@ -135,7 +137,8 @@ export function computeLayout(list, opts = {}) {
         const px = x + (i + 0.5) * q.w;
         // 가장자리로 갈수록 아주 살짝 뒤로 — 자연스러운 부채꼴 오케스트라 배치
         const zoff = Math.min(0.35, Math.abs(px) * 0.026);
-        pos.push({ x: px, y: tier.y, z: tier.z + zoff, ang: 0, ring: t });
+        const dz = (SLOT[q.id] && SLOT[q.id][3]) || 0;
+        pos.push({ x: px, y: tier.y, z: tier.z + zoff + dz, ang: 0, ring: t });
       }
       out.set(q.id, pos);
       x += q.members * q.w + PART_GAP;
