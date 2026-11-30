@@ -1005,8 +1005,8 @@ export function buildCharacter(partId, pal, variant, opts = {}) {
     const ampLocal = inst.bowStrokeAmp || 0.10;
     inst.bowStroke = (s) => {
       inst.bow.position.y = (inst.bow.userData.by0 || 0) + s * ampLocal;
-      ikArm(armL, foreL, ARM_L1, ARM_L2,
-        _bs.copy(gripBase).addScaledVector(bowDirBody, s * ampLocal * sc), poleL);
+      _bs.copy(gripBase).addScaledVector(bowDirBody, s * ampLocal * sc);
+      ikArm(armL, foreL, ARM_L1, ARM_L2, _bs, poleL);
     };
   }
 
