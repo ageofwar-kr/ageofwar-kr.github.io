@@ -513,7 +513,7 @@ export class Stage {
     const R = 1.15 + level * 0.18;
     const ball = new THREE.Mesh(new THREE.SphereGeometry(R, 22, 16),
       new THREE.MeshStandardMaterial({ color: 0xdfe6f2, metalness: 1.0, roughness: 0.09, envMapIntensity: 1.6, emissive: 0x3a4a6a, emissiveIntensity: 0.55 }));
-    ball.position.set(0, 9.0 + level * 0.25, -4.6);
+    ball.position.set(-4.2, 9.4 + level * 0.25, -4.6);
     grp.add(ball);
     // 거울 조각 — 작은 판을 구 표면에 흩어 놓아 반짝임을 만든다
     const facets = 130;
@@ -532,7 +532,7 @@ export class Stage {
     inst.position.copy(ball.position);
     grp.add(inst);
     const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.2, 6), new THREE.MeshStandardMaterial({ color: 0x9aa2b2, metalness: 0.9, roughness: 0.3 }));
-    stem.position.set(0, 10.9 + level * 0.25, -4.6); grp.add(stem);
+    stem.position.set(-4.2, 11.3 + level * 0.25, -4.6); grp.add(stem);
     G.add(grp);
     this.mirrorBall = grp; this.mirrorBallMesh = ball; this.mirrorFacets = inst;
     // 미러볼이 뿌리는 반짝이는 점 조명
@@ -578,11 +578,17 @@ export class Stage {
     }
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
     (this.hallTex || (this.hallTex = [])).push(tex);
-    const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+    const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.FrontSide });
+    const geo = new THREE.PlaneGeometry(w, h);
+    const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set(pos[0], pos[1], pos[2]);
     mesh.rotation.y = rotY;
     this.hallGroup.add(mesh);
+    // 반대쪽에서 볼 때도 글자가 뒤집혀 보이지 않게 뒤판을 하나 더 (앞면만 그리므로 한 장만 보인다)
+    const back = new THREE.Mesh(geo, mat);
+    back.position.copy(mesh.position);
+    back.rotation.y = rotY + Math.PI;
+    this.hallGroup.add(back);
     return mesh;
   }
 
