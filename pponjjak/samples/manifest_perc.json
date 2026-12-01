@@ -1,0 +1,200 @@
+[
+ {
+  "kit": "drums",
+  "m": 36,
+  "f": "kick",
+  "dur": 0.6,
+  "peak": 0.95,
+  "rms": 0.1262,
+  "kb": 12.8
+ },
+ {
+  "kit": "drums",
+  "m": 38,
+  "f": "snare",
+  "dur": 0.45,
+  "peak": 0.9,
+  "rms": 0.0855,
+  "kb": 10.2
+ },
+ {
+  "kit": "drums",
+  "m": 39,
+  "f": "clap",
+  "dur": 0.1,
+  "peak": 0.527,
+  "rms": 0.0444,
+  "kb": 3.1
+ },
+ {
+  "kit": "drums",
+  "m": 42,
+  "f": "hihat",
+  "dur": 0.16,
+  "peak": 0.62,
+  "rms": 0.0844,
+  "kb": 4.6
+ },
+ {
+  "kit": "drums",
+  "m": 45,
+  "f": "tom",
+  "dur": 0.45,
+  "peak": 0.88,
+  "rms": 0.0783,
+  "kb": 10.2
+ },
+ {
+  "kit": "drums",
+  "m": 46,
+  "f": "openhat",
+  "dur": 0.55,
+  "peak": 0.6,
+  "rms": 0.0455,
+  "kb": 12.2
+ },
+ {
+  "kit": "drums",
+  "m": 49,
+  "f": "crash",
+  "dur": 1.1,
+  "peak": 0.78,
+  "rms": 0.0632,
+  "kb": 23.0
+ },
+ {
+  "kit": "perc",
+  "m": 60,
+  "f": "conga_low",
+  "dur": 0.4,
+  "peak": 0.743,
+  "rms": 0.0708,
+  "kb": 9.2
+ },
+ {
+  "kit": "perc",
+  "m": 62,
+  "f": "conga_high",
+  "dur": 0.35,
+  "peak": 0.82,
+  "rms": 0.032,
+  "kb": 8.2
+ },
+ {
+  "kit": "perc",
+  "m": 64,
+  "f": "cowbell",
+  "dur": 0.55,
+  "peak": 0.74,
+  "rms": 0.0434,
+  "kb": 12.2
+ },
+ {
+  "kit": "perc",
+  "m": 72,
+  "f": "castanet",
+  "dur": 0.09,
+  "peak": 0.8,
+  "rms": 0.0882,
+  "kb": 3.1
+ },
+ {
+  "kit": "tamb",
+  "m": 60,
+  "f": "hit",
+  "dur": 0.3,
+  "peak": 0.82,
+  "rms": 0.128,
+  "kb": 7.1
+ },
+ {
+  "kit": "tamb",
+  "m": 61,
+  "f": "shake",
+  "dur": 0.22,
+  "peak": 0.66,
+  "rms": 0.0954,
+  "kb": 5.6
+ },
+ {
+  "kit": "tamb",
+  "m": 62,
+  "f": "roll",
+  "dur": 0.45,
+  "peak": 0.7,
+  "rms": 0.0892,
+  "kb": 10.2
+ },
+ {
+  "kit": "kkwang",
+  "m": 84,
+  "f": "kkwang",
+  "dur": 0.42,
+  "peak": 0.84,
+  "rms": 0.0657,
+  "kb": 9.7
+ },
+ {
+  "kit": "kkwang",
+  "m": 85,
+  "f": "gong",
+  "dur": 1.4,
+  "peak": 0.92,
+  "rms": 0.2293,
+  "kb": 28.6
+ },
+ {
+  "kit": "janggu",
+  "m": 60,
+  "f": "low_open",
+  "dur": 0.55,
+  "peak": 0.9,
+  "rms": 0.0815,
+  "kb": 12.2
+ },
+ {
+  "kit": "janggu",
+  "m": 62,
+  "f": "high_open",
+  "dur": 0.4,
+  "peak": 0.84,
+  "rms": 0.083,
+  "kb": 9.2
+ },
+ {
+  "kit": "janggu",
+  "m": 64,
+  "f": "low_mute",
+  "dur": 0.35,
+  "peak": 0.88,
+  "rms": 0.0613,
+  "kb": 8.2
+ },
+ {
+  "kit": "janggu",
+  "m": 65,
+  "f": "high_mute",
+  "dur": 0.3,
+  "peak": 0.8,
+  "rms": 0.0657,
+  "kb": 7.1
+ },
+ {
+  "kit": "buk",
+  "m": 48,
+  "f": "big",
+  "dur": 0.85,
+  "peak": 0.97,
+  "rms": 0.115,
+  "kb": 17.9
+ },
+ {
+  "kit": "buk",
+  "m": 50,
+  "f": "muted",
+  "dur": 0.55,
+  "peak": 0.92,
+  "rms": 0.1191,
+  "kb": 12.2
+ }
+]
