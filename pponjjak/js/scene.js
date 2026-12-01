@@ -510,10 +510,10 @@ export class Stage {
   /* 회전 미러볼 */
   _mirrorBall(level, look, G) {
     const grp = new THREE.Group();
-    const R = 0.95 + level * 0.18;
+    const R = 1.15 + level * 0.18;
     const ball = new THREE.Mesh(new THREE.SphereGeometry(R, 22, 16),
-      new THREE.MeshStandardMaterial({ color: 0xdfe6f2, metalness: 1.0, roughness: 0.09, envMapIntensity: 1.6 }));
-    ball.position.set(0, 11.0 + level * 0.2, -5.4);
+      new THREE.MeshStandardMaterial({ color: 0xdfe6f2, metalness: 1.0, roughness: 0.09, envMapIntensity: 1.6, emissive: 0x3a4a6a, emissiveIntensity: 0.55 }));
+    ball.position.set(0, 9.0 + level * 0.25, -4.6);
     grp.add(ball);
     // 거울 조각 — 작은 판을 구 표면에 흩어 놓아 반짝임을 만든다
     const facets = 130;
@@ -532,7 +532,7 @@ export class Stage {
     inst.position.copy(ball.position);
     grp.add(inst);
     const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.2, 6), new THREE.MeshStandardMaterial({ color: 0x9aa2b2, metalness: 0.9, roughness: 0.3 }));
-    stem.position.set(0, 12.8 + level * 0.2, -5.4); grp.add(stem);
+    stem.position.set(0, 10.9 + level * 0.25, -4.6); grp.add(stem);
     G.add(grp);
     this.mirrorBall = grp; this.mirrorBallMesh = ball; this.mirrorFacets = inst;
     // 미러볼이 뿌리는 반짝이는 점 조명
@@ -1359,15 +1359,27 @@ export class Stage {
     let dist = 0;
     const P = (x, y, z) => new THREE.Vector3(x, y, z);
     if (kind === 'audience') {
-      // 객석 뒤쪽에서 — 무대 전체 + 돌출 무대 위 지휘자 + 앞쪽 객석
-      T.set(0, 2.6, -9.8);
+      // 객석 뒤쪽에서 — 지금 무대에 올라온 단원 폭에 맞춰 화면을 잡는다.
+      // (처음 10명일 때는 가까이, 단원이 늘면 자동으로 물러난다)
+      let ext = 0;
+      this.parts.forEach(e => e.chars.forEach(c => {
+        if (c.root.visible !== false && c.homeX != null) ext = Math.max(ext, Math.abs(c.homeX));
+      }));
+      const halfW = clamp(ext + 4.5, 7.5, STAGE.halfW);
+      T.set(0, 2.4, -9.8);
       dir.set(0, 0.45, -0.89).normalize();
       const pts = [
-        P(-STAGE.halfW - 0.4, 0.3, STAGE.front), P(STAGE.halfW + 0.4, 0.3, STAGE.front),
-        P(-STAGE.halfW - 0.4, 0.3, STAGE.back), P(STAGE.halfW + 0.4, 0.3, STAGE.back),
-        P(0, 5.5, -1.9), P(-3.6, 2.2, CONDUCTOR_Z), P(3.6, 2.2, CONDUCTOR_Z),
-        P(-11.4, 0.1, -17.0), P(11.4, 0.1, -17.0),
+        P(-halfW, 0.3, STAGE.front), P(halfW, 0.3, STAGE.front),
+        P(-halfW, 0.3, STAGE.back), P(halfW, 0.3, STAGE.back),
+        P(0, 8.9, -1.6), P(-3.2, 2.2, CONDUCTOR_Z), P(3.2, 2.2, CONDUCTOR_Z),
+        P(-Math.min(halfW, 11.4), 0.1, -17.0), P(Math.min(halfW, 11.4), 0.1, -17.0),
       ];
+      // 회전 미러볼도 화면 안에 (뽕짝 쇼의 상징)
+      if (this.mirrorBallMesh) {
+        const bp = new THREE.Vector3();
+        this.mirrorBallMesh.getWorldPosition(bp);
+        pts.push(bp.clone().add(new THREE.Vector3(0, 0.75, 0)));
+      }
       dist = this._fitPoints(pts, T, dir, 0.985);
     } else if (kind === 'over') {
       // 조감 — 4단 + 합창단석 + 지휘자 + 객석 앞줄까지 한눈에
