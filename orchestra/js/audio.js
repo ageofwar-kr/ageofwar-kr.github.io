@@ -12,8 +12,8 @@
    · 선율 보호: 동시 발음 상한에 걸리면 반주를 비켜 세우고 선율은 절대 생략하지 않는다
    · 긴 음에서 샘플이 짧아도 뚝 끊기지 않게 샘플별 크로스페이드 루프 지점을 사용
 */
-import { chordTones, noteToMidi, midiToFreq, PART_BY_ID } from './data.js?v=2.6';
-import { SAMPLE_NOTES } from './samples.js?v=2.6';
+import { chordTones, noteToMidi, midiToFreq, PART_BY_ID } from './data.js?v=2.7';
+import { SAMPLE_NOTES } from './samples.js?v=2.7';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -498,7 +498,7 @@ class SampleBank {
           const r = await fetch(`samples/${inst}/${n.f || n.n}.mp3`, { cache: 'default' });
           if (!r.ok) throw new Error('HTTP ' + r.status);
           const buf = await ctx.decodeAudioData(await r.arrayBuffer());
-          out.push({ midi: n.m, buf });
+          out.push({ midi: n.m, buf, ls: n.ls, le: n.le });
           this.stats.loaded++;
         } catch (e) {
           this.stats.failed++;
@@ -785,8 +785,10 @@ export class OrchestraAudio {
     const atk = isHarp ? 0.007 : clamp(dur * 0.12, 0.008, 0.024);
     const relTC = isHarp ? 0.34 : (isS ? clamp(0.05 + hold * 0.012, 0.05, 0.075) : clamp(0.06 + hold * 0.05, 0.07, 0.16));
     const needLoop = isS && natural < hold + over + 0.06;
-    const lp0 = (hit.ls != null ? hit.ls : 0.42) * bufDur;
-    const lp1 = (hit.le != null ? hit.le : 0.86) * bufDur;
+    // v2.4 — samples.js 의 ls·le(초)를 그대로 쓴다. 루프 길이가 파형 주기의 정수배라
+    //        디코드 지연이 있어도 이음매 위상이 어긋나지 않는다. 값이 없으면 기존 비율.
+    const lp0 = clamp(hit.ls != null ? hit.ls : 0.42 * bufDur, 0, bufDur - 0.25);
+    const lp1 = clamp(hit.le != null ? hit.le : 0.86 * bufDur, lp0 + 0.2, bufDur);
 
     for (let i = 0; i < layers; i++) {
       const src = ctx.createBufferSource();
