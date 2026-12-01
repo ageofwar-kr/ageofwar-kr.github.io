@@ -385,6 +385,8 @@ export class Stage {
     if (this.hallGroup) {
       this.scene.remove(this.hallGroup);
       this.hallGroup.traverse(o => { if (o.geometry) o.geometry.dispose(); });
+      (this.hallTex || []).forEach(t => { try { t.dispose(); } catch (e) { } });
+      this.hallTex = [];
       this.hallGroup = null;
     }
     const G = new THREE.Group(); this.hallGroup = G; this.scene.add(G);
@@ -453,6 +455,7 @@ export class Stage {
       const x = c.getContext('2d');
       for (let i = 0; i < 16; i++) { x.fillStyle = i % 2 ? '#e8dcc0' : '#c0392b'; x.fillRect(i * 16, 0, 16, 256); }
       const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+      (this.hallTex || (this.hallTex = [])).push(tex);
       tex.wrapS = THREE.RepeatWrapping; tex.repeat.set(6, 2);
       const b = new THREE.Mesh(new THREE.CylinderGeometry(15.5, 15.5, 14, 40, 1, true, -1.15, 2.3),
         new THREE.MeshStandardMaterial({ map: tex, side: THREE.BackSide, roughness: 0.9 }));
@@ -574,6 +577,7 @@ export class Stage {
       x.fillText(sub, c.width / 2, c.height * 0.78);
     }
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+    (this.hallTex || (this.hallTex = [])).push(tex);
     const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
     mesh.position.set(pos[0], pos[1], pos[2]);
@@ -721,6 +725,7 @@ export class Stage {
     x.textAlign = 'center'; x.textBaseline = 'middle';
     x.fillText('전국노래자랑 · 뽕짝연주단', 512, 68);
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+    (this.hallTex || (this.hallTex = [])).push(tex);
     const banner = new THREE.Mesh(new THREE.PlaneGeometry(22, 2.6), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9, side: THREE.DoubleSide }));
     banner.position.set(0, 13.4, -9.6); G.add(banner);
     // 발광 풍선/기둥
@@ -770,6 +775,7 @@ export class Stage {
     x2.shadowColor = '#ff4fa8'; x2.shadowBlur = 24; x2.fillText('뽕짝연주단', 256, 100);
     x2.fillStyle = '#8fe6ff'; x2.font = 'bold 38px "Noto Sans KR", sans-serif'; x2.fillText('TROT DOME TOUR', 256, 180);
     const stex = new THREE.CanvasTexture(c2); stex.colorSpace = THREE.SRGBColorSpace;
+    (this.hallTex || (this.hallTex = [])).push(stex);
     [-1, 1].forEach(sd => {
       const scr = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 3.2), new THREE.MeshBasicMaterial({ map: stex }));
       scr.position.set(sd * 12.4, 8.6, -3.2); scr.rotation.y = -sd * 0.45; G.add(scr);
@@ -1175,9 +1181,13 @@ export class Stage {
       }
       entry.part = p;
       const spots = layout.get(p.id) || [];
+      /* 작은 화면에서는 눈에 보이는 단원 수를 줄여 그리기 부담을 낮춘다(소리는 그대로) */
+      const cap = (this.vw || window.innerWidth) < 900 ? 2 : ((this.vw || window.innerWidth) < 1200 ? 3 : 12);
+      const vis = Math.min(spots.length, cap);
       entry.chars.forEach((c, i) => {
         const s = spots[i] || spots[spots.length - 1];
         if (!s) return;
+        c.root.visible = i < vis;
         c.root.position.set(s.x, s.y, s.z);
         const dx = 0 - s.x, dz = CONDUCTOR_Z - s.z;
         c.root.rotation.y = Math.atan2(dx, dz);

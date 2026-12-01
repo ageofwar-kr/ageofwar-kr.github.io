@@ -51,15 +51,15 @@ export function parseBars(list, beats = 4) {
    row/deg 는 예전 오케스트라 배치 흔적(무대 배치는 layout.js SLOT 이 담당) */
 export const PARTS = [
   /* 핵심 반주·리드 */
-  { id: 'organ', name: '전자오르간', en: 'Electric Organ', family: 'keys', emoji: '🎹', color: '#ffc95e', role: 'lead', max: 6, cost: 0, start: 2,
+  { id: 'organ', name: '전자오르간', en: 'Electric Organ', family: 'keys', emoji: '🎹', color: '#ffc95e', role: 'lead', max: 6, cost: 0, start: 3,
     desc: '뽕짝의 알파이자 오메가. 야마하 엘렉톤·롤랜드 SH-2000의 꽈배기 리드로 멜로디와 쿵짝 코드를 동시에 칩니다.' },
-  { id: 'accordion', name: '아코디언', en: 'Accordion', family: 'keys', emoji: '🪗', color: '#e88a4a', role: 'squeeze', max: 8, cost: 0, start: 2,
+  { id: 'accordion', name: '아코디언', en: 'Accordion', family: 'keys', emoji: '🪗', color: '#e88a4a', role: 'squeeze', max: 8, cost: 0, start: 3,
     desc: '뽕-짝-뽕-짝 다운스트로크의 심장. 구슬픈 멜로디와 화음을 한 몸으로 끌어안습니다.' },
   { id: 'eguitar', name: '일렉트릭 기타', en: 'Electric Guitar', family: 'guitar', emoji: '🎸', color: '#e0574a', role: 'gsolo', max: 5, cost: 320,
     desc: '전주·간주에서 비브라토 넉넉한 뽕끼 솔로. 짝박 리듬 스트로크도 함께 맡습니다.' },
-  { id: 'bass', name: '베이스 기타', en: 'Electric Bass', family: 'bass', emoji: '🎸', color: '#8fb8e8', role: 'bass', max: 4, cost: 0, start: 1,
+  { id: 'bass', name: '베이스 기타', en: 'Electric Bass', family: 'bass', emoji: '🎸', color: '#8fb8e8', role: 'bass', max: 4, cost: 0, start: 2,
     desc: '1·3박 근음과 5음을 오가며 쿵짝의 추진력을 만드는 리듬 뼈대.' },
-  { id: 'edrums', name: '전자드럼', en: 'Electronic Drums', family: 'drums', emoji: '🥁', color: '#b9c6d6', role: 'drums', max: 3, cost: 0, start: 1,
+  { id: 'edrums', name: '전자드럼', en: 'Electronic Drums', family: 'drums', emoji: '🥁', color: '#b9c6d6', role: 'drums', max: 3, cost: 0, start: 2,
     desc: '관광버스 메들리 특유의 뚱뚱한 전자 킥·스네어·하이햇·박수. 1·3박 쿵, 2·4박 짝.' },
   { id: 'piano', name: '피아노 · 신스 패드', en: 'Piano / Synth Pad', family: 'keys', emoji: '🎹', color: '#e8e2d4', role: 'pad', max: 2, cost: 240,
     desc: '7080 세미 트로트의 화성 패드. EDM 뽕짝 빌드업에서는 넓게 깔려 무대를 채웁니다.' },
