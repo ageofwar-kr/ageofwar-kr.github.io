@@ -19,14 +19,14 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rnd = (a, b) => a + Math.random() * (b - a);
 
 /* 동시에 울릴 수 있는 최대 발음 수 — 모바일 오디오 스레드가 밀리지 않는 선 */
-const MAX_VOICES = 30;
+const MAX_VOICES = 36;
 const HARD_VOICES = 64;      // 선율 보호용 절대 상한(넘으면 겹 수만 줄인다)
 
 /* 역할 → 발음 우선순위 (3=선율, 2=저음·리듬, 1=반주) */
 const ROLE_PRIO = {
   lead: 3, gsolo: 3, taepso: 3,
   squeeze: 2, bass: 2, drums: 2, sax: 2, fanfare: 2, lowbrass: 2, kkwang: 2, janggu: 2, buk: 2,
-  pad: 1, strings: 1, woodfill: 1, tamb: 1, perc: 1, haegeum: 1, harmonica: 1, shout: 1,
+  woodfill: 2, pad: 1, strings: 1, tamb: 1, perc: 1, haegeum: 1, harmonica: 1, shout: 1,
 };
 export function rolePriority(role) { return ROLE_PRIO[role] || 1; }
 
