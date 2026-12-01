@@ -483,28 +483,50 @@ class SampleBank {
     })();
     return this.loading[key];
   }
-  /* 악기 하나의 음원 묶음 */
+  /* 악기 하나의 음원 묶음 — 동시 4개씩, 실패 시 3회 재시도
+     (GitHub Pages 가 동시 요청이 몰리면 간헐적으로 503 을 돌려주기 때문에
+      한 악기의 음원이 통째로 비는 일을 막는다) */
   async loadSet(ctx, inst) {
     if (this.has(inst) || this.loading[inst]) return this.loading[inst];
     const notes = SAMPLE_NOTES[inst];
     if (!notes) return;
     this.loading[inst] = (async () => {
       const out = [];
-      await Promise.all(notes.map(async (n) => {
-        this.stats.total++;
-        try {
-          const r = await fetch(`samples/${inst}/${n.f || n.n}.mp3`, { cache: 'default' });
-          if (!r.ok) throw new Error('HTTP ' + r.status);
-          const buf = await ctx.decodeAudioData(await r.arrayBuffer());
-          out.push({ midi: n.m, buf, ls: n.ls, le: n.le });
-          this.stats.loaded++;
-        } catch (e) {
-          this.stats.failed++;
-          this.failed[inst] = String(e && e.message || e);
+      let idx = 0;
+      const fetchOne = async (n) => {
+        const url = `samples/${inst}/${n.f || n.n}.mp3`;
+        for (let attempt = 0; attempt < 3; attempt++) {
+          try {
+            const r = await fetch(url, { cache: 'default' });
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            const buf = await ctx.decodeAudioData(await r.arrayBuffer());
+            return { midi: n.m, buf, ls: n.ls, le: n.le };
+          } catch (e) {
+            if (attempt === 2) throw e;
+            await new Promise(res => setTimeout(res, 250 * (attempt + 1)));
+          }
         }
-      }));
+        return null;
+      };
+      const worker = async () => {
+        while (idx < notes.length) {
+          const n = notes[idx++];
+          this.stats.total++;
+          try {
+            const hit = await fetchOne(n);
+            if (hit) { out.push(hit); this.stats.loaded++; }
+          } catch (e) {
+            this.stats.failed++;
+            this.failed[inst] = String(e && e.message || e);
+          }
+        }
+      };
+      await Promise.all([0, 1, 2, 3].map(worker));
       out.sort((a, b) => a.midi - b.midi);
-      if (out.length) this.sets[inst] = out;
+      if (out.length) {
+        this.sets[inst] = out;
+        delete this.failed[inst];
+      }
     })();
     return this.loading[inst];
   }
