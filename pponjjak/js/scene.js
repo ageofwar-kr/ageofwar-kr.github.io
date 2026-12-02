@@ -1,12 +1,12 @@
 /* ===== 뽕짝연주단 v1.1 — scene.js =====
    Three.js 콘서트홀 · 넓은 직사각 계단식 본 무대 + 가운데 둥근 돌출 무대 ·
    무대 앞 통로로 분리된 직사각 객석 · 3D 단원 · 조명/이펙트 · 카메라 */
-import * as THREE from './three.module.js?v=1.1';
-import { PART_BY_ID, PARTS } from './data.js?v=1.1';
-import { makePalette, buildCharacter } from './model.js?v=1.1';
+import * as THREE from './three.module.js?v=1.2';
+import { PART_BY_ID, PARTS } from './data.js?v=1.2';
+import { makePalette, buildCharacter } from './model.js?v=1.2';
 import {
   STAGE, TIERS, STAGE_STEPS, SLOT, PART_GAP, CONDUCTOR_Z, computeLayout,
-} from './layout.js?v=1.1';
+} from './layout.js?v=1.2';
 const D2R = Math.PI / 180;
 const _q = new THREE.Quaternion();
 const _e = new THREE.Euler();
