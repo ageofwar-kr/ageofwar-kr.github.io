@@ -7,8 +7,8 @@
    · 자세(POSES)는 'at'(몸 기준 목표점) + 'anchor'(악기 로컬 기준점)로 악기를 붙이고,
      손은 'Lloc/Rloc'(악기 로컬 좌표)로 악기 위에 정확히 얹는다.
 */
-import * as THREE from './three.module.js?v=1.2';
-import { PART_BY_ID } from './data.js?v=1.2';
+import * as THREE from './three.module.js?v=1.3';
+import { PART_BY_ID } from './data.js?v=1.3';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const D2R = Math.PI / 180;

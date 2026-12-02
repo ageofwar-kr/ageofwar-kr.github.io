@@ -1,4 +1,4 @@
-/* ===== 뽕짝연주단 v1.2 — audio.js =====
+/* ===== 뽕짝연주단 v1.3 — audio.js =====
    실제 악기 녹음 샘플(VSCO 2 CE · MusyngKite · Philharmonia · Commons) 기반 뽕짝 합주 엔진
 
    · 단원 수(1~6명)에 따라 실제 섹션처럼 겹쳐 연주한다:
@@ -6,20 +6,20 @@
    · 콘서트홀 컨볼루션 리버브·파트별 스테레오 패닝·컴프/리미터 유지
    · 샘플을 아직 못 받았거나 재생이 실패하면 기존 신스 보이스로 즉시 대체(무음 없음)
 
-   v1.5 레가토 개편
+   v1.3 레가토 개편 (원곡 프레이즈가 뚝뚝 끊기지 않게)
    · 레가토 테일: 음이 끝난 뒤에도 45~130ms 더 겹쳐 지수적으로 감쇠해 다음 음 어택과 크로스페이드
    · 어택 자동 조절: 음 길이에 비례(16분음표 8~13ms, 긴 음 24ms)
    · 선율 보호: 동시 발음 상한에 걸리면 반주를 비켜 세우고 선율은 절대 생략하지 않는다
    · 긴 음에서 샘플이 짧아도 뚝 끊기지 않게 샘플별 크로스페이드 루프 지점을 사용
 */
-import { chordTones, noteToMidi, midiToFreq, PART_BY_ID } from './data.js?v=1.2';
-import { SAMPLE_NOTES } from './samples.js?v=1.2';
+import { chordTones, noteToMidi, midiToFreq, PART_BY_ID } from './data.js?v=1.3';
+import { SAMPLE_NOTES } from './samples.js?v=1.3';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rnd = (a, b) => a + Math.random() * (b - a);
 
 /* 동시에 울릴 수 있는 최대 발음 수 — 모바일 오디오 스레드가 밀리지 않는 선 */
-const MAX_VOICES = 36;
+const MAX_VOICES = 44;
 const HARD_VOICES = 64;      // 선율 보호용 절대 상한(넘으면 겹 수만 줄인다)
 
 /* 역할 → 발음 우선순위 (3=선율, 2=저음·리듬, 1=반주) */
@@ -29,6 +29,25 @@ const ROLE_PRIO = {
   woodfill: 2, pad: 1, strings: 1, tamb: 1, perc: 1, haegeum: 1, harmonica: 1, shout: 1,
 };
 export function rolePriority(role) { return ROLE_PRIO[role] || 1; }
+
+/* v1.3 — 역할별 레가토 테일(초)·릴리즈 시상수.
+   선율·지속 악기는 음이 끝나도 다음 음 어택과 90~120ms 겹쳐 지수적으로 사라진다.
+   (샘플이 짧아도 '뚝' 하고 끊기지 않게 하는 것이 이 표의 목적이다) */
+const LEGATO = {
+  lead: { tail: 0.11, rel: 0.090 },
+  gsolo: { tail: 0.10, rel: 0.085 },
+  taepso: { tail: 0.10, rel: 0.090 },
+  sax: { tail: 0.09, rel: 0.075 },
+  squeeze: { tail: 0.06, rel: 0.055 },
+  strings: { tail: 0.10, rel: 0.095 },
+  haegeum: { tail: 0.09, rel: 0.085 },
+  harmonica: { tail: 0.07, rel: 0.065 },
+  woodfill: { tail: 0.07, rel: 0.060 },
+  pad: { tail: 0.12, rel: 0.120 },
+  bass: { tail: 0.05, rel: 0.050 },
+  fanfare: { tail: 0.06, rel: 0.055 },
+  lowbrass: { tail: 0.06, rel: 0.055 },
+};
 
 /* ── 파트 → 샘플 묶음 ── */
 const INSTR = {
@@ -820,10 +839,18 @@ export class OrchestraAudio {
       ? Math.max(0.36, Math.min(natural * 0.94, Math.max(dur * 1.9, 1.6)))
       : Math.max(0.10, Math.min(dur, isS ? 12 : Math.min(2.8, natural)));
     // 레가토 테일 — 음이 끝난 뒤에도 다음 음과 겹쳐 감쇠한다(뚝 끊김 제거)
-    const over = isHarp ? 0.5 : (isS ? clamp(dur * 0.34, 0.045, 0.13) : clamp(dur * 0.16, 0.0, 0.05));
+    // v1.3 — 역할별 최소 테일을 보장한다: 짧은 8분음표라도 다음 음과 겹쳐 끊김이 없다
+    const role = (PART_BY_ID[partId] && PART_BY_ID[partId].role) || '';
+    const lg = LEGATO[role];
+    const tail = lg ? lg.tail : 0.045;
+    const over = isHarp ? 0.5
+      : (isS ? clamp(Math.max(dur * 0.30, tail), 0.045, 0.14)
+             : clamp(Math.max(dur * 0.16, tail * 0.5), 0.0, 0.06));
     // 어택은 음 길이에 비례: 16분음파는 8~13ms, 긴 음은 18~24ms
     const atk = isHarp ? 0.007 : clamp(dur * 0.12, 0.008, 0.024);
-    const relTC = isHarp ? 0.34 : (isS ? clamp(0.05 + hold * 0.012, 0.05, 0.075) : clamp(0.06 + hold * 0.05, 0.07, 0.16));
+    const relTC = isHarp ? 0.34
+      : (isS ? clamp((lg ? lg.rel : 0.05) + hold * 0.008, 0.05, 0.11)
+             : clamp(0.06 + hold * 0.05, 0.07, 0.16));
     const needLoop = isS && natural < hold + over + 0.06;
     // v2.4 — samples.js 의 ls·le(초)를 그대로 쓴다. 루프 길이가 파형 주기의 정수배라
     //        디코드 지연이 있어도 이음매 위상이 어긋나지 않는다. 값이 없으면 기존 비율.
@@ -885,8 +912,8 @@ export class OrchestraAudio {
           try {
             if (g.gain.cancelAndHoldAtTime) g.gain.cancelAndHoldAtTime(tn);
             else g.gain.cancelScheduledValues(tn);
-            g.gain.setTargetAtTime(0.00005, tn, 0.014);
-            src.stop(tn + 0.10);
+            g.gain.setTargetAtTime(0.00005, tn, 0.032);
+            src.stop(tn + 0.16);
           } catch (e) { }
         },
       };
@@ -927,7 +954,18 @@ export class OrchestraAudio {
 /* ── 편곡: 파트 역할별 음표 생성 ── */
 function melodyMap(piece) {
   const map = new Map();
-  (piece.mel || []).forEach(([s, n, d]) => map.set(s, { midi: noteToMidi(n), dur: d }));
+  const list = (piece.mel || []).slice().sort((a, b) => a[0] - b[0]);
+  list.forEach(([s, n, d], i) => {
+    // v1.3 — 다음 멜로디 음이 1~2스텝 안에 오면 붙임줄처럼 이어 준다.
+    //        8분음표 사이에 16분음표 틈이 생겨 '뚝' 끊기던 자리를 메우는 장치.
+    const nx = list[i + 1];
+    let dur = d;
+    if (nx) {
+      const gap = nx[0] - s;
+      if (gap > dur && gap - dur <= 2) dur = gap;
+    }
+    map.set(s, { midi: noteToMidi(n), dur });
+  });
   return map;
 }
 const MAP_CACHE = new WeakMap();
@@ -1287,9 +1325,9 @@ export class Sequencer {
       this.nextTime += skip * this.stepDur;
     }
     // 메인 스레드가 무거워도 끊기지 않도록 1초 앞까지 미리 예약한다
-    const horizon = ctx.currentTime + 1.0;
+    const horizon = ctx.currentTime + 1.15;
     let guard = 0;
-    while (this.nextTime < horizon && guard++ < 192) {
+    while (this.nextTime < horizon && guard++ < 256) {
       this._scheduleStep(this.step, this.nextTime);
       this.nextTime += this.stepDur;
       this.step++;

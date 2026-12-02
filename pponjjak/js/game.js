@@ -1,13 +1,13 @@
-/* ===== 뽕짝연주단 v1.2 — game.js =====
+/* ===== 뽕짝연주단 v1.3 — game.js =====
    상태·성장·뽕짝 합주 편성·곡별 기본 편성·필수 악기 안내·설정 모달·
    반복/한 곡 연주·국악 감초 연출·무한 연주·즉시 자동저장·UI */
-import { PARTS, PART_BY_ID, PIECES, PIECE_BY_ID, HALLS, ROLE_LABEL, FREE_PIECES } from './data.js?v=1.2';
-import { OrchestraAudio, Sequencer } from './audio.js?v=1.2';
-import { Stage } from './scene.js?v=1.2';
+import { PARTS, PART_BY_ID, PIECES, PIECE_BY_ID, HALLS, ROLE_LABEL, FREE_PIECES } from './data.js?v=1.3';
+import { OrchestraAudio, Sequencer } from './audio.js?v=1.3';
+import { Stage } from './scene.js?v=1.3';
 
 const $ = (id) => document.getElementById(id);
-const SAVE_KEY = 'pponjjakBand.v1.2';
-const LEGACY_SAVE_KEYS = ['pponjjakBand.v1.1', 'pponjjakBand.v1.0'];   // v1.0·v1.1 저장을 그대로 이어받는다
+const SAVE_KEY = 'pponjjakBand.v1.3';
+const LEGACY_SAVE_KEYS = ['pponjjakBand.v1.2', 'pponjjakBand.v1.1', 'pponjjakBand.v1.0'];   // v1.0~v1.2 저장을 그대로 이어받는다
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const fmt = (n) => Math.round(n).toLocaleString('ko-KR');
 
@@ -17,7 +17,7 @@ function defaultState() {
   PARTS.forEach(p => { if (p.start) parts[p.id] = { members: p.start, on: true, boost: 1, solo: false }; });
   return {
     v: 1, gold: 260, fame: 0, hall: 0, hallMax: 0, parts,
-    pieces: [...FREE_PIECES, 'arirang'], piece: 'namhaeng', bpm: {}, dyn: 62, shows: 0, tutorial: false,
+    pieces: [...FREE_PIECES, 'arirang'], piece: 'mujogeon', bpm: {}, dyn: 62, shows: 0, tutorial: false,
     inf: false, allPieces: false, goldBefore: null, fameBefore: null, piecesBefore: null,
     castAuto: true, casts: {},
     /* v2.3 설정 — 전체 음량·음소거·무대 잔향 */
@@ -46,7 +46,9 @@ function loadState() {
     });
     merged.pieces = Array.isArray(merged.pieces) && merged.pieces.length ? merged.pieces.filter(id => PIECE_BY_ID[id]) : ['arirang'];
     if (!merged.pieces.includes('arirang')) merged.pieces.unshift('arirang');
-    /* v1.2 — v1.0·v1.1 저장에도 새로 추가한 진짜 뽕짝 명곡을 열어 준다 */
+    /* v1.3 — 예전 저장을 그대로 이어받는다. 레퍼토리에서 빠진 곡(사랑은 아무나 하나)은
+       자동으로 걸러지고, 그 곡을 고른 상태였으면 첫 곡(무조건)으로 안전하게 넘어간다. */
+    if (merged.piece === 'amuna') merged.piece = 'mujogeon';
     merged.pieces = [...new Set([...merged.pieces, ...FREE_PIECES])];
     if (!merged.pieces.includes(merged.piece)) merged.piece = merged.pieces[0];
     merged.gold = Math.max(0, Math.round(+merged.gold || 0));
