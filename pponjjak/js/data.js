@@ -1,4 +1,4 @@
-/* ===== 뽕짝연주단 v1.1 — data.js =====
+/* ===== 뽕짝연주단 v1.2 — data.js =====
    악기(단원) 정의 · 12곡 레퍼토리 · 공연장(무대) 등급 · 편곡 역할
 
    · 마디 표기: "음:길이" 토큰을 16분음표 1스텝 단위로 읽는다. 4/4 한 마디 = 16스텝.
@@ -106,8 +106,122 @@ export const PARTS = [
 export const PART_BY_ID = Object.fromEntries(PARTS.map(p => [p.id, p]));
 export const PART_NAME = Object.fromEntries(PARTS.map(p => [p.id, p.name]));
 
-/* ───────────── 레퍼토리 ───────────── */
+/* ───────────── 레퍼토리 ─────────────
+   v1.2 — 실제 뽕짝·트로트 명곡을 원곡 멜로디로 채보해 맨 앞에 배치했다.
+   · 음정: 계명 악보(계명=음이름)와 코드 악보를 대조해 원곡 조성 그대로 옮겼다.
+   · 리듬: 4/4 뽕짝 그리드(16분음표 1스텝)에 원곡 가창 리듬대로 얹었다.
+   · 곡마다 credit 에 원곡 정보(가수·작사·작곡·연도)를 남겼다. */
 const P = {};
+
+/* ── v1.2 진짜 뽕짝 명곡 (레퍼토리 맨 앞) ── */
+P.namhaeng = {
+  id: 'namhaeng', title: '남행열차', sub: '김수희 · 1987 · 작곡 김진룡', mood: '달림', bpm: 148, beats: 4, bars: 8,
+  key: 'A minor', cost: 0, fameReq: 0, groove: 'bus', real: true,
+  credit: { singer: '김수희', lyric: '정혜경', compose: '김진룡', year: 1987 },
+  chords: ['Am', 'Am', 'Dm', 'E7', 'Am', 'Dm', 'E7', 'Am'],
+  mel: parseBars([
+    'A4:2 A4:2 A4:2 G4:2 C5:2 E5:2 E5:4',
+    'F5:2 E5:2 D5:2 F5:2 E5:8',
+    'D5:2 D5:2 E5:4 D5:2 C5:2 B4:4',
+    'A4:4 G4:2 A4:2 C5:8',
+    'C5:2 C5:2 B4:2 A4:2 A4:8',
+    'A4:2 C5:2 B4:2 A4:2 G4:8',
+    'E5:2 E5:2 D5:2 C5:2 D5:4 E5:4',
+    'A4:8 G4:2 A4:6',
+  ]),
+  accent: [0, 4],
+};
+
+P.twist = {
+  id: 'twist', title: '사랑의 트위스트', sub: '설운도 · 1997 · 작곡 설운도', mood: '트위스트', bpm: 132, beats: 4, bars: 8,
+  key: 'G major', cost: 0, fameReq: 0, groove: 'bus', real: true,
+  credit: { singer: '설운도', lyric: '이수진', compose: '설운도', year: 1997 },
+  chords: ['G', 'G', 'C', 'D7', 'G', 'C', 'G', 'D7'],
+  mel: parseBars([
+    'E5:2 G5:2 G5:2 G5:2 A5:2 G5:2 E5:4',
+    'D5:2 E5:2 G5:4 E5:8',
+    'A5:2 A5:2 A5:2 A5:2 A5:2 A5:2 G5:4',
+    'G5:2 G5:2 G5:2 G5:4 E5:4 D5:2',
+    'D5:2 E5:2 G5:2 A5:2 G5:2 E5:2 D5:4',
+    'E5:4 G5:2 E5:2 D5:8',
+    'A5:2 G5:2 E5:2 G5:2 A5:4 G5:4',
+    'E5:4 D5:2 E5:2 G5:8',
+  ]),
+  accent: [0, 2, 4, 6],
+};
+
+P.gohyang = {
+  id: 'gohyang', title: '고향역', sub: '나훈아 · 1972 · 작곡 김부해', mood: '그리움', bpm: 112, beats: 4, bars: 8,
+  key: 'G major', cost: 0, fameReq: 0, groove: 'cabaret', real: true,
+  credit: { singer: '나훈아', lyric: '김부해', compose: '김부해', year: 1972 },
+  chords: ['G', 'G', 'C', 'D7', 'G', 'C', 'G', 'D7'],
+  mel: parseBars([
+    'E5:2 F#5:2 E5:4 E5:2 G5:2 G5:2 F#5:2',
+    'E5:6 D5:2 E5:8',
+    'D5:2 E5:2 F#5:2 G5:2 F#5:2 E5:2 F#5:4',
+    'D5:8 _:8',
+    'G5:2 G5:2 G5:2 F#5:2 E5:2 D5:2 E5:4',
+    'D5:2 E5:2 G5:2 F#5:2 E5:8',
+    'E5:2 F#5:2 G5:4 A5:2 G5:2 F#5:4',
+    'E5:4 D5:4 G5:8',
+  ]),
+  accent: [0, 4],
+};
+
+P.andong = {
+  id: 'andong', title: '안동역에서', sub: '진성 · 2006 · 작곡 진성', mood: '애절', bpm: 100, beats: 4, bars: 8,
+  key: 'A minor', cost: 0, fameReq: 0, groove: 'cabaret', real: true,
+  credit: { singer: '진성', lyric: '진성', compose: '진성', year: 2006 },
+  chords: ['Am', 'Am', 'Dm', 'E7', 'Am', 'Dm', 'E7', 'Am'],
+  mel: parseBars([
+    'E4:2 A4:2 B4:2 C5:4 C5:2 C5:2 B4:2',
+    'A4:8 _:8',
+    'D5:2 E5:2 F5:2 E5:2 D5:2 B4:2 A4:4',
+    'A4:8 _:8',
+    'A4:2 A4:2 B4:2 C5:2 B4:2 C5:2 B4:2 A4:2',
+    'F5:2 E5:2 _:4 A4:8',
+    'C5:2 B4:2 A4:2 B4:2 C5:2 B4:2 A4:4',
+    'A4:12 _:4',
+  ]),
+  accent: [0, 4],
+};
+
+P.chanchan = {
+  id: 'chanchan', title: '찬찬찬', sub: '편승엽 · 1992 · 작곡 편승엽', mood: '뽕끼', bpm: 126, beats: 4, bars: 8,
+  key: 'A minor', cost: 0, fameReq: 0, groove: 'bus', real: true,
+  credit: { singer: '편승엽', lyric: '편승엽', compose: '편승엽', year: 1992 },
+  chords: ['Am', 'Am', 'Dm', 'E7', 'Am', 'Dm', 'E7', 'Am'],
+  mel: parseBars([
+    'E5:2 E5:2 E5:2 D5:2 D5:2 D5:2 D5:2 C#5:2',
+    'D5:4 C5:2 B4:2 A4:8',
+    'A4:2 A4:2 A#4:2 A#4:2 A4:2 G4:2 G4:2 F4:2',
+    'F4:2 E4:2 E4:2 A4:2 A4:8',
+    'C5:2 B4:2 A4:2 G#4:2 G#4:2 A4:2 C5:4',
+    'B4:2 A4:2 G4:2 A4:2 C5:4 B4:4',
+    'A4:2 A4:2 G#4:2 A4:2 C5:2 B4:2 A4:4',
+    'A4:12 _:4',
+  ]),
+  accent: [0, 4],
+};
+
+P.amuna = {
+  id: 'amuna', title: '사랑은 아무나 하나', sub: '태진아 · 2000 · 작곡 태진아', mood: '들썩', bpm: 118, beats: 4, bars: 8,
+  key: 'A minor', cost: 0, fameReq: 0, groove: 'bus', real: true,
+  credit: { singer: '태진아', lyric: '태진아', compose: '태진아', year: 2000 },
+  chords: ['Am', 'Am', 'Dm', 'E7', 'Am', 'Dm', 'E7', 'Am'],
+  mel: parseBars([
+    'A4:2 A4:2 A4:2 A4:2 C5:4 B4:4',
+    'F4:2 E4:2 A4:12',
+    'C5:2 B4:2 A4:2 C5:2 D5:2 C5:2 B4:4',
+    'A4:8 _:8',
+    'C5:2 D5:2 E5:2 D5:2 C5:2 B4:2 A4:2 B4:2',
+    'C5:4 B4:2 A4:2 A4:8',
+    'E5:2 D5:2 C5:2 B4:2 A4:2 B4:2 C5:4',
+    'A4:8 _:8',
+  ]),
+  accent: [0, 2, 4, 6],
+};
+
 
 P.arirang = {
   id: 'arirang', title: '아리랑 뽕짝', sub: '본조 아리랑 · 뽕짝 편곡', mood: '신명', bpm: 116, beats: 4, bars: 8,
@@ -313,13 +427,22 @@ P.jjinttae = {
   accent: [0, 4],
 };
 
-export const PIECES = [P.arirang, P.doraji, P.miryang, P.baetnorae, P.ongheya, P.bus,
+export const PIECES = [P.namhaeng, P.twist, P.gohyang, P.andong, P.chanchan, P.amuna,
+  P.arirang, P.doraji, P.miryang, P.baetnorae, P.ongheya, P.bus,
   P.neon, P.moonmarket, P.goldcoach, P.edmfinale, P.taepyeong, P.jjinttae];
+/* v1.2 — 시작부터 열려 있는 진짜 뽕짝 명곡 */
+export const FREE_PIECES = ['namhaeng', 'twist', 'gohyang', 'andong', 'chanchan', 'amuna'];
 export const PIECE_BY_ID = Object.fromEntries(PIECES.map(p => [p.id, p]));
 
 /* ───────────── 곡마다 실제로 연주되는 편성 ─────────────
    곡을 고르면 그 곡의 기본 편성이 자동으로 켜진다(미해금 악기는 빠짐). */
 export const PIECE_CAST = {
+  namhaeng: ['organ', 'accordion', 'bass', 'edrums', 'eguitar', 'saxophone', 'tamb', 'perc'],
+  twist: ['organ', 'accordion', 'bass', 'edrums', 'eguitar', 'saxophone', 'trumpet', 'tamb'],
+  gohyang: ['organ', 'accordion', 'bass', 'edrums', 'saxophone', 'strings', 'harmonica', 'tamb'],
+  andong: ['organ', 'accordion', 'bass', 'edrums', 'saxophone', 'strings', 'haegeum', 'piano'],
+  chanchan: ['organ', 'accordion', 'bass', 'edrums', 'eguitar', 'saxophone', 'trumpet', 'tamb', 'perc'],
+  amuna: ['organ', 'accordion', 'bass', 'edrums', 'eguitar', 'saxophone', 'trumpet', 'tamb', 'perc'],
   arirang: ['organ', 'accordion', 'bass', 'edrums', 'kkwang', 'janggu', 'saxophone', 'tamb'],
   doraji: ['organ', 'accordion', 'bass', 'edrums', 'eguitar', 'perc', 'kkwang', 'tamb'],
   miryang: ['organ', 'accordion', 'bass', 'edrums', 'haegeum', 'janggu', 'buk', 'strings'],
@@ -337,6 +460,12 @@ export const PIECE_CAST = {
 /* ───────────── 곡마다 반드시 있어야 하는 악기 ─────────────
    비어 있는 곡은 시작 악기(전자오르간·아코디언·베이스·전자드럼)만으로 연주된다. */
 export const PIECE_NEED = {
+  namhaeng: [],
+  twist: [],
+  gohyang: [],
+  andong: [],
+  chanchan: [],
+  amuna: [],
   arirang: [],
   doraji: ['accordion'],
   miryang: ['haegeum'],

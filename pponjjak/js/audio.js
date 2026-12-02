@@ -1,4 +1,4 @@
-/* ===== 뽕짝연주단 v1.1 — audio.js =====
+/* ===== 뽕짝연주단 v1.2 — audio.js =====
    실제 악기 녹음 샘플(VSCO 2 CE · MusyngKite · Philharmonia · Commons) 기반 뽕짝 합주 엔진
 
    · 단원 수(1~6명)에 따라 실제 섹션처럼 겹쳐 연주한다:
@@ -954,11 +954,13 @@ function fluteOctave(piece) {
   return v;
 }
 
+/* v1.2 밸런스 — 멜로디(전자오르간·색소폰·일렉기타)를 앞으로 올리고
+   반주(쿵짝 화음·드럼·패드)는 한 단계 뒤로 물려 1·3박 쿵 / 2·4박 짝이 또렷하게 들리게 한다. */
 const ROLE_GAIN = {
-  lead: 1.02, squeeze: 0.74, gsolo: 0.80, bass: 0.75, drums: 0.62, pad: 0.26,
-  sax: 0.62, fanfare: 0.50, lowbrass: 0.48, woodfill: 0.40, strings: 0.28,
-  tamb: 0.30, perc: 0.38, kkwang: 0.48, janggu: 0.48, buk: 0.58,
-  taepso: 0.56, haegeum: 0.38, harmonica: 0.44, shout: 0.55,
+  lead: 1.16, squeeze: 0.66, gsolo: 0.92, bass: 0.76, drums: 0.56, pad: 0.22,
+  sax: 0.76, fanfare: 0.52, lowbrass: 0.46, woodfill: 0.38, strings: 0.27,
+  tamb: 0.26, perc: 0.36, kkwang: 0.46, janggu: 0.46, buk: 0.56,
+  taepso: 0.54, haegeum: 0.38, harmonica: 0.42, shout: 0.55,
 };
 
 /* 타악기 킷의 midi 번호 (GM 드럼 자리) */
@@ -1098,9 +1100,10 @@ export function notesForStep(piece, step, part) {
     }
     /* 색소폰 — 테너 화음과 늦게 따라오는 카운터 선율 */
     case 'sax': {
-      if (accent && m && sIB % 8 === 4) push(m.midi - 12, 3, 0.68);
-      else if (sIB % 4 === 0) push(tones[1], 3, 0.5);
-      else if (sIB % 4 === 2) push(tones[Math.min(2, tones.length - 1)], 2, 0.36);
+      if (accent && m && sIB % 8 === 4) push(m.midi - 12, 3, 0.72);
+      else if (accent && m && sIB % 8 === 0) push(m.midi - 12, 2, 0.58);
+      else if (sIB % 4 === 0) push(tones[1], 3, 0.48);
+      else if (sIB % 4 === 2) push(tones[Math.min(2, tones.length - 1)], 2, 0.34);
       break;
     }
     /* 트럼펫 — 인트로·간주 팡파르 */

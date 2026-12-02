@@ -50,7 +50,7 @@ const SLOT = {
 /* 파트별 발자국 상자(m) — 무대 위에서 악기 + 연주자가 실제로 차지하는 XZ 영역
    w = 좌우 반폭, d = 앞뒤 반깊이, dz = 중심의 앞뒤 치우침 */
 const PART_BOX = {
-  organ: { w: 0.86, d: 0.52, dz: 0.28 }, accordion: { w: 0.50, d: 0.36, dz: 0.12 },
+  organ: { w: 0.72, d: 0.62, dz: 0.42 }, accordion: { w: 0.50, d: 0.36, dz: 0.12 },
   eguitar: { w: 0.50, d: 0.38, dz: 0.14 }, bass: { w: 0.52, d: 0.38, dz: 0.12 },
   edrums: { w: 1.00, d: 0.58, dz: 0.24 }, piano: { w: 0.78, d: 0.60, dz: 0.06 },
   saxophone: { w: 0.44, d: 0.34, dz: 0.16 }, trumpet: { w: 0.44, d: 0.34, dz: 0.16 },
