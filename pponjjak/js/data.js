@@ -116,18 +116,18 @@ const P = {};
 /* ── v1.2 진짜 뽕짝 명곡 (레퍼토리 맨 앞) ── */
 P.namhaeng = {
   id: 'namhaeng', title: '남행열차', sub: '김수희 · 1987 · 작곡 김진룡', mood: '달림', bpm: 148, beats: 4, bars: 8,
-  key: 'A minor', cost: 0, fameReq: 0, groove: 'bus', real: true,
+  key: 'C minor', cost: 0, fameReq: 0, groove: 'bus', real: true,
   credit: { singer: '김수희', lyric: '정혜경', compose: '김진룡', year: 1987 },
-  chords: ['Am', 'Am', 'Dm', 'E7', 'Am', 'Dm', 'E7', 'Am'],
+  chords: ['Cm', 'Cm', 'Fm', 'G7', 'Cm', 'Fm', 'G7', 'Cm'],
   mel: parseBars([
-    'A4:2 A4:2 A4:2 G4:2 C5:2 E5:2 E5:4',
-    'F5:2 E5:2 D5:2 F5:2 E5:8',
-    'D5:2 D5:2 E5:4 D5:2 C5:2 B4:4',
-    'A4:4 G4:2 A4:2 C5:8',
-    'C5:2 C5:2 B4:2 A4:2 A4:8',
-    'A4:2 C5:2 B4:2 A4:2 G4:8',
-    'E5:2 E5:2 D5:2 C5:2 D5:4 E5:4',
-    'A4:8 G4:2 A4:6',
+    'C5:2 C5:2 C5:2 A#4:2 D#5:2 G5:2 G5:4',
+    'G#5:2 G5:2 F5:2 G#5:2 G5:8',
+    'F5:2 F5:2 G5:4 F5:2 D#5:2 D5:4',
+    'C5:4 A#4:2 C5:2 D#5:8',
+    'D#5:2 D#5:2 D5:2 C5:2 C5:8',
+    'C5:2 D#5:2 D5:2 C5:2 A#4:8',
+    'G5:2 G5:2 F5:2 D#5:2 F5:4 G5:4',
+    'C5:8 A#4:2 C5:6',
   ]),
   accent: [0, 4],
 };
@@ -151,9 +151,9 @@ P.twist = {
 };
 
 P.gohyang = {
-  id: 'gohyang', title: '고향역', sub: '나훈아 · 1972 · 작곡 김부해', mood: '그리움', bpm: 112, beats: 4, bars: 8,
+  id: 'gohyang', title: '고향역', sub: '나훈아 · 1972 · 작사·작곡 임종수', mood: '그리움', bpm: 112, beats: 4, bars: 8,
   key: 'G major', cost: 0, fameReq: 0, groove: 'cabaret', real: true,
-  credit: { singer: '나훈아', lyric: '김부해', compose: '김부해', year: 1972 },
+  credit: { singer: '나훈아', lyric: '임종수', compose: '임종수', year: 1972 },
   chords: ['G', 'G', 'C', 'D7', 'G', 'C', 'G', 'D7'],
   mel: parseBars([
     'E5:2 F#5:2 E5:4 E5:2 G5:2 G5:2 F#5:2',
@@ -169,9 +169,9 @@ P.gohyang = {
 };
 
 P.andong = {
-  id: 'andong', title: '안동역에서', sub: '진성 · 2006 · 작곡 진성', mood: '애절', bpm: 100, beats: 4, bars: 8,
+  id: 'andong', title: '안동역에서', sub: '진성 · 2008 · 작곡 최강산', mood: '애절', bpm: 100, beats: 4, bars: 8,
   key: 'A minor', cost: 0, fameReq: 0, groove: 'cabaret', real: true,
-  credit: { singer: '진성', lyric: '진성', compose: '진성', year: 2006 },
+  credit: { singer: '진성', lyric: '김병걸', compose: '최강산', year: 2008 },
   chords: ['Am', 'Am', 'Dm', 'E7', 'Am', 'Dm', 'E7', 'Am'],
   mel: parseBars([
     'E4:2 A4:2 B4:2 C5:4 C5:2 C5:2 B4:2',
@@ -187,9 +187,9 @@ P.andong = {
 };
 
 P.chanchan = {
-  id: 'chanchan', title: '찬찬찬', sub: '편승엽 · 1992 · 작곡 편승엽', mood: '뽕끼', bpm: 126, beats: 4, bars: 8,
+  id: 'chanchan', title: '찬찬찬', sub: '편승엽 · 1992 · 작곡 이호섭', mood: '뽕끼', bpm: 126, beats: 4, bars: 8,
   key: 'A minor', cost: 0, fameReq: 0, groove: 'bus', real: true,
-  credit: { singer: '편승엽', lyric: '편승엽', compose: '편승엽', year: 1992 },
+  credit: { singer: '편승엽', lyric: '김병걸', compose: '이호섭', year: 1992 },
   chords: ['Am', 'Am', 'Dm', 'E7', 'Am', 'Dm', 'E7', 'Am'],
   mel: parseBars([
     'E5:2 E5:2 E5:2 D5:2 D5:2 D5:2 D5:2 C#5:2',
@@ -205,19 +205,19 @@ P.chanchan = {
 };
 
 P.amuna = {
-  id: 'amuna', title: '사랑은 아무나 하나', sub: '태진아 · 2000 · 작곡 태진아', mood: '들썩', bpm: 118, beats: 4, bars: 8,
-  key: 'A minor', cost: 0, fameReq: 0, groove: 'bus', real: true,
-  credit: { singer: '태진아', lyric: '태진아', compose: '태진아', year: 2000 },
-  chords: ['Am', 'Am', 'Dm', 'E7', 'Am', 'Dm', 'E7', 'Am'],
+  id: 'amuna', title: '사랑은 아무나 하나', sub: '태진아 · 2000 · 구전가요 편곡', mood: '들썩', bpm: 118, beats: 4, bars: 8,
+  key: 'D minor', cost: 0, fameReq: 0, groove: 'bus', real: true,
+  credit: { singer: '태진아', lyric: '이건우·태진아', compose: '구전가요 〈영자야〉 편곡', year: 2000 },
+  chords: ['Dm', 'Dm', 'Gm', 'A7', 'Dm', 'Gm', 'A7', 'Dm'],
   mel: parseBars([
-    'A4:2 A4:2 A4:2 A4:2 C5:4 B4:4',
-    'F4:2 E4:2 A4:12',
-    'C5:2 B4:2 A4:2 C5:2 D5:2 C5:2 B4:4',
-    'A4:8 _:8',
-    'C5:2 D5:2 E5:2 D5:2 C5:2 B4:2 A4:2 B4:2',
-    'C5:4 B4:2 A4:2 A4:8',
-    'E5:2 D5:2 C5:2 B4:2 A4:2 B4:2 C5:4',
-    'A4:8 _:8',
+    'D5:2 D5:2 D5:2 D5:2 F5:4 E5:4',
+    'A#4:2 A4:2 D5:12',
+    'F5:2 E5:2 D5:2 F5:2 G5:2 F5:2 E5:4',
+    'D5:8 _:8',
+    'F5:2 G5:2 A5:2 G5:2 F5:2 E5:2 D5:2 E5:2',
+    'F5:4 E5:2 D5:2 D5:8',
+    'A5:2 G5:2 F5:2 E5:2 D5:2 E5:2 F5:4',
+    'D5:8 _:8',
   ]),
   accent: [0, 2, 4, 6],
 };
