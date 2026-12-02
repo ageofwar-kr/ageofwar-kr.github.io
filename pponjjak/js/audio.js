@@ -1,4 +1,4 @@
-/* ===== 뽕짝연주단 v1.0 — audio.js =====
+/* ===== 뽕짝연주단 v1.1 — audio.js =====
    실제 악기 녹음 샘플(VSCO 2 CE · MusyngKite · Philharmonia · Commons) 기반 뽕짝 합주 엔진
 
    · 단원 수(1~6명)에 따라 실제 섹션처럼 겹쳐 연주한다:
@@ -12,8 +12,8 @@
    · 선율 보호: 동시 발음 상한에 걸리면 반주를 비켜 세우고 선율은 절대 생략하지 않는다
    · 긴 음에서 샘플이 짧아도 뚝 끊기지 않게 샘플별 크로스페이드 루프 지점을 사용
 */
-import { chordTones, noteToMidi, midiToFreq, PART_BY_ID } from './data.js?v=1.0';
-import { SAMPLE_NOTES } from './samples.js?v=1.0';
+import { chordTones, noteToMidi, midiToFreq, PART_BY_ID } from './data.js?v=1.1';
+import { SAMPLE_NOTES } from './samples.js?v=1.1';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -70,7 +70,11 @@ const WET = {
 const SAMPLE_FX = {
   flute: { lp: 5200, lpQ: 0.5, dip: [2700, 0.85, -2.8], hs: [6400, 0.6, -2.2], vibHz: 5.1, vibCents: 7 },
   harp: { lp: 7600, lpQ: 0.4, dip: [1450, 0.8, -1.6], ls: [240, 0.7, 1.9], hs: [5200, 0.6, -2.0] },
+  drums: { ls: [95, 0.8, 3.2] },
 };
+
+/* 드럼 킷 타격면별 음량 — 킥은 트로트의 '쿵'이라 조금 더 앞으로 */
+const HIT_GAIN = { 36: 1.45, 38: 1.05, 39: 0.85, 42: 0.72, 45: 0.92, 46: 0.8, 49: 0.9 };
 
 /* ── 커스텀 파형(신스 폴백용 배음 진폭표) ── */
 const H = {
@@ -119,6 +123,20 @@ function noiseBurst(ctx, dest, t, dur, freq, q, peak) {
   const g = gainNode(ctx, dest, peak);
   src.connect(bp); bp.connect(g);
   src.start(t); src.stop(t + dur + 0.02);
+}
+
+/* 트로트 '쿵' — 샘플 킥 아래에 낮게 떨어지는 사인파를 깔아 저역을 만든다 */
+function kickThump(ctx, dest, t, vel) {
+  const o = ctx.createOscillator(); o.type = 'sine';
+  o.frequency.setValueAtTime(118, t);
+  o.frequency.exponentialRampToValueAtTime(52, t + 0.06);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(0.55 * vel, t + 0.005);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.26);
+  o.connect(g); g.connect(dest);
+  o.start(t); o.stop(t + 0.3);
+  noiseBurst(ctx, dest, t, 0.025, 1700, 0.8, 0.06 * vel);
 }
 
 /* ── 신스 폴백 섹션 보이스 ── */
@@ -453,7 +471,7 @@ const VOICE = {
 
 /* ── 파트별 음량 균형 ── */
 const TRIM = {
-  organ: 0.92, accordion: 1.02, eguitar: 0.88, bass: 1.0, edrums: 0.95, piano: 0.82,
+  organ: 1.45, accordion: 1.12, eguitar: 0.88, bass: 0.72, edrums: 0.98, piano: 0.82,
   saxophone: 1.12, trumpet: 0.95, trombone: 1.0, clarinet: 1.0, flute: 0.95,
   strings: 0.9, tamb: 0.95, perc: 0.9, kkwang: 0.95, janggu: 1.05, buk: 1.15,
   taepyeongso: 1.0, haegeum: 1.0, harmonica: 1.05, shout: 0.75,
@@ -787,7 +805,9 @@ export class OrchestraAudio {
     const layers = (m >= 4 && p >= 2 && room.count < MAX_VOICES - 8 && room.count < HARD_VOICES) ? 2 : 1;
     const spreadCents = 3 + m * 1.6;
     const jitter = 0.004 + m * 0.002;
-    const peak = clamp(vel, 0.03, 1.4);
+    const peak0 = clamp(vel, 0.03, 1.4);
+    const peakBase = (inst === 'drums' && HIT_GAIN[midi]) ? peak0 * HIT_GAIN[midi] : peak0;
+    const peak = peakBase;
     const v = peak / Math.sqrt(layers) * 0.82;
     const out = this.busFor(partId);
     const t0 = Math.max(t, now + 0.004);
@@ -838,7 +858,7 @@ export class OrchestraAudio {
       // 악기별 음색 후처리 — 플루트의 얇은 고음·하프의 딱딱한 플럭을 다듬는다
       let post = g;
       if (fx) {
-        const lp = biquad(ctx, 'lowpass', fx.lp, fx.lpQ); post.connect(lp); post = lp;
+        if (fx.lp) { const lp = biquad(ctx, 'lowpass', fx.lp, fx.lpQ || 0.6); post.connect(lp); post = lp; }
         if (fx.dip) { const d = biquad(ctx, 'peaking', fx.dip[0], fx.dip[1], fx.dip[2]); post.connect(d); post = d; }
         if (fx.ls) { const ls = biquad(ctx, 'lowshelf', fx.ls[0], fx.ls[1], fx.ls[2]); post.connect(ls); post = ls; }
         if (fx.hs) { const hs = biquad(ctx, 'highshelf', fx.hs[0], fx.hs[1], fx.hs[2]); post.connect(hs); post = hs; }
@@ -875,6 +895,8 @@ export class OrchestraAudio {
       this.stats.played++;
       if (room.count > (this.stats.maxVoices || 0)) this.stats.maxVoices = room.count;
     }
+    // 트로트 킥 — 샘플 위에 낮은 '쿵'을 한 겹 더한다(1겹만)
+    if (inst === 'drums' && midi === 36) kickThump(ctx, out, t0, peak);
     return true;
   }
 
@@ -933,8 +955,8 @@ function fluteOctave(piece) {
 }
 
 const ROLE_GAIN = {
-  lead: 0.95, squeeze: 0.60, gsolo: 0.78, bass: 0.74, drums: 0.60, pad: 0.28,
-  sax: 0.58, fanfare: 0.50, lowbrass: 0.48, woodfill: 0.40, strings: 0.28,
+  lead: 1.02, squeeze: 0.74, gsolo: 0.80, bass: 0.75, drums: 0.62, pad: 0.26,
+  sax: 0.62, fanfare: 0.50, lowbrass: 0.48, woodfill: 0.40, strings: 0.28,
   tamb: 0.30, perc: 0.38, kkwang: 0.48, janggu: 0.48, buk: 0.58,
   taepso: 0.56, haegeum: 0.38, harmonica: 0.44, shout: 0.55,
 };
@@ -979,40 +1001,67 @@ export function notesForStep(piece, step, part) {
   const push = (midi, dur, vel) => out.push({ midi, dur, vel });
 
   switch (role) {
-    /* 전자오르간 — 멜로디(꽈배기 리드) + 빈 박의 쿵짝 코드 */
+    /* 전자오르간 — 뽕짝 리드. 꽈배기 음색으로 멜로디를 잡고,
+       3도/6도 화음을 겹치고, 박 앞에 16분음표 꺾기를 넣는다. */
     case 'lead': {
-      if (m) push(fitOct(m.midi), m.dur, 1.0);
-      else if (sIB % 4 === 2) push(tones[1], 2, 0.34);
-      if (accent && m && sIB % 8 === 4) push(fitOct(m.midi) + 12, 2, 0.3);
+      const mel = getMel(piece);
+      if (m) {
+        const mm = fitOct(m.midi);
+        push(mm, m.dur, 1.0);
+        // 화음 구성음 중 가장 가까운 아래 음 — 3도/6도 더블링
+        if (m.dur >= 3) {
+          let h = null;
+          for (let d = 3; d <= 7; d++) {
+            const pc = ((mm - d - root3) % 12 + 12) % 12;
+            if (chord.intervals.includes(pc)) { h = mm - d; break; }
+          }
+          if (h != null) push(h, Math.max(2, m.dur - 1), 0.30);
+        }
+        if (accent && sIB % 8 === 4) push(mm + 12, 2, 0.34);   // 후렴 옥타브
+      } else if (sIB % 4 === 2) push(tones[1] + 12, 2, 0.30);  // 빈 박의 짝 코드
+      // 꺾기 — 박 앞 16분음표에서 목표음 위/아래를 스친다
+      if (!m && sIB % 4 === 3) {
+        const nx = mel.get(stepInPiece + 1);
+        if (nx && nx.dur >= 2) push(fitOct(nx.midi) + (bar % 2 === 0 ? 2 : -1), 1, 0.44);
+      }
       break;
     }
-    /* 아코디언 — 1·3박 저음 쿵, 2·4박 화음 짝 */
+    /* 아코디언 — 왼손 반주: 1·3박 깊은 베이스(쿵), 2·4박 짧게 끊는 화음(짝) */
     case 'squeeze': {
-      if (sIB === 0 || sIB === 8) push(root2, 5, 0.85);
+      if (sIB === 0 || sIB === 8) push(root2, 6, 0.98);
       else if (sIB === 4 || sIB === 12) {
         const oct = sIB === 12 ? 12 : 0;
-        tones.slice(0, 3).forEach(t => push(t + oct, 3, 0.42));
-      } else if (accent && sIB % 4 === 2) push(tones[Math.min(2, tones.length - 1)] + 12, 1, 0.24);
+        tones.slice(0, 3).forEach(t => push(t + oct, 2, 0.54));
+      } else if (sIB === 14) push(root2 + 7, 2, 0.42);      // 다음 마디로 넘기는 5음
+      if (accent && sIB % 4 === 2) push(tones[2] + 12, 1, 0.26);
       break;
     }
     /* 일렉트릭 기타 — 간주 뽕끼 솔로 + 짝박 더블스톱 */
     case 'gsolo': {
-      if (accent && m) push(m.midi + 12, Math.max(2, m.dur), 0.95);
-      else if (sIB === 2 || sIB === 6 || sIB === 10 || sIB === 14) {
-        push(tones[1] + 12, 1, 0.30);
-        push(tones[2] + 12, 1, 0.24);
+      if (accent && m) {
+        const mm = m.midi + 12;
+        push(mm, Math.max(2, m.dur), 0.95);
+        if (sIB % 8 === 0) push(mm - 1, 1, 0.40);           // 반음 아래에서 미끄러져 올라온다
+      } else if (sIB === 2 || sIB === 6 || sIB === 10 || sIB === 14) {
+        push(tones[1] + 12, 1, 0.32);
+        push(tones[2] + 12, 1, 0.26);
       }
       break;
     }
-    /* 베이스 기타 — 1·3박 근음, 2·4박 5음 */
+    /* 베이스 기타 — 1박 근음, 2박 5음, 3박 근음(+옥타브), 4박 5음/워킹 */
     case 'bass': {
-      if (sIB === 0 || sIB === 8) push(root2, 6, 0.95);
-      else if (sIB === 4) push(root2 + 7, 3, 0.72);
-      else if (sIB === 12) push(root2 + 7, 2, 0.66);
-      else if (sIB === 14) push(root2 + 12, 2, 0.4);
+      const oct = (groove === 'bus' || groove === 'festival' || groove === 'edm');
+      if (sIB === 0) push(root2, 5, 1.0);
+      else if (sIB === 8) push(oct ? root2 + 12 : root2, 4, 0.92);
+      else if (sIB === 4) push(root2 + 7, 2, 0.50);            // 2박은 가볍게 5음
+      else if (sIB === 12) push(root2 + 7, 2, 0.46);           // 4박도 가볍게
+      else if (sIB === 14) push(root2 + (oct ? 10 : 12), 1, 0.40);   // 다음 마디 앞 워킹
+      else if (sIB === 6 && oct) push(root2 + 12, 1, 0.40);
       break;
     }
-    /* 전자드럼 — 관광버스 쿵짝 */
+    /* 전자드럼 — 실제 트로트 채보에서 가장 많은 두 모양
+       · 관광버스·축제: 네 박 킥 + 2·4 스네어 + 뒷박 오픈 하이햇(디스코 비트)
+       · 그 밖: 킥 1·3(＋2박 뒷박) + 2·4 스네어 = 쿵-짝-쿵-짝 */
     case 'drums': {
       if (groove === 'edm') {
         if (sIB % 4 === 0) push(K.kick, 1, 1.05);
@@ -1020,15 +1069,22 @@ export function notesForStep(piece, step, part) {
         if (sIB % 2 === 0) push(K.hihat, 1, sIB % 4 === 0 ? 0.5 : 0.32);
         if (sIB === 2 || sIB === 10) push(K.openhat, 1, 0.38);
       } else {
-        if (sIB === 0 || sIB === 8) push(K.kick, 1, 1.0);
-        if (groove === 'bus' && (sIB === 10 || sIB === 6)) push(K.kick, 1, 0.5);
-        if (sIB === 4 || sIB === 12) push(K.snare, 1, 0.95);
-        if (sIB % 2 === 0) push(K.hihat, 1, sIB % 4 === 0 ? 0.42 : 0.27);
+        const four = (groove === 'bus' || groove === 'festival');
+        if (four) {
+          if (sIB % 4 === 0) push(K.kick, 1, 1.08);
+        } else {
+          if (sIB === 0 || sIB === 8) push(K.kick, 1, 1.04);
+          if (sIB === 10) push(K.kick, 1, 0.52);
+        }
+        if (sIB === 4 || sIB === 12) push(K.snare, 1, 1.0);
+        if (sIB % 2 === 0) push(K.hihat, 1, sIB % 4 === 0 ? 0.40 : 0.26);
+        if (four && sIB % 4 === 2) push(K.openhat, 1, 0.30);
         if ((accent || bar % 2 === 1) && (sIB === 4 || sIB === 12)) push(K.clap, 1, 0.55);
-        if (accent && sIB === 14) push(K.openhat, 1, 0.4);
-        if (bar % 4 === 0 && sIB === 0) push(K.crash, 1, 0.5);
-        if (accent && sIB === 15) push(K.tom, 1, 0.5);
+        if (accent && sIB === 14) push(K.openhat, 1, 0.40);
+        if (bar % 4 === 0 && sIB === 0) push(K.crash, 1, 0.50);
+        if (accent && sIB === 15) push(K.tom, 1, 0.50);
         if (groove === 'festival' && sIB === 15) push(K.tom, 1, 0.42);
+        if (bar % 4 === 3 && sIB >= 13) push(K.tom, 1, 0.22 + (sIB - 13) * 0.08);
       }
       break;
     }

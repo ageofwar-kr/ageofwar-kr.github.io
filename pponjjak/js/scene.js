@@ -1,20 +1,24 @@
-/* ===== 그랜드 오케스트라 v2.2 — scene.js =====
+/* ===== 뽕짝연주단 v1.1 — scene.js =====
    Three.js 콘서트홀 · 넓은 직사각 계단식 본 무대 + 가운데 둥근 돌출 무대 ·
    무대 앞 통로로 분리된 직사각 객석 · 3D 단원 · 조명/이펙트 · 카메라 */
-import * as THREE from './three.module.js?v=1.0';
-import { PART_BY_ID, PARTS } from './data.js?v=1.0';
-import { makePalette, buildCharacter } from './model.js?v=1.0';
+import * as THREE from './three.module.js?v=1.1';
+import { PART_BY_ID, PARTS } from './data.js?v=1.1';
+import { makePalette, buildCharacter } from './model.js?v=1.1';
 import {
   STAGE, TIERS, STAGE_STEPS, SLOT, PART_GAP, CONDUCTOR_Z, computeLayout,
-} from './layout.js?v=1.0';
+} from './layout.js?v=1.1';
 const D2R = Math.PI / 180;
 const _q = new THREE.Quaternion();
 const _e = new THREE.Euler();
 const _m4 = new THREE.Matrix4();
 const _v3a = new THREE.Vector3();
+const _v3b = new THREE.Vector3();
+const _v3c = new THREE.Vector3();
+const _v3d = new THREE.Vector3();
 const _sv3 = new THREE.Vector3(1, 1, 1);
 const _qa = new THREE.Quaternion();
 const _ea = new THREE.Euler();
+const _UP = new THREE.Vector3(0, 1, 0);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 /* ── 콘서트홀 치수 · 배치 ──────────────────────────────────────
@@ -858,11 +862,18 @@ export class Stage {
     const hairs = new THREE.InstancedMesh(hairGeo, hairMat, total);
     const shirts = new THREE.InstancedMesh(shirtGeo, shirtMat, total);
     const arms = new THREE.InstancedMesh(armGeo2, armMat2, total * 2);
-    /* 야광봉 — 관객 한 명에 하나씩, 손에 쥐고 흔든다 */
-    const stickGeo = new THREE.CylinderGeometry(0.022, 0.022, 0.40, 6);
-    const stickMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    /* 야광봉 — 관객 오른손에 쥐고 흔든다. 실제 응원봉 비율(손잡이 8.5cm + 발광관 21cm)로
+       굵기·길이를 줄이고, 손잡이 끝이 팔 끝(손)에 정확히 닿게 배치한다. */
+    const stickGeo = new THREE.CylinderGeometry(0.019, 0.019, 0.20, 8);
+    const stickMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
     const sticks = new THREE.InstancedMesh(stickGeo, stickMat, total);
-    [bodies, heads, hairs, shirts, arms, legs].forEach(mm => mm.instanceMatrix.setUsage(THREE.DynamicDrawUsage));
+    const gripGeo = new THREE.CylinderGeometry(0.0165, 0.016, 0.072, 8);
+    const gripMat = new THREE.MeshStandardMaterial({ color: 0x24222c, roughness: 0.55, metalness: 0.25 });
+    const grips = new THREE.InstancedMesh(gripGeo, gripMat, total);
+    const tipGeo = new THREE.SphereGeometry(0.019, 8, 6);
+    const tipMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
+    const tips = new THREE.InstancedMesh(tipGeo, tipMat, total);
+    [bodies, heads, hairs, shirts, arms, legs, sticks, grips, tips].forEach(mm => mm.instanceMatrix.setUsage(THREE.DynamicDrawUsage));
 
     const C = new THREE.Color();
     const rnd = (a, b) => a + Math.random() * (b - a);
@@ -908,12 +919,15 @@ export class Stage {
       }
     }
     const STICKC = [0x62f0ff, 0xff4fd8, 0xffe066, 0x8affa0, 0xc9a6ff, 0xff8a3c];
-    for (let i = 0; i < total; i++) sticks.setColorAt(i, new THREE.Color(STICKC[i % STICKC.length]));
+    for (let i = 0; i < total; i++) {
+      const col = new THREE.Color(STICKC[i % STICKC.length]);
+      sticks.setColorAt(i, col); tips.setColorAt(i, col);
+    }
     [seatBack, seatCush, armL, armR].forEach(mm => { mm.instanceMatrix.needsUpdate = true; });
-    [bodies, heads, hairs, shirts, arms, legs, sticks].forEach(mm => { if (mm.instanceColor) mm.instanceColor.needsUpdate = true; });
-    G.add(seatBack, seatCush, armL, armR, bodies, heads, hairs, shirts, arms, legs, sticks);
+    [bodies, heads, hairs, shirts, arms, legs, sticks, grips, tips].forEach(mm => { if (mm.instanceColor) mm.instanceColor.needsUpdate = true; });
+    G.add(seatBack, seatCush, armL, armR, bodies, heads, hairs, shirts, arms, legs, sticks, grips, tips);
 
-    this.seatMeshes = { seats: seatBack, heads, bodies, hairs, shirts, arms, legs, sticks, rows, total };
+    this.seatMeshes = { seats: seatBack, heads, bodies, hairs, shirts, arms, legs, sticks, grips, tips, rows, total };
     this.audience = people;
     this.audienceAll = people;
     this.pitGap = { apronFront: STAGE.apronZ - STAGE.apronR, seatsFront: FRONT + PZ / 2 };
@@ -924,7 +938,7 @@ export class Stage {
      모든 좌표는 쿠션 윗면(y+0.12)을 기준으로 잡아 의자에서 떠 있는 사람이 없다. */
   _poseAudience(t, init) {
     const sm = this.seatMeshes; if (!sm) return;
-    const { bodies, heads, hairs, shirts, arms, legs, sticks } = sm;
+    const { bodies, heads, hairs, shirts, arms, legs, sticks, grips, tips } = sm;
     const beat = this.maestroPeriod ? t / this.maestroPeriod : t * 1.6;
     const appl = this.applauseT > 0 ? clamp(this.applauseT / 1.6, 0, 1) : 0;
     const pv = _v3a, qv = _qa, sv = _sv3;
@@ -965,25 +979,38 @@ export class Stage {
       // 머리카락
       pv.set(pr.x + Math.sin(roll + yaw) * 0.118 * B, base + (0.655 + breathe + lift) * B, pr.z + 0.055 * B);
       _m4.compose(pv, qv, sv); hairs.setMatrixAt(pr.i, _m4);
-      // 팔 — 평소엔 무릎 위에, 박수 칠 땐 앞(무대 +z)으로 올려 친다
+      // 팔 — 왼팔(index 0)은 무릎 위에 두거나 박수, 오른팔(index 1)은 응원봉을 쥐고 위로 든다.
       const clap = appl > 0.01 ? (Math.sin(t * 15 + pr.ph) * 0.5 + 0.5) : 0;
       const axA = 1.02 + clap * 0.55;
       const azA = 0.20 + clap * 0.10;
       pv.set(pr.x - 0.145 * s, base + (0.36 + breathe) * B, pr.z + 0.06 * B);
       qv.setFromEuler(_ea.set(axA, 0, azA));
       _m4.compose(pv, qv, sv); arms.setMatrixAt(pr.i * 2, _m4);
-      pv.set(pr.x + 0.145 * s, base + (0.36 + breathe) * B, pr.z + 0.06 * B);
-      qv.setFromEuler(_ea.set(axA, 0, -azA));
+
+      /* 응원봉을 쥜 오른팔 — 어깨에서 손끝까지 직선으로 뻗어 올린다.
+         손끝 좌표를 그대로 응원봉 손잡이 끝에 쓰기 때문에 봉이 공중에 뜨지 않는다. */
+      const armLen = 0.284 * B;                              // 팔 캡슐 전체 길이
+      const wave = Math.sin(t * (this.playing ? 2.7 : 1.2) + pr.ph);
+      const wave2 = Math.sin(t * (this.playing ? 2.7 : 1.2) + pr.ph + 1.2);
+      _v3b.set(pr.x + 0.150 * s, base + (0.510 + breathe) * B, pr.z + 0.045 * B);   // 어깨
+      _v3c.set(0.20 + wave * 0.07, 0.93, 0.30 + wave2 * 0.05).normalize();          // 팔 방향
+      pv.copy(_v3b).addScaledVector(_v3c, armLen * 0.5);
+      qv.setFromUnitVectors(_UP, _v3c);
       _m4.compose(pv, qv, sv); arms.setMatrixAt(pr.i * 2 + 1, _m4);
-      /* 야광봉 — 오른손 위에서 박자에 맞춰 흔든다 */
+      /* 야광봉 — 손잡이 끝을 오른손(팔 끝)에 정확히 맞추고, 손끝에서 위로 뻗는다 */
       if (sticks) {
-        const swing = Math.sin(t * (this.playing ? 3.4 : 1.4) + pr.ph) * 0.55;
-        const lift = 0.46 + (this.playing ? 0.10 : 0) + Math.abs(swing) * 0.05;
-        pv.set(pr.x + 0.17 * s, base + (0.62 + lift) * B, pr.z + 0.16 * B);
-        qv.setFromEuler(_ea.set(0.30 + swing * 0.35, 0, swing * 0.6));
+        _v3d.copy(_v3b).addScaledVector(_v3c, armLen);                                 // 손끝
+        const dx = 0.10 * wave2, dz = 0.07 + 0.05 * wave;
+        const dl = Math.hypot(dx, 1, dz);
+        const ux = dx / dl, uy = 1 / dl, uz = dz / dl;                                 // 봉 방향
+        qv.setFromUnitVectors(_UP, _v3a.set(ux, uy, uz));
         sv.set(1, 1, 1);
-        _m4.compose(pv, qv, sv);
-        sticks.setMatrixAt(pr.i, _m4);
+        pv.set(_v3d.x + ux * 0.036, _v3d.y + uy * 0.036, _v3d.z + uz * 0.036);
+        _m4.compose(pv, qv, sv); grips && grips.setMatrixAt(pr.i, _m4);
+        pv.set(_v3d.x + ux * 0.167, _v3d.y + uy * 0.167, _v3d.z + uz * 0.167);
+        _m4.compose(pv, qv, sv); sticks.setMatrixAt(pr.i, _m4);
+        pv.set(_v3d.x + ux * 0.262, _v3d.y + uy * 0.262, _v3d.z + uz * 0.262);
+        _m4.compose(pv, qv, sv); tips && tips.setMatrixAt(pr.i, _m4);
       }
     }
     bodies.instanceMatrix.needsUpdate = true;
@@ -993,6 +1020,8 @@ export class Stage {
     arms.instanceMatrix.needsUpdate = true;
     legs.instanceMatrix.needsUpdate = true;
     if (sticks) sticks.instanceMatrix.needsUpdate = true;
+    if (grips) grips.instanceMatrix.needsUpdate = true;
+    if (tips) tips.instanceMatrix.needsUpdate = true;
   }
 
   _stage() {

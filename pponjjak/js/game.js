@@ -1,12 +1,13 @@
-/* ===== 뽕짝연주단 v1.0 — game.js =====
+/* ===== 뽕짝연주단 v1.1 — game.js =====
    상태·성장·뽕짝 합주 편성·곡별 기본 편성·필수 악기 안내·설정 모달·
    반복/한 곡 연주·국악 감초 연출·무한 연주·즉시 자동저장·UI */
-import { PARTS, PART_BY_ID, PIECES, PIECE_BY_ID, HALLS, ROLE_LABEL } from './data.js?v=1.0';
-import { OrchestraAudio, Sequencer } from './audio.js?v=1.0';
-import { Stage } from './scene.js?v=1.0';
+import { PARTS, PART_BY_ID, PIECES, PIECE_BY_ID, HALLS, ROLE_LABEL } from './data.js?v=1.1';
+import { OrchestraAudio, Sequencer } from './audio.js?v=1.1';
+import { Stage } from './scene.js?v=1.1';
 
 const $ = (id) => document.getElementById(id);
-const SAVE_KEY = 'pponjjakBand.v1.0';
+const SAVE_KEY = 'pponjjakBand.v1.1';
+const LEGACY_SAVE_KEYS = ['pponjjakBand.v1.0'];   // v1.0 저장을 그대로 이어받는다
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const fmt = (n) => Math.round(n).toLocaleString('ko-KR');
 
@@ -29,8 +30,9 @@ const pct = (v, d) => { const n = parseInt(v, 10); return Number.isFinite(n) ? c
 function loadState() {
   const base = defaultState();
   try {
-    // v1.1 저장과 호환
-    const raw = localStorage.getItem(SAVE_KEY);
+    // v1.1 저장과 호환 (v1.0 저장도 그대로 이어받는다)
+    let raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) { for (const k of LEGACY_SAVE_KEYS) { raw = localStorage.getItem(k); if (raw) break; } }
     if (!raw) return base;
     const s = JSON.parse(raw);
     if (!s || typeof s !== 'object') return base;
