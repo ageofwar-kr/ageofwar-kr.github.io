@@ -581,6 +581,7 @@ function stopListening() {
   rec = null;
   audio.stopMic();
   spec.setAnalyser(null);
+  attachAudioMeter();          // 마이크를 닫으면 마스터 분석기로 복귀
   spec.setEnergy(0.05);
   core.setEnergy(0.06);
   el.voxState.textContent = 'IDLE';
@@ -984,11 +985,9 @@ setTimeout(() => { updateVoicePanel(); }, 2500);
 
 /* v1.1.7: SIGNAL SPECTRUM — 실제 출력 파형 연결
    MP3 음성 팩(시그니처·인사·진단)도 마스터 분석기를 통해 계기에 그대로 흔들린다 */
-let meterAttached = false;
 function attachAudioMeter() {
-  if (meterAttached) return;
   const an = audio.getAnalyser ? audio.getAnalyser() : null;
-  if (an) { spec.setAnalyser(an); meterAttached = true; }
+  if (an) spec.setAnalyser(an);   // 같은 분석기면 내부에서 무시
 }
 let clipWasPlaying = false;
 setInterval(() => {
