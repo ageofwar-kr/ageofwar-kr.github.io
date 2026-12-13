@@ -686,7 +686,7 @@ function runBoot(silent) {
   el.bootBar.style.width = '0%';
   el.bootLine.textContent = 'INITIALIZING J.A.R.V.I.S. SYSTEMS...';
 
-  const total = 1750;
+  const total = 1300;
   const started = performance.now();
   let idx = 0;
   const barTimer = setInterval(() => {
@@ -704,14 +704,14 @@ function runBoot(silent) {
     li.innerHTML = `<b>${tag}</b> :: ${label} ${'.'.repeat(Math.max(2, 26 - label.length))} ${val}`;
     el.bootLog.appendChild(li);
     if (val) el.bootLog.scrollTop = el.bootLog.scrollHeight;
-    bootTimers.push(setTimeout(step, 175));
+    bootTimers.push(setTimeout(step, 128));
   };
   step();
 
   bootTimers.push(setTimeout(() => {
     el.bootLine.textContent = 'ALL SYSTEMS ONLINE';
     audio.sfx('boot');
-  }, 1150));
+  }, 880));
 
   bootTimers.push(setTimeout(() => {
     el.boot.classList.add('is-done');
