@@ -1,12 +1,14 @@
 /* ============================================================
-   J.A.R.V.I.S. — 콘솔 컨트롤러 v1.0
+   J.A.R.V.I.S. — 콘솔 컨트롤러 v1.1
+   · 실측 계기(telemetry) · 스타링크 지구본 · 오리지널 음성 팩
    ============================================================ */
-import { createCore } from './core.js';
-import { createGlobe } from './globe.js';
-import { createSpectrum } from './spectrum.js';
-import { createAudio } from './audio.js';
-import { createVoice } from './voice.js';
-import { createAI } from './ai.js';
+import { createCore } from './core.js?v=1.1';
+import { createGlobe } from './globe.js?v=1.1';
+import { createSpectrum } from './spectrum.js?v=1.1';
+import { createAudio } from './audio.js?v=1.1';
+import { createVoice } from './voice.js?v=1.1';
+import { createAI } from './ai.js?v=1.1';
+import { createTelemetry } from './telemetry.js?v=1.1';
 
 const $ = (s, r) => (r || document).querySelector(s);
 const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
@@ -15,7 +17,7 @@ const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
 const LS_KEY = 'jarvis.settings.v1';
 const DEFAULTS = {
   nick: '', tts: true, sfx: true, hudfx: true, greet: true,
-  rate: 0.95, profile: 'ko', deviceVoice: '',
+  rate: 0.95, profile: 'movie', deviceVoice: '',
   cap: true, capSize: 'compact',
 };
 let S = Object.assign({}, DEFAULTS);
@@ -23,6 +25,11 @@ try {
   const saved = JSON.parse(localStorage.getItem(LS_KEY) || '{}');
   S = Object.assign(S, saved || {});
 } catch (e) {}
+/* v1.0 저장값 마이그레이션: ko→dub, en/auto→movie */
+if (S.profile === 'ko') S.profile = 'dub';
+if (S.profile === 'en' || S.profile === 'auto' || !S.profile) S.profile = 'movie';
+if (S.profile !== 'dub') S.profile = 'movie';
+const isMovie = () => S.profile === 'movie';
 function save() {
   try { localStorage.setItem(LS_KEY, JSON.stringify(S)); } catch (e) {}
 }
@@ -141,7 +148,7 @@ const LOGS = [
   ['AI02', 'NOVA scanning spectrum window'],
   ['SEC', 'vault sealed · 0 anomalies'],
   ['PWR', 'arc output 98.7% · nominal'],
-  ['GEO', '7 satellites in lock'],
+  ['GEO', '42 starlink sats in lock'],
   ['MEM', 'cache hit 99.2%'],
   ['SIG', 'voice channel clean · snr 96 dB'],
   ['NAV', 'attitude stable · drift 0.01°'],
@@ -159,8 +166,16 @@ function logLine(tag, text, cls, secAgo) {
   p.innerHTML = `<span class="t">${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}</span><b>${tag}</b> ${text}`;
   el.log.appendChild(p);
   logCount++;
-  while (el.log.children.length > 26) el.log.removeChild(el.log.firstChild);
-  el.log.scrollTop = el.log.scrollHeight;
+  trimLog();
+}
+
+/* 로그는 패널 높이에 딱 맞는 줄 수만 유지한다.
+   (줄이 많아져 flex가 자식을 눌러 글자가 겹치던 v1.0 버그의 재발 방지) */
+/* DOM 줄 수는 16줄 상한만 둔다. 넘치는 위쪽 줄은 CSS(overflow:hidden +
+   justify-content:flex-end)가 잘라내므로 화면에는 최신 줄만 보인다. */
+function trimLog() {
+  const MAX = 16;
+  while (el.log.children.length > MAX) el.log.removeChild(el.log.firstChild);
 }
 function scheduleLog() {
   const base = 1500 + Math.random() * 1900;
@@ -182,39 +197,69 @@ function scheduleLog() {
 }
 scheduleLog();
 
-/* ---------------- 게이지 ---------------- */
-const gauges = { cpu: 42, mem: 61, net: 28 };
-function driftGauges() {
-  ['cpu', 'mem', 'net'].forEach((k) => {
-    const step = (Math.random() - 0.5) * 9;
-    gauges[k] = Math.max(8, Math.min(96, gauges[k] + step));
-    if (S.mode === 'overdrive' && k === 'cpu') gauges.cpu = Math.min(99, gauges.cpu + 4);
-    const box = $(`.gauge[data-g="${k}"]`);
-    if (!box) return;
-    box.querySelector('.g-bar i').style.width = gauges[k].toFixed(0) + '%';
-    box.querySelector('.g-val').textContent = gauges[k].toFixed(0) + '%';
-  });
-  // 파티클/업링크 수치
-  const p = 131072 + Math.floor(Math.random() * 240) - 120;
-  el.statParticles.textContent = p.toLocaleString('en-US');
-  el.statUplink.textContent = (1.18 + Math.random() * 0.14).toFixed(2) + ' Gb/s';
-  $('#globe-sync').textContent = 'SYNC ' + (0.94 + Math.random() * 0.05).toFixed(2);
-  const peak = $('#sig-peak'), rms = $('#sig-rms'), f0 = $('#sig-f0'), jit = $('#sig-jit');
-  if (peak) peak.textContent = (-2.4 - Math.random() * 2.4).toFixed(1) + ' dB';
-  if (rms) rms.textContent = (-14 - Math.random() * 6).toFixed(1) + ' dB';
-  if (f0) f0.textContent = Math.round(94 + Math.random() * 8) + ' Hz';
-  if (jit) jit.textContent = (0.2 + Math.random() * 0.5).toFixed(1) + '%';
+/* ---------------- 실측 계기 (CPU / MEM / NET) ---------------- */
+function setGauge(k, pct, sub) {
+  const box = $(`.gauge[data-g="${k}"]`);
+  if (!box) return;
+  const bar = box.querySelector('.g-bar i');
+  const val = box.querySelector('.g-val');
+  const subEl = box.querySelector('.g-sub');
+  if (pct == null || isNaN(pct)) {
+    if (val) val.textContent = '--';
+    if (bar) bar.style.width = '0%';
+  } else {
+    const p = Math.max(1, Math.min(99, Math.round(pct)));
+    if (val) val.textContent = p + '%';
+    if (bar) bar.style.width = p + '%';
+  }
+  if (subEl && sub) subEl.textContent = sub;
 }
-setInterval(driftGauges, 2200);
-driftGauges();
+
+function paintTelemetry(T) {
+  setGauge('cpu', T.cpu, T.fps >= 5
+    ? `FPS ${Math.round(T.fps)} · ${T.cores || '?'} CORES · LOOP ${T.loopLag.toFixed(1)}ms`
+    : `${T.cores || '?'} CORES · 샘플 대기`);
+  setGauge('mem', T.memPct, T.memSource === 'heap'
+    ? `HEAP ${Math.round(T.memUsedMB)} / ${Math.round(T.memTotalMB)} MB`
+    : (T.memSource === 'device' ? `RAM ${navigator.deviceMemory} GB · HEAP 미지원` : 'MEM API 미지원'));
+  setGauge('net', T.netPct, T.rtt
+    ? `RTT ${T.rtt}ms · ${T.effectiveType || 'LINK'}${T.downlink ? ' · ' + T.downlink + 'Mb/s' : ''}`
+    : 'RTT 측정 대기');
+
+  // ATLAS 카드 / 업링크 · 동기 수치도 실측에 묶는다
+  const atlas = $('.ai-card[data-ai="atlas"] .ai-metrics');
+  if (atlas) {
+    const sp = atlas.querySelectorAll('span');
+    if (sp[0]) sp[0].textContent = `LOAD ${Math.round(T.cpu)}%`;
+    if (sp[1]) sp[1].textContent = `LAT ${T.rtt || '--'} ms`;
+  }
+  if (el.statUplink) el.statUplink.textContent = T.downlink ? `${T.downlink.toFixed(1)} Mb/s` : `${T.fps ? Math.round(T.fps) : '--'} FPS`;
+  const gs = $('#globe-sync');
+  if (gs) gs.textContent = 'SYNC ' + (1 - Math.min(0.45, (T.rtt || 0) / 2000)).toFixed(2);
+}
+
+const telemetry = createTelemetry({ onSample: paintTelemetry });
+telemetry.start();
+
+/* 파티클 카운터만 살짝 흔든다 — 계기 숫자는 실측값이다 */
+setInterval(() => {
+  const p = 131072 + Math.floor(Math.random() * 120) - 60;
+  if (el.statParticles) el.statParticles.textContent = p.toLocaleString('en-US');
+}, 2600);
 
 /* ---------------- 피드 ---------------- */
-function addMsg(role, text, cls) {
+function addMsg(role, text, cls, en) {
   const d = document.createElement('div');
   d.className = 'msg' + (role === 'user' ? ' msg--user' : '') + (cls ? ' ' + cls : '');
   const tag = role === 'user' ? 'YOU' : role === 'sys' ? 'SYS' : 'J.A.R.V.I.S.';
   d.innerHTML = `<span class="msg-tag">${tag}</span><span class="msg-text"></span>`;
   d.querySelector('.msg-text').textContent = text;
+  if (en) {
+    const e = document.createElement('span');
+    e.className = 'msg-en';
+    e.textContent = en;
+    d.appendChild(e);
+  }
   el.feed.appendChild(d);
   const MAXMSG = window.innerWidth < 861 ? 5 : 14;
   while (el.feed.children.length > MAXMSG) el.feed.removeChild(el.feed.firstChild);
@@ -230,13 +275,67 @@ function addTyping() {
   return d;
 }
 
+/* ---------------- 오리지널 음성 팩 (MP3) ---------------- */
+const CLIP_KO = {
+  welcome: '돌아오신 것을 환영합니다, Sir. 모든 시스템이 온라인입니다.',
+  overdrive: '오버드라이브 프로토콜을 가동합니다, Sir.',
+  standby: '대기 중입니다, Sir.',
+  diagnostic: '진단을 마쳤습니다. 모든 모듈이 정상 범위 안에서 작동하고 있습니다.',
+  ack1: '바로 처리하겠습니다, Sir.',
+  ack2: '알겠습니다, Sir.',
+  ack3: '말씀대로 하겠습니다.',
+  error: '예상치 못한 이상 신호가 감지되었습니다, Sir.',
+};
+const CLIP_EN = {
+  welcome: 'Welcome back, sir. All systems online.',
+  overdrive: 'Engaging overdrive protocol, sir.',
+  standby: 'At your service, sir.',
+  diagnostic: 'Diagnostics complete. All modules functioning within normal parameters.',
+  ack1: 'Right away, sir.',
+  ack2: 'Very good, sir.',
+  ack3: 'As you wish, sir.',
+  error: 'I seem to be encountering an unexpected anomaly, sir.',
+};
+const CLIP_NAMES = ['welcome', 'overdrive', 'standby', 'diagnostic', 'ack1', 'ack2', 'ack3', 'error'];
+let pendingVoice = null;
+
+const clipFile = (key) => (isMovie() ? key : key + '-ko');
+
+function playVoice(key, opts) {
+  const o = opts || {};
+  if (!CLIP_KO[key]) return Promise.resolve(false);
+  if (!S.tts) { if (o.onend) o.onend(false); return Promise.resolve(false); }
+  if (S.cap) showCaption(o.caption || CLIP_KO[key]);
+  return audio.playClip(clipFile(key), { volume: 0.95 }).then((ok) => {
+    if (!ok) {
+      if (!unlocked) {
+        // 아직 사용자 제스처 전 — 첫 터치에서 다시 틀어 본다
+        pendingVoice = () => playVoice(key, o);
+      } else {
+        const text = isMovie() ? CLIP_EN[key] : CLIP_KO[key].replace('Sir', '써');
+        if (text) voice.speak(text, { lang: isMovie() ? 'en-GB' : 'ko-KR' });
+      }
+    }
+    if (o.onend) o.onend(ok);
+    return ok;
+  });
+}
+
+function ackVoice() {
+  const n = 1 + Math.floor(Math.random() * 3);
+  playVoice('ack' + n);
+}
+
 /* ---------------- 말하기 ---------------- */
-function speak(text) {
-  if (!S.tts || !voice.supported) return;
-  audio.sfx('chime');
+function speak(text, lang) {
+  if (!S.tts || !voice.supported || !text) return;
+  // 재생 중인 음성 팩이 있으면 끝날 때까지(최대 2.6초) 기다렸다가 답한다
+  const wait = Math.min(audio.clipRemaining || 0, 2600);
   setTimeout(() => {
-    voice.speak(text, { lang: voice.currentVoice() ? undefined : (S.profile === 'en' ? 'en-GB' : 'ko-KR') });
-  }, 170);
+    audio.stopClip();
+    audio.sfx('chime');
+    setTimeout(() => voice.speak(text, { lang: lang || 'ko-KR' }), 120);
+  }, wait + 60);
 }
 function stopSpeaking() {
   voice.cancel();
@@ -253,6 +352,7 @@ async function send(text) {
   busy = true;
   el.input.value = '';
   addMsg('user', q);
+  ackVoice();
   stateName = 'PROCESSING';
   setState('PROCESSING', 'NEURAL LINK · GEMINI UPLINK');
   core.setSpin(0.72);
@@ -271,7 +371,7 @@ async function send(text) {
 
   let res;
   try {
-    res = await ai.ask(q, { nick: S.nick, mode: S.mode });
+    res = await ai.ask(q, { nick: S.nick, mode: S.mode, bilingual: isMovie() });
   } catch (e) {
     res = { text: '통신 경로가 끊겼습니다. 로컬 코어로 답하겠습니다.', source: 'local' };
   }
@@ -283,7 +383,8 @@ async function send(text) {
   el.voxState.textContent = 'IDLE';
 
   if (res && res.text) {
-    addMsg('ai', res.text);
+    const enLine = res.en && res.en !== res.text ? res.en : '';
+    addMsg('ai', res.text, null, enLine);
     showCaption(res.text);
     const ms = Math.round(performance.now() - t0);
     if (res.source === 'local') {
@@ -294,7 +395,8 @@ async function send(text) {
     }
     core.setSpin(S.mode === 'overdrive' ? 1 : 0.3);
     setState('STANDBY', `LAST REPLY ${(ms / 1000).toFixed(2)}s`);
-    speak(res.text);
+    if (enLine) speak(enLine, 'en-GB');       // 영화 원작 모드: 영어 음성
+    else speak(res.text, 'ko-KR');            // 한국어 더빙: 발음 교정 음성
   }
   setTimeout(() => {
     if (!busy && !voice.speaking) {
@@ -311,6 +413,7 @@ function baseSpin() {
 
 /* ---------------- 모드 ---------------- */
 function setMode(m) {
+  const prev = S.mode;
   S.mode = m;
   document.body.classList.toggle('overdrive', m === 'overdrive');
   document.body.classList.toggle('hudonly', m === 'hudonly');
@@ -328,6 +431,7 @@ function setMode(m) {
     setState('OVERDRIVE', 'CORE OUTPUT 114% · THERMAL MARGIN');
     logLine('ALR', 'overdrive engaged by command', 'hot');
     audio.sfx('alert');
+    playVoice('overdrive');
     toast('오버드라이브 — 코어가 앰버 채널로 전환됩니다', 2600);
   } else if (m === 'hudonly') {
     el.brandSub.textContent = '// HUD ONLY';
@@ -343,6 +447,7 @@ function setMode(m) {
     el.brandSub.textContent = '// SYSTEM ONLINE';
     setIdle();
     audio.sfx('chimeDown');
+    if (prev === 'overdrive') playVoice('standby');
   }
 }
 $$('.mode').forEach((b) => b.addEventListener('click', () => {
@@ -476,11 +581,27 @@ el.input.addEventListener('keydown', (e) => {
 el.input.addEventListener('focus', () => audio.unlock());
 
 /* ---------------- 빠른 명령 ---------------- */
+function runDiagnostic() {
+  const T = telemetry.data;
+  const cpu = Math.round(T.cpu || 0);
+  const memPct = T.memPct == null ? '--' : Math.round(T.memPct) + '%';
+  const heap = Math.round(T.memUsedMB || 0); 
+  const rtt = T.rtt || '--';
+  const ko = `진단을 마쳤습니다, ${who()}. 메인 스레드 부하 ${cpu}%, 힙 ${memPct}(${heap}MB), 링크 RTT ${rtt}ms. 모든 모듈이 정상 범위입니다.`;
+  addMsg('user', '시스템 진단');
+  addMsg('ai', ko, null, isMovie() ? CLIP_EN.diagnostic : '');
+  logLine('SYS', `diagnostic · cpu ${cpu}% · heap ${heap}MB · rtt ${rtt}ms`);
+  playVoice('diagnostic', { caption: ko });
+  core.pulse(0.9);
+  setState('STANDBY', 'DIAGNOSTIC COMPLETE');
+}
+
 $$('.chip').forEach((c) => c.addEventListener('click', () => {
   audio.unlock();
   audio.sfx('click');
   const cmd = c.dataset.cmd;
   if (cmd === '오버드라이브') { setMode(S.mode === 'overdrive' ? 'analysis' : 'overdrive'); return; }
+  if (cmd === '시스템 진단') { stopSpeaking(); runDiagnostic(); return; }
   if (cmd === '음성 대화 시작') {
     if (listening) stopListening();
     else { stopSpeaking(); setMode('voice'); }
@@ -498,8 +619,10 @@ const setEls = {
   cap: $('#set-cap'), capSize: $('#set-capsize'),
 };
 
+const voiceProfile = () => (S.profile === 'dub' ? 'ko' : 'movie');
+
 function applySettings() {
-  voice.setProfile(S.profile);
+  voice.setProfile(voiceProfile());
   voice.setRate(S.rate);
   voice.setDeviceVoice(S.deviceVoice);
   audio.setEnabled(S.sfx);
@@ -522,7 +645,9 @@ function applySettings() {
 
 function fillVoiceSelect() {
   const sel = setEls.device;
-  const list = voice.listVoices();
+  const list = (voice.allVoices ? voice.allVoices() : voice.listVoices())
+    .slice()
+    .sort((a, b) => (a.lang || '').localeCompare(b.lang || '') || (a.name || '').localeCompare(b.name || ''));
   sel.innerHTML = '<option value="">자동 선택</option>';
   list.slice(0, 24).forEach((v) => {
     const o = document.createElement('option');
@@ -533,20 +658,23 @@ function fillVoiceSelect() {
   if (S.deviceVoice) sel.value = S.deviceVoice;
   const cur = voice.currentVoice();
   setEls.voiceNote.textContent = cur
-    ? `현재 선택 — ${cur}${S.profile === 'en' ? ' · British RP 우선' : S.profile === 'ko' ? ' · 한국어 우선' : ''}`
+    ? `반복 인사·확인 대사는 음성 팩(MP3), 동적 답변은 ${cur}${isMovie() ? ' (영국식 영어 우선)' : ' (한국어 우선)'}`
     : '기기에 설치된 음성을 찾지 못했습니다. 크롬·엣지에서는 온라인 음성이 함께 표시됩니다.';
 }
 
 function updateVoicePanel() {
-  const prof = S.profile === 'en' ? 'BETTANY · EN-GB' : S.profile === 'auto' ? 'AUTO · MALE' : 'BETTANY · KO';
+  const prof = isMovie() ? 'BETTANY · EN-GB' : 'BETTANY · KO';
   const pv = $('#vm-profile'); if (pv) pv.textContent = prof;
   const vv = $('#vm-voice');
-  if (vv) vv.textContent = voice.currentVoice() || '자동 선택';
-  const pp = $('#vm-pitch'); if (pp) pp.textContent = '0.92';
+  if (vv) {
+    const dev = voice.currentVoice();
+    vv.textContent = isMovie() ? ('NEURAL MP3' + (dev ? ' + ' + dev.slice(0, 14) : '')) : (dev || '자동 선택');
+  }
+  const pp = $('#vm-pitch'); if (pp) pp.textContent = (isMovie() ? '0.90' : '0.92');
   const rr = $('#vm-rate'); if (rr) rr.textContent = S.rate.toFixed(2) + 'x';
-  const ff = $('#vm-filter'); if (ff) ff.textContent = S.hudfx ? 'HUD · ON' : 'HUD · OFF';
-  const lg = $('#vm-lang'); if (lg) lg.textContent = S.profile === 'en' ? 'EN-GB' : 'KO-KR';
-  const pb = $('.gauge[data-g="pitch"]'); if (pb) { pb.querySelector('.g-val').textContent = (S.profile === 'en' ? 0.92 : 0.92).toFixed(2); }
+  const ff = $('#vm-filter'); if (ff) ff.textContent = isMovie() ? 'CINEMA · OFF' : (S.hudfx ? 'HUD · ON' : 'HUD · OFF');
+  const lg = $('#vm-lang'); if (lg) lg.textContent = isMovie() ? 'EN-GB' : 'KO-KR';
+  const pb = $('.gauge[data-g="pitch"]'); if (pb) { pb.querySelector('.g-val').textContent = isMovie() ? '0.90' : '0.92'; }
   const tb = $('.gauge[data-g="tempo"]'); if (tb) {
     tb.querySelector('.g-val').textContent = S.rate.toFixed(2) + 'x';
     tb.querySelector('.g-bar i').style.width = Math.round((S.rate / 1.15) * 100) + '%';
@@ -573,7 +701,9 @@ el.settings.addEventListener('click', (e) => { if (e.target === el.settings) clo
 setEls.nick.addEventListener('input', () => { S.nick = setEls.nick.value.trim(); save(); applySettings(); });
 setEls.profile.addEventListener('change', () => {
   S.profile = setEls.profile.value; S.deviceVoice = ''; save(); applySettings(); fillVoiceSelect();
-  toast(S.profile === 'en' ? 'JARVIS English · en-GB 프로파일' : '자비스 한국어 프로파일');
+  audio.stopClip();
+  toast(isMovie() ? '영화 원작 모드 · 폴 베타니 톤 영어 + 한국어 자막' : '한국어 자비스 · 발음 교정 더빙', 3000);
+  if (S.tts) setTimeout(() => playVoice('standby'), 400);
 });
 setEls.device.addEventListener('change', () => {
   S.deviceVoice = setEls.device.value; save(); applySettings(); fillVoiceSelect();
@@ -606,10 +736,16 @@ setEls.capSize.addEventListener('change', () => {
 $('#btn-voice-test').addEventListener('click', () => {
   audio.unlock();
   audio.sfx('chime');
+  audio.stopClip();
   setTimeout(() => {
-    voice.speak(S.profile === 'en'
-      ? 'Welcome back, sir. All systems online. How may I assist you?'
-      : '접속을 환영합니다. 모든 시스템 온라인입니다. 무엇을 도와드릴까요?');
+    // 1) 음성 팩(MP3) → 2) 동적 답변용 기기 음성을 연달아 들려준다
+    playVoice('welcome').then(() => {
+      setTimeout(() => {
+        if (!voice.supported) return;
+        if (isMovie()) voice.speak('Testing voice channel, sir. All parameters nominal.', { lang: 'en-GB' });
+        else voice.speak('음성 채널을 점검합니다, 써. 모든 계수가 정상입니다.', { lang: 'ko-KR' });
+      }, 380);
+    });
   }, 200);
 });
 
@@ -670,11 +806,11 @@ if (window.matchMedia('(min-width: 861px)').matches) {
 const BOOT_LINES = [
   ['ARC', 'ARCLIGHT POWER BUS', 'OK'],
   ['SYS', 'NEURAL LATTICE', 'READY'],
-  ['NET', 'GLOBAL LINK · 7 SATS', '1.24 Gb/s'],
+  ['NET', 'STARLINK LEO · 42 SATS', 'LOCKED'],
   ['GFX', 'HOLO PROJECTOR', 'CALIBRATED'],
   ['AI', 'ATLAS / NOVA PAIR', 'ONLINE'],
   ['SEC', 'BIOMETRIC VAULT', 'SEALED'],
-  ['AUD', 'VOICE SIGNATURE', 'BETTANY-92'],
+  ['AUD', 'VOICE SIGNATURE', 'BETTANY-92 · NEURAL'],
   ['J.A.R.V.I.S.', 'SYSTEM ONLINE', ''],
 ];
 let bootRunning = false, bootTimers = [];
@@ -730,13 +866,22 @@ function runBoot(silent) {
 
 function greet() {
   logLine('AI', 'J.A.R.V.I.S. online · awaiting command');
+  logLine('GEO', '42 starlink satellites in lock · isl armed');
   const g = ai.greeting(S.nick);
   showCaption(g);
   if (S.greet && S.tts) {
     setTimeout(() => {
       audio.sfx('chime');
-      setTimeout(() => voice.speak(g), 180);
+      setTimeout(() => playVoice('welcome'), 180);
     }, 500);
+  }
+  if (isMovie()) {
+    try {
+      if (!localStorage.getItem('jarvis.v11.tip')) {
+        localStorage.setItem('jarvis.v11.tip', '1');
+        setTimeout(() => toast('영화 원작 모드 — 영어 음성 + 한국어 자막 · 설정에서 한국어 더빙으로 바꿀 수 있습니다', 5600), 1200);
+      }
+    } catch (e) {}
   }
 }
 
@@ -757,13 +902,13 @@ const SEED = [
   ['NAV', 'attitude stable · drift 0.01°'],
   ['MEM', 'cache hit 99.2%'],
   ['PWR', 'arc output stabilised 98.7%'],
-  ['GEO', '7 satellites in lock · ku-band'],
+  ['GEO', '42 starlink sats in lock · isl'],
   ['SYS', 'ring array calibrated · 120 ticks'],
   ['AI01', 'ATLAS online · load 42%'],
   ['AI02', 'NOVA online · spectrum armed'],
   ['SEC', 'biometric vault sealed'],
   ['AUD', 'voice signature loaded · bettany-92'],
-  ['SYS', 'console bootstrap · v1.0'],
+  ['SYS', 'console bootstrap · v1.1'],
   ['NET', 'uplink established · gemini relay'],
 ];
 SEED.forEach((x, i) => logLine(x[0], x[1], null, (SEED.length - i) * 6));
@@ -778,6 +923,12 @@ function firstGesture() {
   if (audio.unlock()) {
     audio.sfx('click');
     if (S.sfx) audio.startAmbience();
+    audio.prefetchClips(CLIP_NAMES.concat(CLIP_NAMES.map((n) => n + '-ko')));
+  }
+  if (pendingVoice) {
+    const p = pendingVoice;
+    pendingVoice = null;
+    setTimeout(p, 260);
   }
 }
 ['pointerdown', 'keydown', 'touchstart'].forEach((ev) =>
@@ -794,6 +945,8 @@ if (window.speechSynthesis) {
 
 /* 디버그 훅 (검증용) */
 window.__jarvis = {
-  send, setMode, state: () => S, core, spec, audio, voice,
+  send, setMode, state: () => S, core, spec, audio, voice, globe, telemetry,
   listen: startListening, stopListening,
+  clip: playVoice, normalizeKo: (t) => (voice.normalize ? voice.normalize(t) : t),
+  logLines: () => Array.from(el.log.children).map((p) => { const r = p.getBoundingClientRect(); return { top: Math.round(r.top), h: Math.round(r.height), text: p.textContent.slice(0, 40) }; }),
 };

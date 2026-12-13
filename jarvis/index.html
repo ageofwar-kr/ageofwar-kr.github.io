@@ -3,13 +3,13 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>J.A.R.V.I.S. — 3D 홀로그램 HUD 콘솔 v1.0</title>
-<meta name="description" content="아이언맨 자비스 스타일 3D 홀로그램 AI 비서 콘솔. 파티클 코어, 와이어프레임 지구본, 실시간 스펙트럼과 음성 대화를 브라우저에서 바로.">
+<title>J.A.R.V.I.S. — 3D 홀로그램 HUD 콘솔 v1.1</title>
+<meta name="description" content="아이언맨 자비스 스타일 3D 홀로그램 AI 비서 콘솔. 파티클 코어, 스타링크 위성 지구본, 실측 계기, 영화 원작 음성과 음성 대화를 브라우저에서 바로.">
 <meta name="theme-color" content="#02060f">
 <meta name="color-scheme" content="dark">
 <meta property="og:type" content="website">
-<meta property="og:title" content="J.A.R.V.I.S. — 3D 홀로그램 HUD 콘솔 v1.0">
-<meta property="og:description" content="파티클 코어 · 글로벌 링크 지구본 · 시그널 스펙트럼 · 음성 대화. 브라우저에서 바로 켜지는 자비스 콘솔.">
+<meta property="og:title" content="J.A.R.V.I.S. — 3D 홀로그램 HUD 콘솔 v1.1">
+<meta property="og:description" content="파티클 코어 · 스타링크 지구본 · 실측 CPU/MEM/NET · 폴 베타니 톤 음성. 브라우저에서 바로 켜지는 자비스 콘솔.">
 <meta property="og:url" content="https://ageofwar-kr.github.io/jarvis/">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='22' fill='none' stroke='%2300e5ff' stroke-width='2'/%3E%3Ccircle cx='32' cy='32' r='9' fill='%2300e5ff'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
@@ -41,7 +41,7 @@
         <span class="brand-name">J.A.R.V.I.S.</span>
         <span class="brand-sub" id="brand-sub">// SYSTEM ONLINE</span>
       </div>
-      <span class="ver">v1.0</span>
+      <span class="ver">v1.1</span>
     </div>
 
     <nav class="modes" aria-label="모드">
@@ -80,12 +80,13 @@
           <canvas id="globe" aria-label="회전하는 3D 지구본"></canvas>
           <span class="corner tl"></span><span class="corner tr"></span><span class="corner bl"></span><span class="corner br"></span>
           <div class="globe-read"><span id="globe-lat">LAT 37.51°N</span><span id="globe-lon">LON 127.02°E</span></div>
+          <div class="globe-read globe-read--sat"><span>STARLINK</span><span id="globe-sat">42 SATS</span></div>
           <div class="globe-nodes" aria-hidden="true"></div>
         </div>
         <div class="data-lines">
-          <p><b>ORBIT</b> 2,048 <b>NODES</b> 131,072</p>
-          <p><b>TRK</b> GEO-7 / KU-BAND <b>OK</b></p>
-          <p><b>DLY</b> 0.42 ms <b>PKT</b> 0.0001%</p>
+          <p><b>STARLINK LEO</b> <span id="dl-sat">42 SATS ACTIVE</span> · <b>ALT</b> 550 KM</p>
+          <p><b>TRK</b> LEO-4 / KU-BAND <b>ISL</b> LASER</p>
+          <p><b>DLY</b> <span id="dl-dly">0.42</span> ms <b>PKT</b> 0.0001%</p>
         </div>
         <div class="ai-card" data-ai="atlas">
           <div class="ai-card-top"><span class="ai-name">ATLAS</span><span class="ai-role">/ AI 01</span><span class="ai-dot"></span></div>
@@ -93,9 +94,9 @@
           <div class="ai-metrics"><span>LOAD 42%</span><span>LAT 12 ms</span></div>
         </div>
         <div class="gauges">
-          <div class="gauge" data-g="cpu"><div class="g-top"><span>CPU</span><span class="g-val">42%</span></div><div class="g-bar"><i></i></div></div>
-          <div class="gauge" data-g="mem"><div class="g-top"><span>MEM</span><span class="g-val">61%</span></div><div class="g-bar"><i></i></div></div>
-          <div class="gauge" data-g="net"><div class="g-top"><span>NET</span><span class="g-val">28%</span></div><div class="g-bar"><i></i></div></div>
+          <div class="gauge is-live" data-g="cpu"><div class="g-top"><span>CPU</span><span class="g-val">--%</span></div><div class="g-bar"><i></i></div><div class="g-sub" id="g-sub-cpu">MAIN THREAD · 측정 중</div></div>
+          <div class="gauge is-live" data-g="mem"><div class="g-top"><span>MEM</span><span class="g-val">--%</span></div><div class="g-bar"><i></i></div><div class="g-sub" id="g-sub-mem">HEAP · 측정 중</div></div>
+          <div class="gauge is-live" data-g="net"><div class="g-top"><span>NET</span><span class="g-val">--%</span></div><div class="g-bar"><i></i></div><div class="g-sub" id="g-sub-net">RTT · 측정 중</div></div>
         </div>
       </section>
 
@@ -251,17 +252,16 @@
         </div>
 
         <div class="field">
-          <label for="set-voice-pick">음성 프로파일</label>
+          <label for="set-voice-pick">음성 모드</label>
           <select id="set-voice-pick">
-            <option value="ko">자비스 한국어 · 차분한 중저음 (pitch 0.92 / rate 0.95)</option>
-            <option value="en">JARVIS English · British RP (en-GB)</option>
-            <option value="auto">기기 최적 남성 음성 자동</option>
+            <option value="movie">영화 원작 모드 · 폴 베타니 톤 (영국식 영어 음성 + 한국어 자막)</option>
+            <option value="dub">한국어 자비스 · 발음 교정 더빙 (Sir → 써, 씨피유, 허드)</option>
           </select>
-          <p class="field-note" id="voice-note">기기에 설치된 한국어 음성 중 가장 차분한 것을 고릅니다.</p>
+          <p class="field-note" id="voice-note">영화 원작 모드는 시그니처 대사를 실제 신경망 음원(MP3)으로 재생합니다.</p>
         </div>
 
         <div class="field">
-          <label for="set-device-voice">기기 음성</label>
+          <label for="set-device-voice">기기 음성 (동적 답변용)</label>
           <select id="set-device-voice"><option value="">자동 선택</option></select>
         </div>
 
@@ -317,6 +317,6 @@
   <div class="toast" id="toast" role="status"></div>
 </div>
 
-<script type="module" src="js/app.js"></script>
+<script type="module" src="js/app.js?v=1.1"></script>
 </body>
 </html>

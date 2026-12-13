@@ -198,6 +198,61 @@ export function createAudio() {
     },
   };
 
+  /* ============================================================
+     음성 음원(MP3) 재생 — 오리지널 자비스 음성 팩
+     WebAudio 합성음과 별개로 HTMLAudioElement 로 재생한다.
+     (TTS 와 마찬가지로 '효과음' 토글에는 영향을 받지 않는다)
+     ============================================================ */
+  let clipEl = null;
+  const clipCache = new Map();
+
+  function prefetchClips(names) {
+    if (!names || !names.length) return;
+    names.forEach((n) => {
+      if (clipCache.has(n)) return;
+      try {
+        const a = new Audio('audio/' + n + '.mp3');
+        a.preload = 'auto';
+        a.load();
+        clipCache.set(n, a);
+      } catch (e) {}
+    });
+  }
+
+  function stopClip() {
+    if (!clipEl) return;
+    const a = clipEl;
+    clipEl = null;
+    try { a.onended = null; a.onerror = null; a.pause(); a.currentTime = 0; } catch (e) {}
+  }
+
+  function playClip(name, opts) {
+    const o = opts || {};
+    stopClip();
+    return new Promise((resolve) => {
+      let a;
+      try {
+        a = clipCache.get(name) || new Audio('audio/' + name + '.mp3');
+        a.volume = typeof o.volume === 'number' ? o.volume : 0.95;
+      } catch (e) { resolve(false); return; }
+      clipEl = a;
+      let settled = false;
+      const done = (ok) => {
+        if (settled) return;
+        settled = true;
+        if (clipEl === a) clipEl = null;
+        if (o.onend) { try { o.onend(ok); } catch (e) {} }
+        resolve(ok);
+      };
+      a.onended = () => done(true);
+      a.onerror = () => done(false);
+      try { a.currentTime = 0; } catch (e) {}
+      let p;
+      try { p = a.play(); } catch (e) { done(false); return; }
+      if (p && typeof p.catch === 'function') p.catch(() => done(false));
+    });
+  }
+
   /* ---------------- 앰비언스 (아주 낮은 드론) ---------------- */
   function startAmbience() {
     if (!ctx || ambience || !enabled) return;
@@ -319,6 +374,16 @@ export function createAudio() {
     },
     startAmbience() { if (enabled && allowed && ctx) startAmbience(); },
     stopAmbience,
+    playClip,
+    stopClip,
+    prefetchClips,
+    get clipPlaying() { return !!clipEl; },
+    get clipRemaining() {
+      if (!clipEl) return 0;
+      const d = clipEl.duration;
+      if (!d || isNaN(d)) return 1500;
+      return Math.max(0, (d - clipEl.currentTime) * 1000);
+    },
     speechBed,
     startMic,
     stopMic,

@@ -6,10 +6,50 @@
    ============================================================ */
 
 const PROFILE = {
-  ko: { lang: 'ko-KR', pitch: 0.92, rate: 0.95 },
-  en: { lang: 'en-GB', pitch: 0.92, rate: 0.94 },
-  auto: { lang: '', pitch: 0.92, rate: 0.95 },
+  ko: { lang: 'ko-KR', pitch: 0.92, rate: 0.95 },     // 한국어 더빙 모드
+  movie: { lang: 'en-GB', pitch: 0.9, rate: 0.92 },   // 영화 원작 모드 (폴 베타니 톤 · 영국식)
+  en: { lang: 'en-GB', pitch: 0.9, rate: 0.92 },
+  auto: { lang: 'ko-KR', pitch: 0.92, rate: 0.95 },
 };
+
+/* ============================================================
+   발음 교정 전처리 (Phonetic Normalizer)
+   한국어 TTS 가 영어 낱말을 엉뚱하게 읽는 것을 원천 차단한다.
+   예) Sir → "섭"  ⇒  "써"
+       J.A.R.V.I.S. → "자비스" / CPU → "씨피유" / HUD → "허드"
+   ============================================================ */
+const PHONETIC = [
+  [/J\.?\s?A\.?\s?R\.?\s?V\.?\s?I\.?\s?S\.?/gi, '자비스'],
+  [/\bSir\b/gi, '써'],
+  [/\bMadam\b/gi, '마담'],
+  [/\bCPU\b/gi, '씨피유'],
+  [/\bGPU\b/gi, '지피유'],
+  [/\bMEM\b/gi, '메모리'],
+  [/\bRAM\b/gi, '램'],
+  [/\bNET\b/gi, '네트'],
+  [/\bHUD\b/gi, '허드'],
+  [/\bAI\b/gi, '에이아이'],
+  [/\bAPI\b/gi, '에이피아이'],
+  [/\bOS\b/gi, '오에스'],
+  [/\bFPS\b/gi, '에프피에스'],
+  [/\bRTT\b/gi, '알티티'],
+  [/\bLTE\b/gi, '엘티이'],
+  [/\b5G\b/gi, '파이브지'],
+  [/\b4G\b/gi, '포지'],
+  [/\bLEO\b/gi, '레오'],
+  [/\bSATS?\b/gi, '새틀라이트'],
+  [/\bISL\b/gi, '아이에스엘'],
+  [/\bOK\b/g, '오케이'],
+];
+
+export function normalizeKo(text) {
+  let s = String(text || '');
+  for (const [re, to] of PHONETIC) s = s.replace(re, to);
+  // 남은 영문 약어가 한국어 음성에 섞이지 않게 정리
+  return s.replace(/\s+/g, ' ').trim();
+}
+
+const isKoLang = (l) => /^ko/i.test(String(l || ''));
 
 const FEMALE = /female|여성|heami|heami|sunhi|zira|yuna|sora|kyuri|samantha|victoria|karen|moira|tessa|fiona|susan|hazel|aria|jenny|michelle/i;
 const MALE = /male|남성|ryan|daniel|george|arthur|guy|alex|fred|oliver|thomas|james|david|mark|brian|christopher|eric|gordon/i;
@@ -20,7 +60,7 @@ function scoreVoice(v, profile) {
   let s = 0;
   const name = v.name || '';
   const lang = normLang(v.lang);
-  if (profile === 'en') {
+  if (profile === 'en' || profile === 'movie') {
     if (lang.startsWith('en-gb')) s += 120;
     else if (lang.startsWith('en-au')) s += 70;
     else if (lang.startsWith('en')) s += 45;
@@ -88,6 +128,35 @@ export function createVoice({ onStart, onEnd, onBoundary, onLevel } = {}) {
     return list[0] || null;
   }
 
+  /* 발화 언어에 맞는 음성을 고른다 — 한국어 음성에게 영어를 읽히지 않게 */
+  function scoreFor(v, lang) {
+    const l = normLang(lang), vl = normLang(v.lang);
+    let s = 0;
+    if (vl === l) s += 60;
+    else if (vl.slice(0, 2) === l.slice(0, 2)) s += 30;
+    if (l.startsWith('en') && vl.startsWith('en-gb')) s += 24;
+    if (l.startsWith('en') && vl.startsWith('en-us')) s += 12;
+    if (MALE.test(v.name)) s += 10;
+    if (FEMALE.test(v.name)) s -= 10;
+    if (/google|premium|enhanced|neural|natural/i.test(v.name)) s += 6;
+    if (v.localService) s += 3;
+    if (v.default) s += 2;
+    return s;
+  }
+  function pickVoiceFor(lang) {
+    if (!voices.length) loadVoices();
+    const l = normLang(lang || '');
+    if (!l) return pickVoice();
+    if (deviceVoiceURI) {
+      const hit = voices.find((v) => v.voiceURI === deviceVoiceURI);
+      if (hit && normLang(hit.lang).slice(0, 2) === l.slice(0, 2)) return hit;
+    }
+    const pre = l.slice(0, 2);
+    const pool = voices.filter((v) => normLang(v.lang).startsWith(pre));
+    if (!pool.length) return pickVoice();
+    return pool.sort((a, b) => scoreFor(a, lang) - scoreFor(b, lang))[pool.length - 1];
+  }
+
   function clean(text) {
     return String(text || '')
       .replace(/```[\s\S]*?```/g, ' ')
@@ -145,11 +214,11 @@ export function createVoice({ onStart, onEnd, onBoundary, onLevel } = {}) {
     if (!parts.length) { finish(); return; }
     const text = parts.shift();
     const u = new SpeechSynthesisUtterance(text);
-    const v = pickVoice();
-    if (v) u.voice = v;
     const p = PROFILE[profile] || PROFILE.ko;
-    const lang = (opts && opts.lang) || (v && v.lang) || p.lang || 'ko-KR';
-    u.lang = lang;
+    const lang = (opts && opts.lang) || p.lang || 'ko-KR';
+    const v = pickVoiceFor(lang);
+    if (v) u.voice = v;
+    u.lang = v && normLang(v.lang).slice(0, 2) === normLang(lang).slice(0, 2) ? v.lang : lang;
     u.pitch = pitch;
     u.rate = rate;
     u.volume = 1;
@@ -189,6 +258,8 @@ export function createVoice({ onStart, onEnd, onBoundary, onLevel } = {}) {
     get speaking() { return speaking; },
     get voices() { if (!voices.length) loadVoices(); return voices; },
     listVoices,
+    allVoices() { if (!voices.length) loadVoices(); return voices.slice(); },
+    normalize: normalizeKo,
     setProfile(p) { profile = PROFILE[p] ? p : 'ko'; },
     setDeviceVoice(uri) { deviceVoiceURI = uri || ''; },
     setPitch(v) { pitch = Math.max(0.5, Math.min(1.6, v)); },
@@ -197,14 +268,19 @@ export function createVoice({ onStart, onEnd, onBoundary, onLevel } = {}) {
 
     speak(text, opts) {
       if (!supported) { if (onEnd) onEnd(); return false; }
-      const t = clean(text);
+      const o = opts || {};
+      const p = PROFILE[profile] || PROFILE.ko;
+      const lang = o.lang || (pickVoice() && pickVoice().lang) || p.lang || 'ko-KR';
+      // 한국어로 읽을 때만 발음 교정(영어 문장은 그대로 읽힌다)
+      let t = clean(text);
+      if (isKoLang(lang)) t = normalizeKo(t);
       if (!t) { if (onEnd) onEnd(); return false; }
       this.cancel(true);
       token++;
       const my = token;
       speaking = true;
       runLevel();
-      speakChunks(chunk(t, 160), my, opts || {});
+      speakChunks(chunk(t, 160), my, Object.assign({}, o, { lang }));
       return true;
     },
 

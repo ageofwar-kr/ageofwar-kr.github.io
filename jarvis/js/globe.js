@@ -157,6 +157,193 @@ export function createGlobe(canvas) {
     flights.push({ curve, dot, t: Math.random(), speed: 0.09 + Math.random() * 0.09, idx });
   });
 
+  /* ============================================================
+     스타링크 LEO 인공위성 편대
+     4개 경사 궤도면(53°/70°/97.6°) · 위성 42기 · 고도 550km(반경 1.29배)
+     · 점선 궤도 링 · 태양광 패널 반사 스파크 · 위성 간 레이저 링크(ISL)
+     ============================================================ */
+  const SAT_R = 1.22;
+  const SAT_PLANES = [
+    { inc: 53.0, node: 0, count: 12, speed: 0.26, dir: 1 },
+    { inc: 53.0, node: 120, count: 10, speed: 0.26, dir: 1 },
+    { inc: 70.0, node: 245, count: 10, speed: 0.22, dir: 1 },
+    { inc: 97.6, node: 30, count: 10, speed: 0.30, dir: -1 },
+  ];
+  const SAT_TOTAL = SAT_PLANES.reduce((s, p) => s + p.count, 0);
+
+  const satGroup = new THREE.Group();
+  world.add(satGroup);
+
+  function planeQuat(p) {
+    const qNode = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (p.node * Math.PI) / 180);
+    const qInc = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), (p.inc * Math.PI) / 180);
+    return qNode.multiply(qInc);
+  }
+
+  /* --- 점선 궤도 링 --- */
+  {
+    const pts = [];
+    const v = new THREE.Vector3();
+    SAT_PLANES.forEach((p) => {
+      const q = planeQuat(p);
+      const N = 110;
+      for (let i = 0; i < N; i++) {
+        const a = (i / N) * Math.PI * 2;
+        v.set(Math.cos(a) * SAT_R, Math.sin(a) * SAT_R, 0).applyQuaternion(q);
+        pts.push(v.x, v.y, v.z);
+      }
+    });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+    const ringMat = new THREE.PointsMaterial({
+      size: 0.0125, map: glowTexture(), color: 0x57b6dd, transparent: true, opacity: 0.5,
+      blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true,
+    });
+    satGroup.add(new THREE.Points(g, ringMat));
+    satGroup.userData.ringMat = ringMat;
+  }
+
+  /* --- 위성 본체(점) + 태양광 패널 반사 스파크 --- */
+  const satPos = new Float32Array(SAT_TOTAL * 3);
+  const satCol = new Float32Array(SAT_TOTAL * 3);
+  const panPos = new Float32Array(SAT_TOTAL * 3);
+  const panCol = new Float32Array(SAT_TOTAL * 3);
+
+  const bodyGeo = new THREE.BufferGeometry();
+  bodyGeo.setAttribute('position', new THREE.BufferAttribute(satPos, 3));
+  bodyGeo.setAttribute('color', new THREE.BufferAttribute(satCol, 3));
+  const bodyMat = new THREE.PointsMaterial({
+    size: 0.042, map: glowTexture(), vertexColors: true, transparent: true, opacity: 0.95,
+    blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true,
+  });
+  satGroup.add(new THREE.Points(bodyGeo, bodyMat));
+
+  /* 패널: 가로로 긴 광택 텍스처 */
+  function sparkTexture() {
+    const w = 96, h = 24, cv = document.createElement('canvas');
+    cv.width = w; cv.height = h;
+    const g = cv.getContext('2d');
+    const grd = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+    grd.addColorStop(0, 'rgba(255,255,255,1)');
+    grd.addColorStop(0.4, 'rgba(170,240,255,.55)');
+    grd.addColorStop(1, 'rgba(0,150,255,0)');
+    g.fillStyle = grd; g.fillRect(0, 0, w, h);
+    const t = new THREE.CanvasTexture(cv);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  }
+  const panGeo = new THREE.BufferGeometry();
+  panGeo.setAttribute('position', new THREE.BufferAttribute(panPos, 3));
+  panGeo.setAttribute('color', new THREE.BufferAttribute(panCol, 3));
+  const panMat = new THREE.PointsMaterial({
+    size: 0.026, map: sparkTexture(), vertexColors: true, transparent: true, opacity: 0.42,
+    blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true,
+  });
+  satGroup.add(new THREE.Points(panGeo, panMat));
+
+  /* --- 위성 간 레이저 링크(ISL) ---
+     궤도 링을 따라 점선으로 깔고, 그 위를 레이저 펄스가 달린다.
+     (위성을 잇는 긴 직선을 그으면 지구를 가로지르는 긁힌 자국처럼 보인다) --- */
+  const ISL_PTS = 7;
+  const islSegs = SAT_TOTAL - SAT_PLANES.length;   // 궤도면마다 앞뒤로 잇는다
+  const islPos = new Float32Array(islSegs * ISL_PTS * 3);
+  const islCol = new Float32Array(islSegs * ISL_PTS * 3);
+  const islGeo = new THREE.BufferGeometry();
+  islGeo.setAttribute('position', new THREE.BufferAttribute(islPos, 3));
+  islGeo.setAttribute('color', new THREE.BufferAttribute(islCol, 3));
+  const islMat = new THREE.PointsMaterial({
+    size: 0.009, map: glowTexture(), vertexColors: true, transparent: true, opacity: 0.9,
+    blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true,
+  });
+  satGroup.add(new THREE.Points(islGeo, islMat));
+
+  /* 위성 목록 */
+  const sats = [];
+  let satIdx = 0;
+  const planeRanges = [];
+  SAT_PLANES.forEach((p, pi) => {
+    const q = planeQuat(p);
+    const start = satIdx;
+    for (let i = 0; i < p.count; i++) {
+      sats.push({
+        q,
+        plane: pi,
+        angle: (i / p.count) * Math.PI * 2 + pi * 0.7,
+        speed: p.speed * p.dir,
+        gap: (Math.PI * 2) / p.count,
+        phase: Math.random() * Math.PI * 2,
+        tilt: Math.random() * Math.PI,
+        idx: satIdx,
+      });
+      satIdx++;
+    }
+    planeRanges.push({ start, count: p.count });
+  });
+
+  const _v = new THREE.Vector3();
+  const _t = new THREE.Vector3();
+  let satT = 0;
+  function updateSats(dt) {
+    satT += dt;
+    const amber = alert;
+    for (let i = 0; i < sats.length; i++) {
+      const s = sats[i];
+      s.angle += dt * s.speed;
+      const a = s.angle;
+      const ca = Math.cos(a), sa = Math.sin(a);
+      _v.set(ca * SAT_R, sa * SAT_R, 0).applyQuaternion(s.q);
+      satPos[i * 3] = _v.x; satPos[i * 3 + 1] = _v.y; satPos[i * 3 + 2] = _v.z;
+
+      // 태양광 반사: 궤도 위치에 따라 밝기가 주기적으로 번쩍인다
+      const glint = 0.35 + 0.65 * Math.max(0, Math.sin(satT * 1.9 + s.phase));
+      const b = 0.35 + 0.65 * glint;
+      satCol[i * 3] = b * (0.82 + amber * 0.18);
+      satCol[i * 3 + 1] = b * (0.95 - amber * 0.22);
+      satCol[i * 3 + 2] = b * (1 - amber * 0.55);
+
+      // 패널 스파크: 진행 방향 뒤쪽으로 짧게 붙는다
+      _t.set(-sa, ca, 0).applyQuaternion(s.q).multiplyScalar(0.009);
+      panPos[i * 3] = _v.x + _t.x;
+      panPos[i * 3 + 1] = _v.y + _t.y;
+      panPos[i * 3 + 2] = _v.z + _t.z;
+      const pk = Math.max(0, Math.sin(satT * 0.7 + s.tilt)) * 0.9 + 0.1;
+      panCol[i * 3] = 0.45 * pk * (0.9 + amber * 0.1);
+      panCol[i * 3 + 1] = 0.72 * pk * (0.95 - amber * 0.2);
+      panCol[i * 3 + 2] = 0.9 * pk * (1 - amber * 0.5);
+    }
+    bodyGeo.attributes.position.needsUpdate = true;
+    bodyGeo.attributes.color.needsUpdate = true;
+    panGeo.attributes.position.needsUpdate = true;
+    panGeo.attributes.color.needsUpdate = true;
+
+    // ISL: 링을 따라 깔린 점선 + 그 위를 달리는 펄스
+    let vi = 0;
+    planeRanges.forEach((pr, pi) => {
+      for (let k = 0; k < pr.count - 1; k++) {
+        const s0 = sats[pr.start + k];
+        const gap = s0.gap;
+        const a0 = s0.angle + gap * 0.24;
+        const span = gap * 0.52;
+        // 이 링크를 따라 흐르는 펄스 위치(0~1) — 링크마다 위상이 다르다
+        const ph = (satT * 0.55 + k * 0.29 + pi * 0.17) % 1;
+        for (let j = 0; j < ISL_PTS; j++) {
+          const u = j / (ISL_PTS - 1);
+          const a = a0 + span * u;
+          _v.set(Math.cos(a) * SAT_R, Math.sin(a) * SAT_R, 0).applyQuaternion(s0.q);
+          const o = vi * 3;
+          islPos[o] = _v.x; islPos[o + 1] = _v.y; islPos[o + 2] = _v.z;
+          const d = (u - ph) / 0.16;
+          const spark = Math.exp(-d * d);
+          const inten = 0.02 + spark * 0.62;
+          islCol[o] = inten * 0.38; islCol[o + 1] = inten * 0.88; islCol[o + 2] = inten;
+          vi++;
+        }
+      }
+    });
+    islGeo.attributes.position.needsUpdate = true;
+    islGeo.attributes.color.needsUpdate = true;
+  }
+
   /* --- 대기광 --- */
   const atm = new THREE.Sprite(new THREE.SpriteMaterial({
     map: (() => {
@@ -204,6 +391,7 @@ export function createGlobe(canvas) {
     spin.rotation.y += dt * 0.22;
     gridMat.color.copy(CYAN).lerp(new THREE.Color(0xffa53a), alert);
     arcGroup.rotation.y = 0;
+    updateSats(dt);
 
     flights.forEach((f) => {
       f.t += dt * f.speed;
@@ -231,6 +419,15 @@ export function createGlobe(canvas) {
 
   return {
     setAlert(v) { alertTarget = Math.max(0, Math.min(1, v)); },
+    debug(flags) {
+      const kids = satGroup.children;
+      if (flags.rings != null && kids[0]) kids[0].visible = !!flags.rings;
+      if (flags.bodies != null && kids[1]) kids[1].visible = !!flags.bodies;
+      if (flags.panels != null && kids[2]) kids[2].visible = !!flags.panels;
+      if (flags.isl != null && kids[3]) kids[3].visible = !!flags.isl;
+    },
+    satCount: SAT_TOTAL,
+    satSnapshot() { return sats.slice(0, 4).map((s) => ({ plane: s.plane, angle: +s.angle.toFixed(3) })); },
     resize,
     dispose() { cancelAnimationFrame(raf); ro.disconnect(); renderer.dispose(); },
   };
