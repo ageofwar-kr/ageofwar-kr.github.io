@@ -305,7 +305,7 @@ function playVoice(key, opts) {
   const o = opts || {};
   if (!CLIP_KO[key]) return Promise.resolve(false);
   if (!S.tts) { if (o.onend) o.onend(false); return Promise.resolve(false); }
-  if (S.cap) showCaption(o.caption || CLIP_KO[key]);
+  if (S.cap && o.caption !== '') showCaption(o.caption || CLIP_KO[key]);
   return audio.playClip(clipFile(key), { volume: 0.95 }).then((ok) => {
     if (!ok) {
       if (!unlocked) {
@@ -390,6 +390,7 @@ async function send(text) {
     if (res.source === 'local') {
       logLine('NET', 'uplink timeout → local core answered', 'warn');
       toast('외부 링크가 불안정해 로컬 코어가 답했습니다', 2400);
+      if (S.tts) playVoice('error', { caption: '' });
     } else {
       logLine('AI02', `reply delivered · ${(ms / 1000).toFixed(2)}s`);
     }
