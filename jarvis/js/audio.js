@@ -225,24 +225,23 @@ export function createAudio() {
      (TTS 와 마찬가지로 '효과음' 토글에는 영향을 받지 않는다)
      ============================================================ */
   let clipEl = null;
-  const clipCache = new Map();
-  const clipNodes = new WeakMap();   // el → { src, gain } (같은 원소에 두 번 만들 수 없다)
+  const liveNodes = [];     // 재생 중인 원소의 WebAudio 노드 (끝나면 정리)
 
   /* MP3 를 WebAudio 그래프에 물려 분석기·마스터로 보낸다 (실패하면 기존 방식 유지) */
   function routeClip(el, volume) {
     if (!ctx) return false;
     try {
       if (ctx.state === 'suspended') ctx.resume();
-      let rec = clipNodes.get(el);
-      if (!rec) {
-        const src = ctx.createMediaElementSource(el);
-        const gain = ctx.createGain();
-        src.connect(gain);
-        gain.connect(master);
-        rec = { src, gain };
-        clipNodes.set(el, rec);
+      const src = ctx.createMediaElementSource(el);
+      const gain = ctx.createGain();
+      gain.gain.value = Math.max(0, Math.min(1, volume));
+      src.connect(gain);
+      gain.connect(master);
+      liveNodes.push({ src, gain });
+      while (liveNodes.length > 6) {
+        const n = liveNodes.shift();
+        try { n.src.disconnect(); n.gain.disconnect(); } catch (e) {}
       }
-      rec.gain.gain.value = Math.max(0, Math.min(1, volume));
       el.volume = 1;   // WebAudio 경유 시 el.volume 은 무시된다
       return true;
     } catch (e) {
@@ -252,14 +251,9 @@ export function createAudio() {
 
   function prefetchClips(names) {
     if (!names || !names.length) return;
+    /* v1.1.7: 재생은 매번 새 원소로 하므로, 미리 받아 HTTP 캐시만 데워 둔다 */
     names.forEach((n) => {
-      if (clipCache.has(n)) return;
-      try {
-        const a = new Audio('audio/' + n + '.mp3');
-        a.preload = 'auto';
-        a.load();
-        clipCache.set(n, a);
-      } catch (e) {}
+      try { fetch('audio/' + n + '.mp3', { cache: 'force-cache' }).catch(() => {}); } catch (e) {}
     });
   }
 
@@ -277,7 +271,9 @@ export function createAudio() {
       let a;
       const vol = typeof o.volume === 'number' ? o.volume : 0.95;
       try {
-        a = clipCache.get(name) || new Audio('audio/' + name + '.mp3');
+        /* v1.1.7: 끝난 원소를 재사용하면 재생이 즉시 끝나는 경우가 있어 매번 새로 만든다 */
+        a = new Audio('audio/' + name + '.mp3');
+        a.preload = 'auto';
         a.volume = vol;
       } catch (e) { resolve(false); return; }
       /* v1.1.7: 실제 파형 계기를 위해 WebAudio 로 라우팅 */
