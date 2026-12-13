@@ -1,0 +1,793 @@
+/* ============================================================
+   J.A.R.V.I.S. — 콘솔 컨트롤러 v1.0
+   ============================================================ */
+import { createCore } from './core.js';
+import { createGlobe } from './globe.js';
+import { createSpectrum } from './spectrum.js';
+import { createAudio } from './audio.js';
+import { createVoice } from './voice.js';
+import { createAI } from './ai.js';
+
+const $ = (s, r) => (r || document).querySelector(s);
+const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
+
+/* ---------------- 설정 ---------------- */
+const LS_KEY = 'jarvis.settings.v1';
+const DEFAULTS = {
+  nick: '', tts: true, sfx: true, hudfx: true, greet: true,
+  rate: 0.95, profile: 'ko', deviceVoice: '',
+  cap: true, capSize: 'compact',
+};
+let S = Object.assign({}, DEFAULTS);
+try {
+  const saved = JSON.parse(localStorage.getItem(LS_KEY) || '{}');
+  S = Object.assign(S, saved || {});
+} catch (e) {}
+function save() {
+  try { localStorage.setItem(LS_KEY, JSON.stringify(S)); } catch (e) {}
+}
+const who = () => (S.nick || 'Sir');
+
+/* ---------------- 모듈 ---------------- */
+const core = createCore($('#core'));
+const globe = createGlobe($('#globe'));
+const spec = createSpectrum($('#spec'));
+const audio = createAudio();
+const ai = createAI();
+
+let stateName = 'STANDBY';
+const voice = createVoice({
+  onStart() {
+    stateName = 'RESPONDING';
+    setState('RESPONDING', 'VOICE SYNTHESIS · HUD FILTER');
+    audio.speechBed(true);
+  },
+  onEnd() {
+    audio.speechBed(false);
+    hideCaptionLater(2200);
+    if (!S.busy) setIdle();
+    core.setEnergy(0.06);
+    spec.setEnergy(0.06);
+  },
+  onBoundary() { core.pulse(0.7); },
+  onLevel(v) {
+    core.setEnergy(0.12 + v * 0.88);
+    spec.setEnergy(v);
+  },
+});
+
+/* ---------------- DOM ---------------- */
+const el = {
+  clock: $('#clock'), date: $('#clock-date'), log: $('#log'),
+  feed: $('#feed'), input: $('#input'),
+  caption: $('#caption'), capText: $('#caption-text'),
+  cbState: $('#cb-state'), cbSub: $('#cb-sub'),
+  statParticles: $('#stat-particles'), statSession: $('#stat-session'), statUplink: $('#stat-uplink'),
+  boot: $('#boot'), bootLine: $('#boot-line'), bootBar: $('#boot-bar'), bootLog: $('#boot-log'),
+  toast: $('#toast'), settings: $('#settings'), brandSub: $('#brand-sub'),
+  voxState: $('#vox-state'), specTag: $('#spec-tag'),
+};
+
+/* ---------------- 토스트 ---------------- */
+let toastTimer = 0;
+function toast(msg, ms) {
+  el.toast.textContent = msg;
+  el.toast.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.toast.classList.remove('show'), ms || 2600);
+}
+
+/* ---------------- HUD 자막 ---------------- */
+let capTimer = 0;
+function showCaption(text) {
+  if (!S.cap || !text) return;
+  el.capText.textContent = text;
+  el.caption.dataset.size = S.capSize || 'compact';
+  el.caption.hidden = false;
+  el.caption.style.animation = 'none';
+  void el.caption.offsetWidth;
+  el.caption.style.animation = '';
+  clearTimeout(capTimer);
+  const ms = Math.max(5200, Math.min(15000, String(text).length * 160));
+  capTimer = setTimeout(() => { el.caption.hidden = true; }, ms);
+}
+function hideCaptionLater(ms) {
+  clearTimeout(capTimer);
+  capTimer = setTimeout(() => { el.caption.hidden = true; }, ms || 2600);
+}
+function clearCaption() {
+  clearTimeout(capTimer);
+  el.caption.hidden = true;
+}
+
+/* ---------------- 상태 표시 ---------------- */
+function idleState() {
+  if (S.mode === 'overdrive') return ['OVERDRIVE', 'CORE OUTPUT 114% · THERMAL MARGIN'];
+  if (S.mode === 'hudonly') return ['HUD ONLY', 'PASSIVE OBSERVATION'];
+  return ['STANDBY', 'CORE OUTPUT 98.7%'];
+}
+function setIdle() {
+  const [l, s] = idleState();
+  stateName = l;
+  setState(l, s);
+}
+function setState(label, sub) {
+  if (el.cbState.textContent !== label) el.cbState.textContent = label;
+  if (sub) el.cbSub.textContent = sub;
+}
+
+/* ---------------- 시계 ---------------- */
+const DAY_EN = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+const MON_EN = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+const pad = (n) => (n < 10 ? '0' + n : '' + n);
+let sessionStart = Date.now();
+
+function tickClock() {
+  const d = new Date();
+  el.clock.textContent = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  el.date.textContent = `${DAY_EN[d.getDay()]} · ${pad(d.getDate())} ${MON_EN[d.getMonth()]} ${d.getFullYear()}`;
+  const s = Math.floor((Date.now() - sessionStart) / 1000);
+  el.statSession.textContent = `${pad(Math.floor(s / 3600))}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}`;
+}
+setInterval(tickClock, 1000);
+tickClock();
+
+/* ---------------- 로그 ---------------- */
+const LOGS = [
+  ['NET', 'uplink stable · 1.24 Gb/s'],
+  ['SYS', 'neural lattice sync 0.42 ms'],
+  ['GFX', 'holo refresh 60 Hz · jitter 0.3 ms'],
+  ['AI01', 'ATLAS idle · load 42%'],
+  ['AI02', 'NOVA scanning spectrum window'],
+  ['SEC', 'vault sealed · 0 anomalies'],
+  ['PWR', 'arc output 98.7% · nominal'],
+  ['GEO', '7 satellites in lock'],
+  ['MEM', 'cache hit 99.2%'],
+  ['SIG', 'voice channel clean · snr 96 dB'],
+  ['NAV', 'attitude stable · drift 0.01°'],
+  ['WRM', 'thermal envelope 21.4°C'],
+  ['SYS', 'ring array calibrated'],
+  ['NET', 'packet loss 0.0001%'],
+  ['AI02', 'phoneme buffer flushed'],
+  ['SYS', 'kernel heartbeat 12 ms'],
+];
+let logCount = 0;
+function logLine(tag, text, cls, secAgo) {
+  const d = new Date(Date.now() - (secAgo || 0) * 1000);
+  const p = document.createElement('p');
+  if (cls) p.className = cls;
+  p.innerHTML = `<span class="t">${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}</span><b>${tag}</b> ${text}`;
+  el.log.appendChild(p);
+  logCount++;
+  while (el.log.children.length > 26) el.log.removeChild(el.log.firstChild);
+  el.log.scrollTop = el.log.scrollHeight;
+}
+function scheduleLog() {
+  const base = 1500 + Math.random() * 1900;
+  setTimeout(() => {
+    if (S.mode === 'overdrive' && Math.random() < 0.4) {
+      const alarms = [
+        ['ALR', 'core output 114% · amber channel engaged', 'warn'],
+        ['ALR', 'thermal margin narrow · monitoring', 'warn'],
+        ['SEC', 'containment field at 88%', 'warn'],
+      ];
+      const a = alarms[Math.floor(Math.random() * alarms.length)];
+      logLine(a[0], a[1], a[2]);
+    } else {
+      const l = LOGS[Math.floor(Math.random() * LOGS.length)];
+      logLine(l[0], l[1]);
+    }
+    scheduleLog();
+  }, base);
+}
+scheduleLog();
+
+/* ---------------- 게이지 ---------------- */
+const gauges = { cpu: 42, mem: 61, net: 28 };
+function driftGauges() {
+  ['cpu', 'mem', 'net'].forEach((k) => {
+    const step = (Math.random() - 0.5) * 9;
+    gauges[k] = Math.max(8, Math.min(96, gauges[k] + step));
+    if (S.mode === 'overdrive' && k === 'cpu') gauges.cpu = Math.min(99, gauges.cpu + 4);
+    const box = $(`.gauge[data-g="${k}"]`);
+    if (!box) return;
+    box.querySelector('.g-bar i').style.width = gauges[k].toFixed(0) + '%';
+    box.querySelector('.g-val').textContent = gauges[k].toFixed(0) + '%';
+  });
+  // 파티클/업링크 수치
+  const p = 131072 + Math.floor(Math.random() * 240) - 120;
+  el.statParticles.textContent = p.toLocaleString('en-US');
+  el.statUplink.textContent = (1.18 + Math.random() * 0.14).toFixed(2) + ' Gb/s';
+  $('#globe-sync').textContent = 'SYNC ' + (0.94 + Math.random() * 0.05).toFixed(2);
+  const peak = $('#sig-peak'), rms = $('#sig-rms'), f0 = $('#sig-f0'), jit = $('#sig-jit');
+  if (peak) peak.textContent = (-2.4 - Math.random() * 2.4).toFixed(1) + ' dB';
+  if (rms) rms.textContent = (-14 - Math.random() * 6).toFixed(1) + ' dB';
+  if (f0) f0.textContent = Math.round(94 + Math.random() * 8) + ' Hz';
+  if (jit) jit.textContent = (0.2 + Math.random() * 0.5).toFixed(1) + '%';
+}
+setInterval(driftGauges, 2200);
+driftGauges();
+
+/* ---------------- 피드 ---------------- */
+function addMsg(role, text, cls) {
+  const d = document.createElement('div');
+  d.className = 'msg' + (role === 'user' ? ' msg--user' : '') + (cls ? ' ' + cls : '');
+  const tag = role === 'user' ? 'YOU' : role === 'sys' ? 'SYS' : 'J.A.R.V.I.S.';
+  d.innerHTML = `<span class="msg-tag">${tag}</span><span class="msg-text"></span>`;
+  d.querySelector('.msg-text').textContent = text;
+  el.feed.appendChild(d);
+  const MAXMSG = window.innerWidth < 861 ? 5 : 14;
+  while (el.feed.children.length > MAXMSG) el.feed.removeChild(el.feed.firstChild);
+  el.feed.scrollTop = el.feed.scrollHeight;
+  return d;
+}
+function addTyping() {
+  const d = document.createElement('div');
+  d.className = 'msg';
+  d.innerHTML = `<span class="msg-tag">J.A.R.V.I.S.</span><span class="msg-text"><span class="typing"><i></i><i></i><i></i></span></span>`;
+  el.feed.appendChild(d);
+  el.feed.scrollTop = el.feed.scrollHeight;
+  return d;
+}
+
+/* ---------------- 말하기 ---------------- */
+function speak(text) {
+  if (!S.tts || !voice.supported) return;
+  audio.sfx('chime');
+  setTimeout(() => {
+    voice.speak(text, { lang: voice.currentVoice() ? undefined : (S.profile === 'en' ? 'en-GB' : 'ko-KR') });
+  }, 170);
+}
+function stopSpeaking() {
+  voice.cancel();
+  audio.speechBed(false);
+  if (!S.busy) setIdle();
+}
+
+/* ---------------- 대화 ---------------- */
+let busy = false;
+async function send(text) {
+  const q = String(text || '').trim();
+  if (!q) return;
+  if (busy) { toast('응답을 생성하는 중입니다, ' + who() + '.'); return; }
+  busy = true;
+  el.input.value = '';
+  addMsg('user', q);
+  stateName = 'PROCESSING';
+  setState('PROCESSING', 'NEURAL LINK · GEMINI UPLINK');
+  core.setSpin(0.72);
+  core.setEnergy(0.35);
+  spec.setEnergy(0.42);
+  el.voxState.textContent = 'TX';
+  audio.sfx('click');
+  const typing = addTyping();
+  const t0 = performance.now();
+
+  let res;
+  try {
+    res = await ai.ask(q, { nick: S.nick, mode: S.mode });
+  } catch (e) {
+    res = { text: '통신 경로가 끊겼습니다. 로컬 코어로 답하겠습니다.', source: 'local' };
+  }
+  typing.remove();
+  busy = false;
+  core.setEnergy(0.08);
+  spec.setEnergy(0.05);
+  el.voxState.textContent = 'IDLE';
+
+  if (res && res.text) {
+    addMsg('ai', res.text);
+    showCaption(res.text);
+    const ms = Math.round(performance.now() - t0);
+    if (res.source === 'local') {
+      logLine('NET', 'uplink timeout → local core answered', 'warn');
+      toast('외부 링크가 불안정해 로컬 코어가 답했습니다', 2400);
+    } else {
+      logLine('AI02', `reply delivered · ${(ms / 1000).toFixed(2)}s`);
+    }
+    core.setSpin(S.mode === 'overdrive' ? 1 : 0.3);
+    setState('STANDBY', `LAST REPLY ${(ms / 1000).toFixed(2)}s`);
+    speak(res.text);
+  }
+  setTimeout(() => {
+    if (!busy && !voice.speaking) {
+      core.setSpin(baseSpin());
+      setIdle();
+    }
+  }, 1200);
+}
+function baseSpin() {
+  if (S.mode === 'overdrive') return 1.0;
+  if (S.mode === 'voice') return 0.34;
+  return 0.16;
+}
+
+/* ---------------- 모드 ---------------- */
+function setMode(m) {
+  S.mode = m;
+  document.body.classList.toggle('overdrive', m === 'overdrive');
+  document.body.classList.toggle('hudonly', m === 'hudonly');
+  $$('.mode').forEach((b) => {
+    const on = b.dataset.mode === m || (b.dataset.mode === 'analysis' && m === 'analysis');
+    b.classList.toggle('is-active', on);
+  });
+  const alert = m === 'overdrive' ? 1 : 0;
+  core.setAlert(alert);
+  globe.setAlert(alert);
+  spec.setAlert(alert);
+  core.setSpin(baseSpin());
+  if (m === 'overdrive') {
+    el.brandSub.textContent = '// OVERDRIVE ENGAGED';
+    setState('OVERDRIVE', 'CORE OUTPUT 114% · THERMAL MARGIN');
+    logLine('ALR', 'overdrive engaged by command', 'hot');
+    audio.sfx('alert');
+    toast('오버드라이브 — 코어가 앰버 채널로 전환됩니다', 2600);
+  } else if (m === 'hudonly') {
+    el.brandSub.textContent = '// HUD ONLY';
+    setState('HUD ONLY', 'PASSIVE OBSERVATION');
+    logLine('SYS', 'hud only · interface collapsed');
+    stopListening();
+    toast('HUD ONLY — 화면을 누르면 돌아옵니다', 2600);
+  } else if (m === 'voice') {
+    el.brandSub.textContent = '// VOICE CHANNEL';
+    setState('LISTENING', 'VOICE CHANNEL OPEN');
+    startListening();
+  } else {
+    el.brandSub.textContent = '// SYSTEM ONLINE';
+    setIdle();
+    audio.sfx('chimeDown');
+  }
+}
+$$('.mode').forEach((b) => b.addEventListener('click', () => {
+  audio.unlock();
+  audio.sfx('click');
+  const m = b.dataset.mode;
+  if (m === 'analysis') { stopListening(); setMode('analysis'); }
+  else if (m === 'hudonly') setMode(S.mode === 'hudonly' ? 'analysis' : 'hudonly');
+  else if (S.mode === m) { stopListening(); setMode('analysis'); }
+  else setMode(m);
+}));
+
+/* ---------------- 음성 인식 ---------------- */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null, listening = false, levelTimer = 0;
+
+async function startListening() {
+  if (!SR) {
+    toast('이 브라우저는 음성 인식을 지원하지 않습니다. 크롬·엣지를 써 주세요.', 3400);
+    el.input.focus();
+    setMode('analysis');
+    return;
+  }
+  if (listening) return;
+  audio.unlock();
+  try {
+    rec = new SR();
+    rec.lang = S.profile === 'en' ? 'en-GB' : 'ko-KR';
+    rec.interimResults = true;
+    rec.continuous = false;
+    rec.maxAlternatives = 1;
+
+    rec.onstart = async () => {
+      listening = true;
+      $('#btn-mic').classList.add('is-live');
+      stateName = 'LISTENING';
+      setState('LISTENING', 'MIC OPEN · 말씀하세요');
+      el.voxState.textContent = 'RX';
+      audio.sfx('listen');
+      logLine('SIG', 'voice channel open · ko-KR');
+      // 마이크 분석기(가능할 때만) — 실시간 파형 반응
+      try {
+        const an = await audio.startMic();
+        spec.setAnalyser(an);
+        clearInterval(levelTimer);
+        levelTimer = setInterval(() => {
+          const lv = audio.micLevel();
+          core.setEnergy(0.08 + lv * 0.9);
+          spec.setEnergy(lv);
+        }, 90);
+      } catch (e) {
+        // 마이크 분석기를 못 열어도 음성 인식은 계속된다
+      }
+    };
+
+    rec.onresult = (e) => {
+      let interim = '', final = '';
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const r = e.results[i];
+        if (r.isFinal) final += r[0].transcript;
+        else interim += r[0].transcript;
+      }
+      if (interim) el.input.value = interim;
+      if (final) {
+        el.input.value = '';
+        stopListening();
+        send(final.trim());
+      }
+    };
+
+    rec.onerror = (e) => {
+      const code = e.error || '';
+      let msg = '음성 인식에 실패했습니다.';
+      if (code === 'not-allowed' || code === 'service-not-allowed') msg = '마이크 권한이 필요합니다. 주소창의 자물쇠에서 허용해 주세요.';
+      else if (code === 'no-speech') msg = '음성이 잡히지 않았습니다. 다시 시도해 주세요.';
+      else if (code === 'audio-capture') msg = '마이크를 찾을 수 없습니다.';
+      else if (code === 'network') msg = '음성 인식 서버에 연결하지 못했습니다.';
+      toast(msg, 3600);
+      logLine('SIG', 'voice error · ' + (code || 'unknown'), 'warn');
+      stopListening();
+      if (S.mode === 'voice') setMode('analysis');
+    };
+
+    rec.onend = () => { stopListening(); };
+
+    rec.start();
+  } catch (e) {
+    toast('음성 인식을 시작하지 못했습니다.', 3000);
+    stopListening();
+  }
+}
+
+function stopListening() {
+  listening = false;
+  clearInterval(levelTimer);
+  const mb = $('#btn-mic');
+  if (mb) mb.classList.remove('is-live');
+  try { if (rec) { rec.onend = null; rec.abort(); } } catch (e) {}
+  rec = null;
+  audio.stopMic();
+  spec.setAnalyser(null);
+  spec.setEnergy(0.05);
+  core.setEnergy(0.06);
+  el.voxState.textContent = 'IDLE';
+  if (S.mode === 'voice') {
+    setState('STANDBY', 'VOICE CHANNEL CLOSED');
+    if (el.brandSub) el.brandSub.textContent = '// SYSTEM ONLINE';
+    S.mode = 'analysis';
+    $$('.mode').forEach((b) => b.classList.toggle('is-active', b.dataset.mode === 'analysis'));
+  }
+}
+
+$('#btn-mic').addEventListener('click', () => {
+  audio.unlock();
+  audio.sfx('click');
+  if (listening) { stopListening(); toast('마이크를 닫았습니다'); }
+  else startListening();
+});
+
+/* ---------------- 입력 ---------------- */
+function submitInput() {
+  const q = el.input.value.trim();
+  if (!q) { el.input.focus(); return; }
+  send(q);
+}
+$('#btn-send').addEventListener('click', () => { audio.unlock(); submitInput(); });
+el.input.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); audio.unlock(); submitInput(); }
+  else if (e.key.length === 1) audio.sfx('type');
+});
+el.input.addEventListener('focus', () => audio.unlock());
+
+/* ---------------- 빠른 명령 ---------------- */
+$$('.chip').forEach((c) => c.addEventListener('click', () => {
+  audio.unlock();
+  audio.sfx('click');
+  const cmd = c.dataset.cmd;
+  if (cmd === '오버드라이브') { setMode(S.mode === 'overdrive' ? 'analysis' : 'overdrive'); return; }
+  if (cmd === '음성 대화 시작') {
+    if (listening) stopListening();
+    else { stopSpeaking(); setMode('voice'); }
+    return;
+  }
+  stopSpeaking();
+  send(cmd);
+}));
+
+/* ---------------- 설정 ---------------- */
+const setEls = {
+  nick: $('#set-nick'), profile: $('#set-voice-pick'), device: $('#set-device-voice'),
+  tts: $('#set-tts'), hudfx: $('#set-hudfx'), sfx: $('#set-sfx'), greet: $('#set-greet'),
+  rate: $('#set-rate'), rateLabel: $('#rate-label'), voiceNote: $('#voice-note'),
+  cap: $('#set-cap'), capSize: $('#set-capsize'),
+};
+
+function applySettings() {
+  voice.setProfile(S.profile);
+  voice.setRate(S.rate);
+  voice.setDeviceVoice(S.deviceVoice);
+  audio.setEnabled(S.sfx);
+  audio.setHudFx(S.hudfx);
+  $('#btn-sound').setAttribute('aria-pressed', S.sfx ? 'true' : 'false');
+  if (el.input) el.input.placeholder = `명령을 입력하세요, ${who()}.`;
+  setEls.rate.value = S.rate;
+  if (setEls.cap) setEls.cap.setAttribute('aria-checked', S.cap ? 'true' : 'false');
+  if (setEls.capSize) setEls.capSize.value = S.capSize || 'compact';
+  if (!S.cap) clearCaption();
+  updateVoicePanel();
+  setEls.rateLabel.textContent = S.rate.toFixed(2) + 'x';
+  ['tts', 'hudfx', 'sfx', 'greet', 'cap'].forEach((k) => {
+    const b = setEls[k];
+    if (b) b.setAttribute('aria-checked', S[k] ? 'true' : 'false');
+  });
+  setEls.nick.value = S.nick;
+  setEls.profile.value = S.profile;
+}
+
+function fillVoiceSelect() {
+  const sel = setEls.device;
+  const list = voice.listVoices();
+  sel.innerHTML = '<option value="">자동 선택</option>';
+  list.slice(0, 24).forEach((v) => {
+    const o = document.createElement('option');
+    o.value = v.voiceURI;
+    o.textContent = `${v.name} · ${v.lang}${v.localService ? '' : ' · online'}`;
+    sel.appendChild(o);
+  });
+  if (S.deviceVoice) sel.value = S.deviceVoice;
+  const cur = voice.currentVoice();
+  setEls.voiceNote.textContent = cur
+    ? `현재 선택 — ${cur}${S.profile === 'en' ? ' · British RP 우선' : S.profile === 'ko' ? ' · 한국어 우선' : ''}`
+    : '기기에 설치된 음성을 찾지 못했습니다. 크롬·엣지에서는 온라인 음성이 함께 표시됩니다.';
+}
+
+function updateVoicePanel() {
+  const prof = S.profile === 'en' ? 'BETTANY · EN-GB' : S.profile === 'auto' ? 'AUTO · MALE' : 'BETTANY · KO';
+  const pv = $('#vm-profile'); if (pv) pv.textContent = prof;
+  const vv = $('#vm-voice');
+  if (vv) vv.textContent = voice.currentVoice() || '자동 선택';
+  const pp = $('#vm-pitch'); if (pp) pp.textContent = '0.92';
+  const rr = $('#vm-rate'); if (rr) rr.textContent = S.rate.toFixed(2) + 'x';
+  const ff = $('#vm-filter'); if (ff) ff.textContent = S.hudfx ? 'HUD · ON' : 'HUD · OFF';
+  const lg = $('#vm-lang'); if (lg) lg.textContent = S.profile === 'en' ? 'EN-GB' : 'KO-KR';
+  const pb = $('.gauge[data-g="pitch"]'); if (pb) { pb.querySelector('.g-val').textContent = (S.profile === 'en' ? 0.92 : 0.92).toFixed(2); }
+  const tb = $('.gauge[data-g="tempo"]'); if (tb) {
+    tb.querySelector('.g-val').textContent = S.rate.toFixed(2) + 'x';
+    tb.querySelector('.g-bar i').style.width = Math.round((S.rate / 1.15) * 100) + '%';
+  }
+  const vm = $('#vm-state'); if (vm) vm.textContent = S.tts ? 'ARMED' : 'MUTED';
+}
+
+function openSettings() {
+  audio.unlock();
+  audio.sfx('click');
+  el.settings.hidden = false;
+  applySettings();
+  fillVoiceSelect();
+  setTimeout(() => setEls.nick.focus(), 60);
+}
+function closeSettings() {
+  el.settings.hidden = true;
+  audio.sfx('click');
+}
+$('#btn-settings').addEventListener('click', openSettings);
+$('#settings-close').addEventListener('click', closeSettings);
+el.settings.addEventListener('click', (e) => { if (e.target === el.settings) closeSettings(); });
+
+setEls.nick.addEventListener('input', () => { S.nick = setEls.nick.value.trim(); save(); applySettings(); });
+setEls.profile.addEventListener('change', () => {
+  S.profile = setEls.profile.value; S.deviceVoice = ''; save(); applySettings(); fillVoiceSelect();
+  toast(S.profile === 'en' ? 'JARVIS English · en-GB 프로파일' : '자비스 한국어 프로파일');
+});
+setEls.device.addEventListener('change', () => {
+  S.deviceVoice = setEls.device.value; save(); applySettings(); fillVoiceSelect();
+});
+['tts', 'hudfx', 'sfx', 'greet', 'cap'].forEach((k) => {
+  setEls[k].addEventListener('click', () => {
+    S[k] = !S[k]; save(); applySettings();
+    if (k === 'sfx' && S.sfx) audio.sfx('click');
+    if (k === 'tts' && !S.tts) stopSpeaking();
+    if (k === 'hudfx') toast(S.hudfx ? 'HUD 무전 필터 켜짐' : 'HUD 무전 필터 꺼짐');
+    if (k === 'cap') {
+      toast(S.cap ? 'HUD 자막 켜짐' : 'HUD 자막 꺼짐', 1800);
+      if (!S.cap) clearCaption();
+      else showCaption(voice.currentVoice() ? '자막이 표시됩니다. 이렇게 코어 아래에 조용히 놓입니다.' : '자막이 표시됩니다.');
+    }
+  });
+});
+setEls.rate.addEventListener('input', () => {
+  S.rate = parseFloat(setEls.rate.value);
+  setEls.rateLabel.textContent = S.rate.toFixed(2) + 'x';
+  voice.setRate(S.rate); save();
+});
+
+setEls.capSize.addEventListener('change', () => {
+  S.capSize = setEls.capSize.value; save();
+  el.caption.dataset.size = S.capSize;
+  showCaption('자막 크기 — ' + (S.capSize === 'normal' ? '보통' : '작게'));
+});
+
+$('#btn-voice-test').addEventListener('click', () => {
+  audio.unlock();
+  audio.sfx('chime');
+  setTimeout(() => {
+    voice.speak(S.profile === 'en'
+      ? 'Welcome back, sir. All systems online. How may I assist you?'
+      : '접속을 환영합니다. 모든 시스템 온라인입니다. 무엇을 도와드릴까요?');
+  }, 200);
+});
+
+$('#btn-clear').addEventListener('click', () => {
+  ai.reset();
+  el.feed.innerHTML = '';
+  logLine('SYS', 'conversation buffer flushed');
+  toast('대화를 초기화했습니다');
+});
+
+$('#btn-reboot').addEventListener('click', () => {
+  closeSettings();
+  runBoot(true);
+});
+
+$('#btn-sound').addEventListener('click', () => {
+  S.sfx = !S.sfx; save(); applySettings();
+  audio.unlock();
+  if (S.sfx) { audio.sfx('click'); audio.startAmbience(); }
+  toast(S.sfx ? '사운드 켜짐' : '사운드 꺼짐', 1600);
+});
+
+/* ---------------- HUD ONLY 복귀 ---------------- */
+$('#core-wrap').addEventListener('click', (e) => {
+  if (S.mode !== 'hudonly') return;
+  e.stopPropagation();
+  setMode('analysis');
+});
+
+/* Esc 닫기 */
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    if (!el.settings.hidden) closeSettings();
+    else if (S.mode === 'hudonly') setMode('analysis');
+    else if (S.mode === 'overdrive') setMode('analysis');
+  }
+});
+
+/* ---------------- 모바일 탭 ---------------- */
+$$('.mtab').forEach((b) => b.addEventListener('click', () => {
+  audio.unlock();
+  audio.sfx('click');
+  const tab = b.dataset.tab;
+  $$('.mtab').forEach((x) => x.classList.toggle('is-active', x === b));
+  const left = $('#col-left'), right = $('#col-right');
+  if (tab === 'left') { left.classList.add('is-mobile-active'); right.classList.remove('is-mobile-active'); }
+  else if (tab === 'right') { right.classList.add('is-mobile-active'); left.classList.remove('is-mobile-active'); }
+  else { left.classList.remove('is-mobile-active'); right.classList.remove('is-mobile-active'); }
+}));
+if (window.matchMedia('(min-width: 861px)').matches) {
+  $('#col-left').classList.add('is-mobile-active');
+  $('#col-right').classList.add('is-mobile-active');
+} else {
+  $('#col-left').classList.add('is-mobile-active');
+}
+
+/* ---------------- 부팅 ---------------- */
+const BOOT_LINES = [
+  ['ARC', 'ARCLIGHT POWER BUS', 'OK'],
+  ['SYS', 'NEURAL LATTICE', 'READY'],
+  ['NET', 'GLOBAL LINK · 7 SATS', '1.24 Gb/s'],
+  ['GFX', 'HOLO PROJECTOR', 'CALIBRATED'],
+  ['AI', 'ATLAS / NOVA PAIR', 'ONLINE'],
+  ['SEC', 'BIOMETRIC VAULT', 'SEALED'],
+  ['AUD', 'VOICE SIGNATURE', 'BETTANY-92'],
+  ['J.A.R.V.I.S.', 'SYSTEM ONLINE', ''],
+];
+let bootRunning = false, bootTimers = [];
+
+function clearBoot() {
+  bootTimers.forEach((t) => clearTimeout(t));
+  bootTimers = [];
+  bootRunning = false;
+}
+
+function runBoot(silent) {
+  clearBoot();
+  bootRunning = true;
+  el.boot.classList.remove('is-done');
+  el.bootLog.innerHTML = '';
+  el.bootBar.style.width = '0%';
+  el.bootLine.textContent = 'INITIALIZING J.A.R.V.I.S. SYSTEMS...';
+
+  const total = 1750;
+  const started = performance.now();
+  let idx = 0;
+  const barTimer = setInterval(() => {
+    const p = Math.min(100, ((performance.now() - started) / total) * 100);
+    el.bootBar.style.width = p + '%';
+    if (p >= 100) clearInterval(barTimer);
+  }, 40);
+  bootTimers.push(barTimer);
+
+  const step = () => {
+    if (!bootRunning) return;
+    if (idx >= BOOT_LINES.length) return;
+    const [tag, label, val] = BOOT_LINES[idx++];
+    const li = document.createElement('li');
+    li.innerHTML = `<b>${tag}</b> :: ${label} ${'.'.repeat(Math.max(2, 26 - label.length))} ${val}`;
+    el.bootLog.appendChild(li);
+    if (val) el.bootLog.scrollTop = el.bootLog.scrollHeight;
+    bootTimers.push(setTimeout(step, 175));
+  };
+  step();
+
+  bootTimers.push(setTimeout(() => {
+    el.bootLine.textContent = 'ALL SYSTEMS ONLINE';
+    audio.sfx('boot');
+  }, 1150));
+
+  bootTimers.push(setTimeout(() => {
+    el.boot.classList.add('is-done');
+    bootRunning = false;
+    sessionStart = Date.now();
+    if (!silent) greet();
+  }, total + 260));
+}
+
+function greet() {
+  logLine('AI', 'J.A.R.V.I.S. online · awaiting command');
+  const g = ai.greeting(S.nick);
+  addMsg('ai', g);
+  showCaption(g);
+  if (S.greet && S.tts) {
+    setTimeout(() => {
+      audio.sfx('chime');
+      setTimeout(() => voice.speak(g), 180);
+    }, 500);
+  }
+}
+
+el.boot.addEventListener('click', () => {
+  if (bootRunning) {
+    clearBoot();
+    el.bootBar.style.width = '100%';
+    el.boot.classList.add('is-done');
+    bootRunning = false;
+    greet();
+  }
+});
+
+/* ---------------- 시작 ---------------- */
+applySettings();
+const SEED = [
+  ['WRM', 'thermal envelope 21.4°C'],
+  ['NAV', 'attitude stable · drift 0.01°'],
+  ['MEM', 'cache hit 99.2%'],
+  ['PWR', 'arc output stabilised 98.7%'],
+  ['GEO', '7 satellites in lock · ku-band'],
+  ['SYS', 'ring array calibrated · 120 ticks'],
+  ['AI01', 'ATLAS online · load 42%'],
+  ['AI02', 'NOVA online · spectrum armed'],
+  ['SEC', 'biometric vault sealed'],
+  ['AUD', 'voice signature loaded · bettany-92'],
+  ['SYS', 'console bootstrap · v1.0'],
+  ['NET', 'uplink established · gemini relay'],
+];
+SEED.forEach((x, i) => logLine(x[0], x[1], null, (SEED.length - i) * 6));
+runBoot(false);
+
+/* 첫 상호작용에서 오디오/앰비언스 활성화 */
+let unlocked = false;
+function firstGesture() {
+  if (unlocked) return;
+  unlocked = true;
+  try { ai.warm && ai.warm(); } catch (e) {}
+  if (audio.unlock()) {
+    audio.sfx('click');
+    if (S.sfx) audio.startAmbience();
+  }
+}
+['pointerdown', 'keydown', 'touchstart'].forEach((ev) =>
+  window.addEventListener(ev, firstGesture, { passive: true, once: false })
+);
+
+setTimeout(() => { updateVoicePanel(); }, 1200);
+setTimeout(() => { updateVoicePanel(); }, 2500);
+
+/* 웹폰트/보이스 준비 후 셀렉트 갱신 */
+if (window.speechSynthesis) {
+  window.speechSynthesis.addEventListener('voiceschanged', () => { fillVoiceSelect(); });
+}
+
+/* 디버그 훅 (검증용) */
+window.__jarvis = {
+  send, setMode, state: () => S, core, spec, audio, voice,
+  listen: startListening, stopListening,
+};

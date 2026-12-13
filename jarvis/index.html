@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>J.A.R.V.I.S. — 3D 홀로그램 HUD 콘솔 v1.0</title>
+<meta name="description" content="아이언맨 자비스 스타일 3D 홀로그램 AI 비서 콘솔. 파티클 코어, 와이어프레임 지구본, 실시간 스펙트럼과 음성 대화를 브라우저에서 바로.">
+<meta name="theme-color" content="#02060f">
+<meta name="color-scheme" content="dark">
+<meta property="og:type" content="website">
+<meta property="og:title" content="J.A.R.V.I.S. — 3D 홀로그램 HUD 콘솔 v1.0">
+<meta property="og:description" content="파티클 코어 · 글로벌 링크 지구본 · 시그널 스펙트럼 · 음성 대화. 브라우저에서 바로 켜지는 자비스 콘솔.">
+<meta property="og:url" content="https://ageofwar-kr.github.io/jarvis/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='22' fill='none' stroke='%2300e5ff' stroke-width='2'/%3E%3Ccircle cx='32' cy='32' r='9' fill='%2300e5ff'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="css/hud.css">
+</head>
+<body>
+<div class="app" id="app">
+
+  <!-- ============ 배경 ============ -->
+  <div class="bg" aria-hidden="true">
+    <div class="bg-grid"></div>
+    <div class="bg-glow bg-glow--1"></div>
+    <div class="bg-glow bg-glow--2"></div>
+    <div class="bg-vignette"></div>
+    <div class="bg-scan"></div>
+  </div>
+
+  <!-- ============ 상단 바 ============ -->
+  <header class="topbar">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true">
+        <circle cx="20" cy="20" r="17" fill="none" stroke="currentColor" stroke-width="1" opacity=".55"/>
+        <circle cx="20" cy="20" r="11" fill="none" stroke="currentColor" stroke-width=".8" opacity=".35" stroke-dasharray="3 4"/>
+        <circle cx="20" cy="20" r="4.2" fill="currentColor"/>
+        <path d="M20 1.5v5M20 33.5v5M1.5 20h5M33.5 20h5" stroke="currentColor" stroke-width="1.2"/>
+      </svg>
+      <div class="brand-text">
+        <span class="brand-name">J.A.R.V.I.S.</span>
+        <span class="brand-sub" id="brand-sub">// SYSTEM ONLINE</span>
+      </div>
+      <span class="ver">v1.0</span>
+    </div>
+
+    <nav class="modes" aria-label="모드">
+      <button class="mode is-active" data-mode="analysis" type="button"><i></i>ANALYSIS</button>
+      <button class="mode" data-mode="voice" type="button"><i></i>VOICE</button>
+      <button class="mode" data-mode="overdrive" type="button"><i></i>OVERDRIVE</button>
+      <button class="mode" data-mode="hudonly" type="button"><i></i>HUD ONLY</button>
+    </nav>
+
+    <div class="topright">
+      <div class="clock">
+        <span class="clock-time" id="clock">00:00:00</span>
+        <span class="clock-date" id="clock-date">SUN · 13 DEC 2026</span>
+      </div>
+      <button class="icon-btn" id="btn-sound" type="button" aria-pressed="true" title="사운드 켜기/끄기" aria-label="사운드 켜기/끄기">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h3.2L13 19.5V4.5L7.2 9H4z" fill="currentColor"/><path class="wave w1" d="M16 8.5a5 5 0 0 1 0 7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path class="wave w2" d="M18.6 6a8.6 8.6 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" opacity=".6"/><path class="mute" d="M16 9l5 6M21 9l-5 6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      </button>
+      <button class="icon-btn" id="btn-settings" type="button" title="설정" aria-label="설정">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.4a3.4 3.4 0 1 0 0-6.8 3.4 3.4 0 0 0 0 6.8z" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M19.5 12a7.6 7.6 0 0 0-.1-1.1l2-1.5-2-3.4-2.3.9a7.4 7.4 0 0 0-1.9-1.1L14.8 3h-4l-.4 2.4a7.4 7.4 0 0 0-1.9 1.1l-2.3-.9-2 3.4 2 1.5a7.6 7.6 0 0 0 0 2.2l-2 1.5 2 3.4 2.3-.9a7.4 7.4 0 0 0 1.9 1.1l.4 2.4h4l.4-2.4a7.4 7.4 0 0 0 1.9-1.1l2.3.9 2-3.4-2-1.5c.1-.4.1-.8.1-1.1z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- ============ 무대 ============ -->
+  <main class="stage">
+
+    <!-- ---------- 좌측 ---------- -->
+    <aside class="col col--left" id="col-left">
+      <section class="panel panel--globe">
+        <div class="panel-head">
+          <span class="ph-idx">01</span>
+          <span class="ph-title">GLOBAL LINK</span>
+          <span class="ph-tail" id="globe-sync">SYNC 0.98</span>
+        </div>
+        <div class="globe-box">
+          <canvas id="globe" aria-label="회전하는 3D 지구본"></canvas>
+          <span class="corner tl"></span><span class="corner tr"></span><span class="corner bl"></span><span class="corner br"></span>
+          <div class="globe-read"><span id="globe-lat">LAT 37.51°N</span><span id="globe-lon">LON 127.02°E</span></div>
+          <div class="globe-nodes" aria-hidden="true"></div>
+        </div>
+        <div class="data-lines">
+          <p><b>ORBIT</b> 2,048 <b>NODES</b> 131,072</p>
+          <p><b>TRK</b> GEO-7 / KU-BAND <b>OK</b></p>
+          <p><b>DLY</b> 0.42 ms <b>PKT</b> 0.0001%</p>
+        </div>
+        <div class="ai-card" data-ai="atlas">
+          <div class="ai-card-top"><span class="ai-name">ATLAS</span><span class="ai-role">/ AI 01</span><span class="ai-dot"></span></div>
+          <div class="ai-card-sub">GLOBAL LINK · 파일럿</div>
+          <div class="ai-metrics"><span>LOAD 42%</span><span>LAT 12 ms</span></div>
+        </div>
+        <div class="gauges">
+          <div class="gauge" data-g="cpu"><div class="g-top"><span>CPU</span><span class="g-val">42%</span></div><div class="g-bar"><i></i></div></div>
+          <div class="gauge" data-g="mem"><div class="g-top"><span>MEM</span><span class="g-val">61%</span></div><div class="g-bar"><i></i></div></div>
+          <div class="gauge" data-g="net"><div class="g-top"><span>NET</span><span class="g-val">28%</span></div><div class="g-bar"><i></i></div></div>
+        </div>
+      </section>
+
+      <section class="panel panel--log">
+        <div class="panel-head">
+          <span class="ph-idx">LG</span>
+          <span class="ph-title">SYSTEM LOG</span>
+          <span class="ph-tail blink">LIVE</span>
+        </div>
+        <div class="log" id="log" role="log" aria-live="off"></div>
+      </section>
+    </aside>
+
+    <!-- ---------- 중앙 ---------- -->
+    <section class="core-wrap" id="core-wrap">
+      <canvas id="core" aria-label="3D 홀로그램 코어"></canvas>
+
+      <div class="core-badge">
+        <div class="cb-row"><span class="cb-dot"></span><span id="cb-state">STANDBY</span></div>
+        <div class="cb-sub" id="cb-sub">CORE OUTPUT 98.7%</div>
+      </div>
+
+      <div class="hud-dock-stack" id="dock-stack">
+        <div class="feed" id="feed" aria-live="polite"></div>
+        <div class="caption" id="caption" hidden>
+          <span class="cap-br">[</span>
+          <p class="cap-text" id="caption-text"></p>
+          <span class="cap-br">]</span>
+          <span class="cap-src">J.A.R.V.I.S.</span>
+        </div>
+        <div class="bridge"><span class="br-a">ATLAS</span><span class="br-chev">&#8250;&#8250;&#8250;</span><span class="br-b">NOVA</span><span class="br-note">BRIDGE 7.42</span></div>
+        <div class="chips" id="chips">
+          <button class="chip" type="button" data-cmd="시스템 진단">시스템 진단</button>
+          <button class="chip" type="button" data-cmd="오늘 브리핑">오늘 브리핑</button>
+          <button class="chip" type="button" data-cmd="자기소개">자기소개</button>
+          <button class="chip" type="button" data-cmd="오버드라이브">오버드라이브</button>
+          <button class="chip" type="button" data-cmd="음성 대화 시작">음성 대화</button>
+        </div>
+        <div class="dock">
+          <span class="corner tl"></span><span class="corner tr"></span><span class="corner bl"></span><span class="corner br"></span>
+          <button class="dock-mic" id="btn-mic" type="button" title="음성 입력" aria-label="음성 입력">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M9 21h6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+            <span class="mic-ring"></span>
+          </button>
+          <input id="input" class="dock-input" type="text" autocomplete="off" spellcheck="false"
+                 placeholder="명령을 입력하세요, Sir." aria-label="명령 입력">
+          <button class="dock-send" id="btn-send" type="button" title="전송" aria-label="전송">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 12h15M12.5 5.5 19 12l-6.5 6.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="hudonly-hint" id="hudonly-hint">HUD ONLY · 화면을 누르면 복귀합니다</div>
+    </section>
+
+    <!-- ============ 모바일 텔레메트리 탭 ============ -->
+    <div class="mobile-tabs" role="tablist" aria-label="텔레메트리">
+      <button class="mtab is-active" data-tab="left" role="tab" type="button">01 GLOBAL LINK</button>
+      <button class="mtab" data-tab="right" role="tab" type="button">02 SIGNAL SPECTRUM</button>
+      <button class="mtab mtab--fold" data-tab="none" role="tab" type="button">접기</button>
+    </div>
+
+    <!-- ---------- 우측 ---------- -->
+    <aside class="col col--right" id="col-right">
+      <section class="panel panel--spec">
+        <div class="panel-head">
+          <span class="ph-idx">02</span>
+          <span class="ph-title">SIGNAL SPECTRUM</span>
+          <span class="ph-tail" id="spec-tag">VOICE</span>
+        </div>
+        <div class="spec-box"><canvas id="spec" aria-label="실시간 파형 스펙트럼"></canvas>
+          <span class="corner tl"></span><span class="corner tr"></span><span class="corner bl"></span><span class="corner br"></span>
+        </div>
+        <div class="spec-scale"><span>20</span><span>200</span><span>2k</span><span>20k</span></div>
+        <div class="sig-rows">
+          <div class="sig-row"><span>PEAK</span><b id="sig-peak">-3.2 dB</b></div>
+          <div class="sig-row"><span>RMS</span><b id="sig-rms">-18.4 dB</b></div>
+          <div class="sig-row"><span>F0</span><b id="sig-f0">98 Hz</b></div>
+          <div class="sig-row"><span>JITTER</span><b id="sig-jit">0.4%</b></div>
+          <div class="sig-row"><span>CH</span><b>MONO · 48k</b></div>
+        </div>
+        <div class="data-lines">
+          <p><b>SR</b> 48.0 kHz <b>BIT</b> 24</p>
+          <p><b>GAIN</b> -6.0 dB <b>SNR</b> 96 dB</p>
+          <p><b>VOX</b> <span id="vox-state">IDLE</span> <b>FILTER</b> HUD</p>
+        </div>
+        <div class="ai-card" data-ai="nova">
+          <div class="ai-card-top"><span class="ai-name">NOVA</span><span class="ai-role">/ AI 02</span><span class="ai-dot"></span></div>
+          <div class="ai-card-sub">SIGNAL SPECTRUM · 음성 분석</div>
+          <div class="ai-metrics"><span>LOAD 37%</span><span>LAT 9 ms</span></div>
+        </div>
+      </section>
+
+      <section class="panel panel--voice">
+        <div class="panel-head">
+          <span class="ph-idx">03</span>
+          <span class="ph-title">VOICE MATRIX</span>
+          <span class="ph-tail" id="vm-state">ARMED</span>
+        </div>
+        <div class="vm-rows">
+          <div class="sig-row"><span>PROFILE</span><b id="vm-profile">BETTANY · KO</b></div>
+          <div class="sig-row"><span>VOICE</span><b id="vm-voice">자동 선택</b></div>
+          <div class="sig-row"><span>PITCH</span><b id="vm-pitch">0.92</b></div>
+          <div class="sig-row"><span>RATE</span><b id="vm-rate">0.95x</b></div>
+          <div class="sig-row"><span>FILTER</span><b id="vm-filter">HUD · ON</b></div>
+          <div class="sig-row"><span>LANG</span><b id="vm-lang">KO-KR</b></div>
+          <div class="sig-row"><span>CHIME</span><b>2-TONE · 1174→1568</b></div>
+        </div>
+        <p class="vm-note">폴 베타니 오리지널 톤 분석 적용<br>0.95x 템포 · 중저음 공명 · HUD 무전 필터</p>
+        <div class="vm-bars">
+          <div class="gauge" data-g="pitch"><div class="g-top"><span>PITCH</span><span class="g-val">0.92</span></div><div class="g-bar"><i style="width:57%"></i></div></div>
+          <div class="gauge" data-g="tempo"><div class="g-top"><span>TEMPO</span><span class="g-val">0.95x</span></div><div class="g-bar"><i style="width:66%"></i></div></div>
+        </div>
+        <div class="vm-sig">
+          <span class="vm-sig-k">SIGNATURE</span>
+          <p>“Welcome back, sir. All systems online.”</p>
+          <p class="vm-sig-ko">“접속을 환영합니다, Sir. 모든 시스템 온라인입니다.”</p>
+        </div>
+        <div class="stats">
+          <div class="stat"><span class="s-k">PARTICLES</span><span class="s-v" id="stat-particles">131,072</span></div>
+          <div class="stat"><span class="s-k">SESSION</span><span class="s-v" id="stat-session">00:00:00</span></div>
+          <div class="stat"><span class="s-k">UPLINK</span><span class="s-v" id="stat-uplink">1.24 Gb/s</span></div>
+        </div>
+      </section>
+    </aside>
+  </main>
+
+  <!-- ============ 부팅 시퀀스 ============ -->
+  <div class="boot" id="boot">
+    <div class="boot-inner">
+      <div class="boot-rings" aria-hidden="true"><i></i><i></i><i></i></div>
+      <h1 class="boot-title">J.A.R.V.I.S.</h1>
+      <p class="boot-line" id="boot-line">INITIALIZING J.A.R.V.I.S. SYSTEMS...</p>
+      <div class="boot-bar"><i id="boot-bar"></i></div>
+      <ul class="boot-log" id="boot-log"></ul>
+      <p class="boot-skip">클릭하면 건너뜁니다</p>
+    </div>
+  </div>
+
+  <!-- ============ 설정 ============ -->
+  <div class="modal" id="settings" role="dialog" aria-modal="true" aria-label="설정" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <span class="mh-idx">CFG</span>
+        <h2>SYSTEM CONFIGURATION</h2>
+        <button class="modal-close" id="settings-close" type="button" aria-label="닫기">&#10005;</button>
+      </div>
+      <div class="modal-body">
+        <div class="field">
+          <label for="set-nick">호칭</label>
+          <input id="set-nick" type="text" maxlength="12" placeholder="Sir" autocomplete="off" spellcheck="false">
+          <p class="field-note">자비스가 부를 이름입니다. 비워두면 Sir.</p>
+        </div>
+
+        <div class="field">
+          <label for="set-voice-pick">음성 프로파일</label>
+          <select id="set-voice-pick">
+            <option value="ko">자비스 한국어 · 차분한 중저음 (pitch 0.92 / rate 0.95)</option>
+            <option value="en">JARVIS English · British RP (en-GB)</option>
+            <option value="auto">기기 최적 남성 음성 자동</option>
+          </select>
+          <p class="field-note" id="voice-note">기기에 설치된 한국어 음성 중 가장 차분한 것을 고릅니다.</p>
+        </div>
+
+        <div class="field">
+          <label for="set-device-voice">기기 음성</label>
+          <select id="set-device-voice"><option value="">자동 선택</option></select>
+        </div>
+
+        <div class="field row">
+          <div class="row-main"><span>음성 출력 (TTS)</span><small>답변을 음성으로 읽습니다</small></div>
+          <button class="switch" id="set-tts" type="button" role="switch" aria-checked="true"><i></i></button>
+        </div>
+
+        <div class="field row">
+          <div class="row-main"><span>HUD 무전 필터</span><small>효과음·차임 기준 · 80Hz 컷 · 3.2kHz 부스트 · 룸 리버브</small></div>
+          <button class="switch" id="set-hudfx" type="button" role="switch" aria-checked="true"><i></i></button>
+        </div>
+
+        <div class="field row">
+          <div class="row-main"><span>효과음</span><small>부팅음 · 클릭 · 스캔 · 시그니처 차임</small></div>
+          <button class="switch" id="set-sfx" type="button" role="switch" aria-checked="true"><i></i></button>
+        </div>
+
+        <div class="field row">
+          <div class="row-main"><span>발화 속도</span><small id="rate-label">0.95x</small></div>
+          <input class="range" id="set-rate" type="range" min="0.7" max="1.15" step="0.01" value="0.95">
+        </div>
+
+        <div class="field row">
+          <div class="row-main"><span>HUD 자막</span><small>코어 아래에 응답을 자막으로 띄웁니다</small></div>
+          <button class="switch" id="set-cap" type="button" role="switch" aria-checked="true"><i></i></button>
+        </div>
+
+        <div class="field">
+          <label for="set-capsize">자막 크기</label>
+          <select id="set-capsize">
+            <option value="compact">작게 · 12.5px (권장)</option>
+            <option value="normal">보통 · 14px</option>
+          </select>
+        </div>
+
+        <div class="field row">
+          <div class="row-main"><span>부팅 시 인사</span><small>연결 시 시그니처 인사말을 재생합니다</small></div>
+          <button class="switch" id="set-greet" type="button" role="switch" aria-checked="true"><i></i></button>
+        </div>
+
+        <div class="modal-actions">
+          <button class="btn" id="btn-voice-test" type="button">음성 테스트</button>
+          <button class="btn" id="btn-reboot" type="button">부팅 시퀀스 다시 보기</button>
+          <button class="btn" id="btn-clear" type="button">대화 초기화</button>
+        </div>
+        <p class="modal-foot">대화 내용은 저장하지 않습니다 · 설정만 이 기기에 남습니다</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 토스트 ============ -->
+  <div class="toast" id="toast" role="status"></div>
+</div>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
