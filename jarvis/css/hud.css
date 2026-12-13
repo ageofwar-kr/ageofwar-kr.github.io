@@ -660,7 +660,7 @@ body.hudonly .core-wrap::after { box-shadow: inset 0 0 140px rgba(0, 90, 160, .1
   .feed { max-height: 19dvh; }
   .caption { font-size: 12px; padding: 4px 8px 5px; }
   .caption[data-size="normal"] { font-size: 13px; }
-  .cap-text { max-height: 32dvh; }
+  .cap-text { max-height: clamp(120px, calc(46dvh - 130px), 300px); }
   .cap-src { font-size: 7px; }
   .cap-br { font-size: 13px; }
   .msg { max-width: 100%; }
