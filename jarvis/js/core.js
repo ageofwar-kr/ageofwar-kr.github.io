@@ -414,7 +414,7 @@ export function createCore(canvas) {
           col = mix(col, aCol, uAlert);
 
           float shade = 0.42 + 0.72 * max(0.0, dot(p, normalize(vec3(-0.42, 0.48, 0.77))));
-          float a = 0.010 + sheet * 0.085 + ribbon * 0.62 + glowB + fres * 0.05 + lit * 0.05;
+          float a = 0.012 + sheet * 0.115 + ribbon * 0.66 + glowB * 1.35 + fres * 0.085 + lit * 0.055;
           a *= (1.0 - 0.42 * hollow) * shade;
           a *= 1.0 + uPulse * 0.30;
           gl_FragColor = vec4(col, clamp(a, 0.0, 1.0) * uOpacity);
@@ -486,7 +486,7 @@ export function createCore(canvas) {
         vec3 nrm = normalize(mat3(modelMatrix) * position);
         float facing = dot(nrm, normalize(cameraPosition - wp.xyz));
         float rim = pow(1.0 - abs(facing), 2.0);
-        vAlpha = (0.022 + 0.30 * rim + 0.05 * smoothstep(-0.3, 0.6, facing))
+        vAlpha = (0.035 + 0.40 * rim + 0.08 * smoothstep(-0.3, 0.6, facing))
                * (0.65 + 0.35 * sin(uTime * 1.4 + aSeed * 9.0)) * uOpacity;
       }
     `,
@@ -598,7 +598,7 @@ export function createCore(canvas) {
     sPos[i * 3] = Math.cos(th) * r * 1.005;
     sPos[i * 3 + 1] = y * 1.005;
     sPos[i * 3 + 2] = Math.sin(th) * r * 1.005;
-    sSize[i] = 4.0 + Math.random() * 5.5;
+    sSize[i] = 5.0 + Math.random() * 7.0;
     sSeed[i] = Math.random();
   }
   const sGeo = new THREE.BufferGeometry();
@@ -658,7 +658,7 @@ export function createCore(canvas) {
     map: glowTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
     depthTest: false, opacity: 0.85,
   }));
-  halo.scale.setScalar(1.7);
+  halo.scale.setScalar(1.85);
   halo.renderOrder = 16;
 
   /* 구체 바깥으로 번지는 옅은 시안 헤이즈 */
@@ -668,7 +668,7 @@ export function createCore(canvas) {
     ]),
     transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, opacity: 0.9,
   }));
-  aura.scale.setScalar(3.1);
+  aura.scale.setScalar(3.4);
   aura.renderOrder = 9;
   scene.add(aura);
 
@@ -711,17 +711,17 @@ export function createCore(canvas) {
   const cyan = (a) => a;
   const dialA = dialTexture(small ? 1024 : 2048, {
     dashes: [
-      { r: 0.995, w: 2.6, alpha: 0.52, step: 3.0, len: 2.1 },
+      { r: 0.995, w: 3.0, alpha: 0.62, step: 3.0, len: 2.1 },
       { r: 0.905, w: 1.4, alpha: 0.26, step: 6.0, len: 3.4 },
     ],
     arcs: [{ r: 0.962, w: 0.9, alpha: 0.26 }],
     ticks: [
       { r: 0.985, step: 1.5, len: 0.020, lenMid: 0.034, lenMajor: 0.058,
-        mid: 7.5, major: 45, alpha: 0.18, alphaMid: 0.38, alphaMajor: 0.70 },
+        mid: 7.5, major: 45, alpha: 0.22, alphaMid: 0.44, alphaMajor: 0.85 },
       { r: 0.938, step: 1.0, len: 0.013, lenMid: 0.020, lenMajor: 0.030,
         mid: 5, major: 15, alpha: 0.10, alphaMid: 0.18, alphaMajor: 0.34 },
     ],
-    labels: [{ r: 0.845, step: 15, size: 30, alpha: 0.80, weight: 500 }],
+    labels: [{ r: 0.838, step: 15, size: 40, alpha: 0.90, weight: 500 }],
   });
 
   /* 베젤 링 — 눈금만 (글자 없음) */
@@ -737,8 +737,8 @@ export function createCore(canvas) {
 
   /* 구체 가장자리를 감싸는 미세 베젤 — 글자 없이 눈금만 */
   const dialC = dialTexture(small ? 1024 : 2048, {
-    ticks: [{ r: 0.96, step: 3, len: 0.016, lenMid: 0.028, lenMajor: 0.042,
-      mid: 15, major: 90, alpha: 0.16, alphaMid: 0.30, alphaMajor: 0.55 }],
+    ticks: [{ r: 0.96, step: 3, len: 0.018, lenMid: 0.030, lenMajor: 0.046,
+      mid: 15, major: 90, alpha: 0.20, alphaMid: 0.34, alphaMajor: 0.60 }],
     dashes: [{ r: 1.0, w: 1.4, alpha: 0.22, step: 12.0, len: 7.0 }],
   });
 
@@ -948,13 +948,13 @@ export function createCore(canvas) {
         float edge = 1.0 - smoothstep(0.9, 1.0, r);
         vec3 c = mix(uB, uA, clamp(core * 1.6, 0.0, 1.0));
         c = mix(c, mix(uAB, uAA, core), uAlert);
-        float a = (core * 0.55 + halo * 0.30 + (ringA * 0.55 + ringB * 0.34 + ringC * 0.22) + spokes) * edge;
+        float a = (core * 0.68 + halo * 0.38 + (ringA * 0.62 + ringB * 0.40 + ringC * 0.26) + spokes * 1.2) * edge;
         a *= 1.0 + uPulse * 0.6;
         gl_FragColor = vec4(c, clamp(a, 0.0, 1.0));
       }
     `,
   });
-  const pool = new THREE.Mesh(new THREE.CircleGeometry(1.26, 96), poolMat);
+  const pool = new THREE.Mesh(new THREE.CircleGeometry(1.44, 96), poolMat);
   pool.rotation.x = -Math.PI / 2;
   pool.position.y = FLOOR_Y;
   pool.renderOrder = 4;
@@ -962,8 +962,8 @@ export function createCore(canvas) {
 
   /* 바닥 동심원 세그먼트 링 */
   const floorRings = [];
-  [[0.44, 0.10, 0.05, 0.5], [0.62, 0.16, 0.06, 0.42], [0.82, 0.05, 0.04, 0.36],
-   [1.02, 0.14, 0.07, 0.30], [1.20, 0.04, 0.03, 0.24]].forEach((cfg, i) => {
+  [[0.48, 0.10, 0.05, 0.55], [0.68, 0.16, 0.06, 0.46], [0.90, 0.05, 0.04, 0.40],
+   [1.12, 0.14, 0.07, 0.33], [1.32, 0.04, 0.03, 0.26]].forEach((cfg, i) => {
     const holder = new THREE.Group();
     holder.rotation.x = -Math.PI / 2;
     holder.position.y = FLOOR_Y + 0.004 + i * 0.002;
@@ -999,7 +999,7 @@ export function createCore(canvas) {
     map: radialTexture([[0, 'rgba(150,240,255,.34)'], [0.42, 'rgba(0,180,255,.12)'], [1, 'rgba(0,120,255,0)']]),
     transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.9,
   }));
-  floorGlow.scale.set(3.6, 1.5, 1);
+  floorGlow.scale.set(4.1, 1.8, 1);
   floorGlow.position.set(0, FLOOR_Y + 0.02, 0);
   floorGlow.renderOrder = 4;
   scene.add(floorGlow);
@@ -1022,7 +1022,7 @@ export function createCore(canvas) {
         float core = pow(1.0 - abs(vUv.x - 0.5) * 2.0, 3.0);
         float band = 0.82 + 0.18 * sin(up * 26.0 - uTime * 2.2);
         float fade = smoothstep(0.0, 0.22, up) * (1.0 - smoothstep(0.55, 1.0, up) * 0.55);
-        float a = (0.05 + core * 0.26) * fade * band;
+        float a = (0.06 + core * 0.30) * fade * band;
         a *= 1.0 + uPulse * 0.7;
         vec3 c = mix(uB, uA, core * 0.85);
         c = mix(c, mix(uAB, uAA, core), uAlert);
@@ -1030,7 +1030,7 @@ export function createCore(canvas) {
       }
     `,
   });
-  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.40, 0.70, 44, 1, true), beamMat);
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.46, 0.70, 44, 1, true), beamMat);
   beam.position.y = FLOOR_Y + 0.35;
   beam.renderOrder = 6;
   scene.add(beam);
