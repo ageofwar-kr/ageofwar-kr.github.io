@@ -1,7 +1,9 @@
 /* ============================================================
-   J.A.R.V.I.S. — 두뇌 (Gemini 중계 + 로컬 폴백) · v1.1.8
-   기존 김치/도랏이 중계 서버를 그대로 호출한다(서버는 건드리지 않음).
+   J.A.R.V.I.S. — 두뇌 (Gemini 중계 + 로컬 폴백) · v1.2
+   기존 김치/도랏이 중계 서버를 그대로 호출한다.
    app:"kimchi" 로 보내되, ctx 로 자비스 콘솔 페르소나를 실어 보낸다.
+   v1.2: search:true 로 보내면 중계 서버(Kimchi.gs)가 Google 뉴스 RSS·위키백과를
+   조회해 프롬프트에 주입하고, 응답의 sources(출처 3개)를 함께 돌려준다.
    ============================================================ */
 
 const PROXY = 'https://script.google.com/macros/s/AKfycbwnHX4qyLBYiK5Eg4kK6t31n1gZ3a9995VuxufJn3moUz85wZXYZ-SZJh1IuSZtJUG8/exec';
@@ -49,8 +51,8 @@ function buildCtx(nick, mode, bilingual) {
      실측: 이 문구로 형식 준수 8/8 · 기능 목록 10/10. */
   let s = `자비스 3D 홀로그램 콘솔. 사용자 "${who}". 차분·위트, 이모지 금지. 지금 ${nowText()}(한국·${modeName}). `
     + `"모든 시스템 정상·지시 대기" 같은 동문서답 금지 — 질문에 직접 답한다. `
-    + `할 수 있는 일을 물으면 음성·텍스트 대화, CPU/MEM/NET 실시간 계측, 스타링크 위성 42기 추적, 오버드라이브 연출, 시스템 진단을 조목조목 답한다. `
-    + `"김치"·미연동 일정·날씨 아는 척 금지. `;
+    + `할 수 있는 일을 물으면 음성·텍스트 대화, CPU/MEM/NET 계측, 스타링크 42기, 실시간 검색·날씨, 오버드라이브, 진단을 답한다. `
+    + `"김치"·미연동 일정 아는 척 금지. 실시간 자료가 주어지면 그것만 근거로 답한다. `;
   if (bilingual) {
     s += `형식: 영국식 영어 1~2문장 + " || " + 한국어(영화 자막체 의역, 인사는 "안녕하십니까"). 목록 질문은 영어 2~3문장까지. 호칭 "${who}" 그대로.`;
   }
@@ -179,7 +181,7 @@ export function createAI() {
     get historyLength() { return history.length; },
     reset() { history = []; },
 
-    async ask(text, { nick = '', mode = 'analysis', bilingual = false } = {}) {
+    async ask(text, { nick = '', mode = 'analysis', bilingual = false, search = false, searchQuery = '' } = {}) {
       const q = String(text || '').trim();
       if (!q) return { text: '', source: 'none' };
       const baseBody = {
@@ -191,6 +193,10 @@ export function createAI() {
         ctx: buildCtx(nick, mode, bilingual),
         history: history.slice(-6),
       };
+      if (search) {
+        baseBody.search = true;
+        baseBody.searchQuery = String(searchQuery || q).slice(0, 120);
+      }
       warmProxy();
       const my = ++seq;
       // MODEL_CHAIN 순서대로 호출(지금은 3.5-flash-lite 단독). 응답이 비었거나 번역이 빠지면 다음 모델로 폴백
@@ -204,10 +210,18 @@ export function createAI() {
       const hasKo = (t) => /[가-힣]/.test(t);
       let reply = '';
       let usedModel = MODEL;
+      let sources = [];
+      let searchQ = '';
       for (const mdl of MODEL_CHAIN) {
         try {
           const j = await post(Object.assign({}, baseBody, { model: mdl }));
-          if (usable(j)) { reply = String(j.reply).trim(); usedModel = mdl; break; }
+          if (usable(j)) {
+            reply = String(j.reply).trim();
+            usedModel = mdl;
+            sources = Array.isArray(j.sources) ? j.sources.filter((s) => s && s.url).slice(0, 3) : [];
+            if (j.search && j.search.query) searchQ = String(j.search.query);
+            break;
+          }
         } catch (e) {}
       }
       if (my !== seq) return { text: '', source: 'stale' };
@@ -237,7 +251,7 @@ export function createAI() {
         }
         history.push({ r: 'u', t: q.slice(0, 160) }, { r: 'a', t: ko.slice(0, 160) });
         if (history.length > 12) history = history.slice(-12);
-        return { text: ko, en, source: 'cloud', model: usedModel, fallback: usedModel !== MODEL };
+        return { text: ko, en, source: 'cloud', model: usedModel, fallback: usedModel !== MODEL, sources, query: searchQ };
       }
       return { text: localReply(q, nick), source: 'local' };
     },

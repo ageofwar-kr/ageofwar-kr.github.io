@@ -1,14 +1,16 @@
 /* ============================================================
-   J.A.R.V.I.S. — 콘솔 컨트롤러 v1.1.8
+   J.A.R.V.I.S. — 콘솔 컨트롤러 v1.2
    · 실측 계기(telemetry) · 스타링크 지구본 · 오리지널 음성 팩
+   · v1.2 실시간 조회: 날씨(Open-Meteo 직접) · 검색(중계 서버) · 구글 검색창 열기
    ============================================================ */
-import { createCore } from './core.js?v=1.1.8';
-import { createGlobe } from './globe.js?v=1.1.8';
-import { createSpectrum } from './spectrum.js?v=1.1.8';
-import { createAudio } from './audio.js?v=1.1.8';
-import { createVoice } from './voice.js?v=1.1.8';
-import { createAI } from './ai.js?v=1.1.8';
-import { createTelemetry } from './telemetry.js?v=1.1.8';
+import { createCore } from './core.js?v=1.2';
+import { createGlobe } from './globe.js?v=1.2';
+import { createSpectrum } from './spectrum.js?v=1.2';
+import { createAudio } from './audio.js?v=1.2';
+import { createVoice } from './voice.js?v=1.2';
+import { createAI } from './ai.js?v=1.2';
+import { createTelemetry } from './telemetry.js?v=1.2';
+import { parseWeather, parseGoogle, parseSearchBox, wantsSearch, googleUrl, fetchWeather, weatherSentence, cleanQuery } from './lookup.js?v=1.2';
 
 const $ = (s, r) => (r || document).querySelector(s);
 const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
@@ -372,10 +374,89 @@ function stopSpeaking() {
 
 /* ---------------- 대화 ---------------- */
 let busy = false;
+
+/* v1.2 — 질문을 네 갈래로 나눈다: 구글 열기 / 날씨 / 실시간 검색 / 일반 대화
+   '구글 열어줘' 같은 명시적 명령은 send() 맨 앞(사용자 제스처가 살아 있는 동기 구간)에서
+   곧바로 window.open 해야 모바일 크롬 팝업 차단을 피한다. */
+function planQuery(q) {
+  const box = parseSearchBox(q);
+  if (box) return { kind: 'google', query: box.query, open: true };
+  const g = parseGoogle(q);
+  if (g) return { kind: 'google', query: g.query, open: g.open };
+  const w = parseWeather(q);
+  if (w) return { kind: 'weather', query: q, place: w.place, lat: w.lat, lon: w.lon, assumed: w.assumed };
+  if (wantsSearch(q)) return { kind: 'search', query: q };
+  return { kind: 'chat', query: q };
+}
+
+function openTab(url) {
+  try { return !!window.open(url, '_blank', 'noopener'); } catch (e) { return false; }
+}
+
+/* 답변 말풍선 아래 액션 — 구글 열기 버튼 + 출처 링크 */
+function buildActions(plan, res, opened) {
+  const out = [];
+  const qq = cleanQuery((res && res.query) || plan.query || '');
+  const showGoogle = plan.kind === 'google' || plan.kind === 'search' || (res && res.sources && res.sources.length);
+  if (showGoogle) {
+    out.push({
+      primary: true, k: '↗',
+      label: qq ? `GOOGLE · ${qq} 열기` : 'GOOGLE 열기',
+      href: googleUrl(qq),
+      meta: opened ? 'NEW TAB' : '',
+    });
+  }
+  ((res && res.sources) || []).slice(0, 3).forEach((s, i) => {
+    out.push({ k: String(i + 1), label: s.title || s.url, href: s.url, meta: s.from || (s.published || '') });
+  });
+  return out;
+}
+
+function addChatActions(msgEl, actions) {
+  if (!msgEl || !actions || !actions.length) return;
+  const wrap = document.createElement('div');
+  wrap.className = 'chat-actions';
+  actions.forEach((a) => {
+    const node = document.createElement(a.href ? 'a' : 'button');
+    node.className = 'chat-action-btn' + (a.primary ? ' is-primary' : '');
+    if (a.href) {
+      node.href = a.href;
+      node.target = '_blank';
+      node.rel = 'noopener noreferrer';
+    } else {
+      node.type = 'button';
+    }
+    const k = document.createElement('span');
+    k.className = 'cab-k';
+    k.textContent = a.k || '·';
+    const t = document.createElement('span');
+    t.className = 'cab-t';
+    t.textContent = a.label;
+    node.appendChild(k);
+    node.appendChild(t);
+    if (a.meta) {
+      const m = document.createElement('span');
+      m.className = 'cab-m';
+      m.textContent = a.meta;
+      node.appendChild(m);
+    }
+    wrap.appendChild(node);
+  });
+  msgEl.appendChild(wrap);
+  // 액션이 붙으면 말풍선이 길어지므로 피드를 바닥으로
+  el.feed.scrollTop = el.feed.scrollHeight;
+}
+
 async function send(text) {
   const q = String(text || '').trim();
   if (!q) return;
   if (busy) { toast('응답을 생성하는 중입니다, ' + who() + '.'); return; }
+
+  /* v1.2: 판단과 '구글 열기'는 제스처 안에서 동기로 끝낸다(팝업 차단 회피) */
+  const plan = planQuery(q);
+  let opened = false;
+  if (plan.kind === 'google' && plan.open) opened = openTab(googleUrl(plan.query));
+
   busy = true;
   el.input.value = '';
   addMsg('user', q);
@@ -385,7 +466,12 @@ async function send(text) {
   audio.unlock();
   audio.sfx('scan');
   stateName = 'PROCESSING';
-  setState('PROCESSING', 'NEURAL LINK · GEMINI UPLINK');
+  const sub = plan.kind === 'google' ? 'GOOGLE QUERY LINK'
+    : plan.kind === 'weather' ? 'WEATHER UPLINK · OPEN-METEO'
+    : plan.kind === 'search' ? 'LIVE SEARCH · NEWS + WIKI'
+    : 'NEURAL LINK · GEMINI UPLINK';
+  setState('PROCESSING', sub);
+  if (opened) { logLine('NET', 'google search opened in new tab'); toast('새 탭에서 구글 검색을 열었습니다', 2600); }
   core.setSpin(0.72);
   core.setEnergy(0.35);
   spec.setEnergy(0.42);
@@ -396,12 +482,42 @@ async function send(text) {
   const tick = setInterval(() => {
     const el2 = (performance.now() - t0) / 1000;
     if (el2 > 18) setState('PROCESSING', `UPLINK SLOW ${el2.toFixed(0)}s · 로컬 폴백 대기`);
-    else setState('PROCESSING', `NEURAL LINK · ${el2.toFixed(1)}s`);
+    else setState('PROCESSING', `${sub.split(' · ')[0]} · ${el2.toFixed(1)}s`);
   }, 400);
 
-  let res;
+  let res = null;
   try {
-    res = await ai.ask(q, { nick: S.nick, mode: S.mode, bilingual: isMovie() });
+    if (plan.kind === 'google' && !plan.query) {
+      /* "구글 열어줘" — 검색어가 없으면 모델에 묻지 않고 바로 확인만 한다 */
+      res = {
+        text: opened
+          ? `${who()}, 새 탭에서 구글을 열었습니다. 검색어를 말씀하시면 바로 찾아드리겠습니다.`
+          : `${who()}, 구글 검색 링크를 준비했습니다. 아래 버튼을 누르면 열립니다.`,
+        en: isMovie() ? `${who()}, Google is open in a new tab. Name what you need and I will find it.` : '',
+        source: 'action',
+        query: '',
+      };
+    }
+    if (!res && plan.kind === 'weather') {
+      const data = await fetchWeather(plan.lat, plan.lon);
+      const w = data ? weatherSentence(plan.place, data, who()) : null;
+      if (w) {
+        res = {
+          text: w.ko,
+          en: isMovie() ? w.en : '',
+          source: 'weather',
+          query: plan.place + ' 날씨',
+        };
+        logLine('MET', `open-meteo · ${plan.place} ${w.t}°C · 강수 ${w.pop == null ? '--' : w.pop + '%'}`, null, 0);
+      }
+    }
+    if (!res) {
+      const needSearch = plan.kind === 'search' || plan.kind === 'google';
+      res = await ai.ask(q, {
+        nick: S.nick, mode: S.mode, bilingual: isMovie(),
+        search: needSearch, searchQuery: plan.query,
+      });
+    }
   } catch (e) {
     res = { text: '통신 경로가 끊겼습니다. 로컬 코어로 답하겠습니다.', source: 'local' };
   }
@@ -414,16 +530,22 @@ async function send(text) {
 
   if (res && res.text) {
     const enLine = res.en && res.en !== res.text ? res.en : '';
-    addMsg('ai', res.text, null, enLine);
+    const msgEl = addMsg('ai', res.text, null, enLine);
+    addChatActions(msgEl, buildActions(plan, res, opened));
     showCaption(res.text);
     const ms = Math.round(performance.now() - t0);
     if (res.source === 'local') {
       logLine('NET', 'uplink timeout → local core answered', 'warn');
       toast('외부 링크가 불안정해 로컬 코어가 답했습니다', 2400);
       if (S.tts) playVoice('error', { caption: '' });
+    } else if (res.source === 'weather') {
+      logLine('AI02', `met report delivered · ${(ms / 1000).toFixed(2)}s`);
+    } else if (res.source === 'action') {
+      logLine('NET', `google link ready · ${(ms / 1000).toFixed(2)}s`);
     } else {
       const m = res.model ? ' · ' + String(res.model).replace('gemini-', '').replace('flash-lite', 'lite') : '';
-      logLine('AI02', `reply delivered · ${(ms / 1000).toFixed(2)}s${m}`, res.fallback ? 'warn' : null);
+      const src = res.sources && res.sources.length ? ` · src ${res.sources.length}` : '';
+      logLine('AI02', `reply delivered · ${(ms / 1000).toFixed(2)}s${m}${src}`, res.fallback ? 'warn' : null);
     }
     core.setSpin(S.mode === 'overdrive' ? 1 : 0.3);
     setState('STANDBY', `LAST REPLY ${(ms / 1000).toFixed(2)}s`);
@@ -634,6 +756,12 @@ $$('.chip').forEach((c) => c.addEventListener('click', () => {
   voice.unlock();
   audio.sfx('click');
   const cmd = c.dataset.cmd;
+  if (cmd === '구글 검색') {
+    el.input.value = '구글에서 ';
+    el.input.focus();
+    toast('검색어를 이어서 입력하세요 — 예: 구글에서 삼성전자 검색해줘', 3400);
+    return;
+  }
   if (cmd === '오버드라이브') { setMode(S.mode === 'overdrive' ? 'analysis' : 'overdrive'); return; }
   if (cmd === '시스템 진단') { stopSpeaking(); runDiagnostic(); return; }
   if (cmd === '음성 대화 시작') {
@@ -951,8 +1079,9 @@ const SEED = [
   ['AI02', 'NOVA online · spectrum armed'],
   ['SEC', 'biometric vault sealed'],
   ['AUD', 'voice signature loaded · bettany-92'],
-  ['SYS', 'console bootstrap · v1.1.8'],
+  ['SYS', 'console bootstrap · v1.2'],
   ['NET', 'uplink established · gemini relay'],
+  ['MET', 'weather uplink ready · open-meteo'],
 ];
 SEED.forEach((x, i) => logLine(x[0], x[1], null, (SEED.length - i) * 6));
 runBoot(false);
@@ -1017,6 +1146,7 @@ if (window.speechSynthesis) {
 window.__jarvis = {
   send, setMode, state: () => S, core, spec, audio, voice, globe, telemetry,
   listen: startListening, stopListening,
+  plan: planQuery, googleUrl,
   clip: playVoice, normalizeKo: (t) => (voice.normalize ? voice.normalize(t) : t),
   logLines: () => Array.from(el.log.children).map((p) => { const r = p.getBoundingClientRect(); return { top: Math.round(r.top), h: Math.round(r.height), text: p.textContent.slice(0, 40) }; }),
 };
