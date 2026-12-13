@@ -721,7 +721,7 @@ export function createCore(canvas) {
       { r: 0.938, step: 1.0, len: 0.013, lenMid: 0.020, lenMajor: 0.030,
         mid: 5, major: 15, alpha: 0.10, alphaMid: 0.18, alphaMajor: 0.34 },
     ],
-    labels: [{ r: 0.838, step: 15, size: 40, alpha: 0.90, weight: 500 }],
+    labels: [{ r: 0.848, step: 15, size: 35, alpha: 0.88, weight: 500 }],
   });
 
   /* 베젤 링 — 눈금만 (글자 없음) */
