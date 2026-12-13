@@ -5,8 +5,15 @@
    ============================================================ */
 
 const PROXY = 'https://script.google.com/macros/s/AKfycbwnHX4qyLBYiK5Eg4kK6t31n1gZ3a9995VuxufJn3moUz85wZXYZ-SZJh1IuSZtJUG8/exec';
-const MODEL = 'gemini-3.8-flash';
-const MODEL_LITE = 'gemini-3.5-flash-lite';   // 3.8 한도 초과·불량 응답 시 폴백
+/* 기본 두뇌는 3.5-flash-lite (빠른 응답 ≈1.7초).
+   3.8-flash는 2026-12-13 원재님 지시로 '일단 대기' — 아래 MODEL_PARKED에만 남겨 둔다.
+   이유(실측): 3.8은 사고(thinking) 토큰이 출력 한도를 먹어 답이 문장 중간에서 잘리고(예: 21자),
+   단순 질문에도 ≈20초가 걸린다. 서버 maxOutputTokens를 2048로 올려도 그대로였다.
+   복귀하려면 ①서버 Kimchi.gs 3.8 요청에 thinkingConfig:{thinkingBudget:0} 추가·배포
+   ②아래 MODEL_CHAIN을 [MODEL_PARKED, MODEL]로 바꾸고 MODEL을 MODEL_PARKED로. */
+const MODEL = 'gemini-3.5-flash-lite';
+const MODEL_PARKED = 'gemini-3.8-flash';   // 일단 대기 (사용 안 함)
+const MODEL_CHAIN = [MODEL];               // 3.8 복귀 시: [MODEL_PARKED, MODEL]
 const TIMEOUT = 22000;
 
 const DAYS = ['일', '월', '화', '수', '목', '금', '토'];
@@ -131,7 +138,7 @@ export function createAI() {
       };
       warmProxy();
       const my = ++seq;
-      // 1순위 3.8-flash → 응답이 비었거나 번역이 빠진 채 찰리면 3.5-flash-lite로 폴백
+      // MODEL_CHAIN 순서대로 호출(지금은 3.5-flash-lite 단독). 응답이 비었거나 번역이 빠지면 다음 모델로 폴백
       const usable = (j) => {
         if (!j || !j.ok || !j.reply) return false;
         const r = String(j.reply).trim();
@@ -141,7 +148,7 @@ export function createAI() {
       };
       let reply = '';
       let usedModel = MODEL;
-      for (const mdl of [MODEL, MODEL_LITE]) {
+      for (const mdl of MODEL_CHAIN) {
         try {
           const j = await post(Object.assign({}, baseBody, { model: mdl }));
           if (usable(j)) { reply = String(j.reply).trim(); usedModel = mdl; break; }
