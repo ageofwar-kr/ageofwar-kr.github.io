@@ -1,14 +1,14 @@
 /* ============================================================
-   J.A.R.V.I.S. — 콘솔 컨트롤러 v1.1.6
+   J.A.R.V.I.S. — 콘솔 컨트롤러 v1.1.7
    · 실측 계기(telemetry) · 스타링크 지구본 · 오리지널 음성 팩
    ============================================================ */
-import { createCore } from './core.js?v=1.1.6';
-import { createGlobe } from './globe.js?v=1.1.6';
-import { createSpectrum } from './spectrum.js?v=1.1.6';
-import { createAudio } from './audio.js?v=1.1.6';
-import { createVoice } from './voice.js?v=1.1.6';
-import { createAI } from './ai.js?v=1.1.6';
-import { createTelemetry } from './telemetry.js?v=1.1.6';
+import { createCore } from './core.js?v=1.1.7';
+import { createGlobe } from './globe.js?v=1.1.7';
+import { createSpectrum } from './spectrum.js?v=1.1.7';
+import { createAudio } from './audio.js?v=1.1.7';
+import { createVoice } from './voice.js?v=1.1.7';
+import { createAI } from './ai.js?v=1.1.7';
+import { createTelemetry } from './telemetry.js?v=1.1.7';
 
 const $ = (s, r) => (r || document).querySelector(s);
 const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
@@ -271,7 +271,7 @@ setInterval(() => {
 function addMsg(role, text, cls, en) {
   const d = document.createElement('div');
   d.className = 'msg' + (role === 'user' ? ' msg--user' : '') + (cls ? ' ' + cls : '');
-  const tag = role === 'user' ? 'YOU' : role === 'sys' ? 'SYS' : 'J.A.R.V.I.S.';
+  const tag = role === 'user' ? 'YOU' : role === 'sys' ? 'SYS' : 'JARVIS';
   d.innerHTML = `<span class="msg-tag">${tag}</span><span class="msg-text"></span>`;
   d.querySelector('.msg-text').textContent = text;
   if (en) {
@@ -829,6 +829,13 @@ $$('.mtab').forEach((b) => b.addEventListener('click', () => {
   if (tab === 'left') { left.classList.add('is-mobile-active'); right.classList.remove('is-mobile-active'); }
   else if (tab === 'right') { right.classList.add('is-mobile-active'); left.classList.remove('is-mobile-active'); }
   else { left.classList.remove('is-mobile-active'); right.classList.remove('is-mobile-active'); }
+  /* v1.1.7: 숨어 있던 패널이 보이면 캔버스를 다시 잡아준다(모바일 탭 전환) */
+  if (tab === 'right' || tab === 'left') {
+    requestAnimationFrame(() => {
+      try { if (tab === 'right') spec.resize(); else globe.resize(); } catch (e) {}
+      setTimeout(() => { try { if (tab === 'right') spec.resize(); else globe.resize(); } catch (e) {} }, 160);
+    });
+  }
 }));
 if (window.matchMedia('(min-width: 861px)').matches) {
   $('#col-left').classList.add('is-mobile-active');
@@ -846,7 +853,7 @@ const BOOT_LINES = [
   ['AI', 'ATLAS / NOVA PAIR', 'ONLINE'],
   ['SEC', 'BIOMETRIC VAULT', 'SEALED'],
   ['AUD', 'VOICE SIGNATURE', 'BETTANY-92 · NEURAL'],
-  ['J.A.R.V.I.S.', 'SYSTEM ONLINE', ''],
+  ['JARVIS', 'SYSTEM ONLINE', ''],
 ];
 let bootRunning = false, bootTimers = [];
 
@@ -862,7 +869,7 @@ function runBoot(silent) {
   el.boot.classList.remove('is-done');
   el.bootLog.innerHTML = '';
   el.bootBar.style.width = '0%';
-  el.bootLine.textContent = 'INITIALIZING J.A.R.V.I.S. SYSTEMS...';
+  el.bootLine.textContent = 'INITIALIZING JARVIS SYSTEMS...';
 
   const total = 1300;
   const started = performance.now();
@@ -900,7 +907,7 @@ function runBoot(silent) {
 }
 
 function greet() {
-  logLine('AI', 'J.A.R.V.I.S. online · awaiting command');
+  logLine('AI', 'JARVIS online · awaiting command');
   logLine('GEO', '42 starlink satellites in lock · isl armed');
   const g = ai.greeting(S.nick);
   showCaption(g);
@@ -943,7 +950,7 @@ const SEED = [
   ['AI02', 'NOVA online · spectrum armed'],
   ['SEC', 'biometric vault sealed'],
   ['AUD', 'voice signature loaded · bettany-92'],
-  ['SYS', 'console bootstrap · v1.1.6'],
+  ['SYS', 'console bootstrap · v1.1.7'],
   ['NET', 'uplink established · gemini relay'],
 ];
 SEED.forEach((x, i) => logLine(x[0], x[1], null, (SEED.length - i) * 6));
@@ -960,6 +967,7 @@ function firstGesture() {
   if (audio.unlock()) {
     audio.sfx('click');
     audio.prefetchClips(CLIP_NAMES.concat(CLIP_NAMES.map((n) => n + '-ko')));
+    attachAudioMeter();
   }
   if (pendingVoice) {
     const p = pendingVoice;
@@ -973,6 +981,33 @@ function firstGesture() {
 
 setTimeout(() => { updateVoicePanel(); }, 1200);
 setTimeout(() => { updateVoicePanel(); }, 2500);
+
+/* v1.1.7: SIGNAL SPECTRUM — 실제 출력 파형 연결
+   MP3 음성 팩(시그니처·인사·진단)도 마스터 분석기를 통해 계기에 그대로 흔들린다 */
+let meterAttached = false;
+function attachAudioMeter() {
+  if (meterAttached) return;
+  const an = audio.getAnalyser ? audio.getAnalyser() : null;
+  if (an) { spec.setAnalyser(an); meterAttached = true; }
+}
+let clipWasPlaying = false;
+setInterval(() => {
+  const playing = audio.clipPlaying;
+  if (!playing) {
+    if (clipWasPlaying) {
+      clipWasPlaying = false;
+      const idle = voice.speaking ? 0.45 : 0.06;
+      spec.setEnergy(idle);
+      core.setEnergy(idle);
+    }
+    return;
+  }
+  clipWasPlaying = true;
+  attachAudioMeter();
+  const lv = audio.level ? audio.level() : 0;
+  spec.setEnergy(0.22 + lv * 1.15);
+  core.setEnergy(0.12 + lv * 0.85);
+}, 55);
 
 /* 웹폰트/보이스 준비 후 셀렉트 갱신 */
 if (window.speechSynthesis) {

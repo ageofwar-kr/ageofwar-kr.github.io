@@ -7,6 +7,8 @@
 export function createAudio() {
   let ctx = null;
   let master = null;
+  let analyser = null;        // 마스터 출력 탭 — MP3·효과음의 실제 파형
+  let levelData = null;
   let hudIn = null;      // 효과음 → HUD 필터 체인 입력
   let wet = null;
   let enabled = true;
@@ -55,7 +57,27 @@ export function createAudio() {
     dry.connect(master);
     wet.connect(master);
     master.connect(ctx.destination);
+
+    /* v1.1.7: 마스터 출력에 분석기를 물려 실제 음성 파형을 계기로 보낸다 */
+    analyser = ctx.createAnalyser();
+    analyser.fftSize = 1024;
+    analyser.smoothingTimeConstant = 0.72;
+    levelData = new Uint8Array(analyser.fftSize);
+    master.connect(analyser);
     return true;
+  }
+
+  /* 실제 출력 레벨 (RMS 0..1) */
+  function level() {
+    if (!analyser) return 0;
+    if (!levelData || levelData.length !== analyser.fftSize) levelData = new Uint8Array(analyser.fftSize);
+    analyser.getByteTimeDomainData(levelData);
+    let sum = 0;
+    for (let i = 0; i < levelData.length; i++) {
+      const v = (levelData[i] - 128) / 128;
+      sum += v * v;
+    }
+    return Math.min(1, Math.sqrt(sum / levelData.length) * 4.6);
   }
 
   /* 짧은 룸 리버브 임펄스 */
@@ -204,6 +226,29 @@ export function createAudio() {
      ============================================================ */
   let clipEl = null;
   const clipCache = new Map();
+  const clipNodes = new WeakMap();   // el → { src, gain } (같은 원소에 두 번 만들 수 없다)
+
+  /* MP3 를 WebAudio 그래프에 물려 분석기·마스터로 보낸다 (실패하면 기존 방식 유지) */
+  function routeClip(el, volume) {
+    if (!ctx) return false;
+    try {
+      if (ctx.state === 'suspended') ctx.resume();
+      let rec = clipNodes.get(el);
+      if (!rec) {
+        const src = ctx.createMediaElementSource(el);
+        const gain = ctx.createGain();
+        src.connect(gain);
+        gain.connect(master);
+        rec = { src, gain };
+        clipNodes.set(el, rec);
+      }
+      rec.gain.gain.value = Math.max(0, Math.min(1, volume));
+      el.volume = 1;   // WebAudio 경유 시 el.volume 은 무시된다
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
 
   function prefetchClips(names) {
     if (!names || !names.length) return;
@@ -230,10 +275,13 @@ export function createAudio() {
     stopClip();
     return new Promise((resolve) => {
       let a;
+      const vol = typeof o.volume === 'number' ? o.volume : 0.95;
       try {
         a = clipCache.get(name) || new Audio('audio/' + name + '.mp3');
-        a.volume = typeof o.volume === 'number' ? o.volume : 0.95;
+        a.volume = vol;
       } catch (e) { resolve(false); return; }
+      /* v1.1.7: 실제 파형 계기를 위해 WebAudio 로 라우팅 */
+      routeClip(a, vol);
       clipEl = a;
       let settled = false;
       const done = (ok) => {
@@ -348,6 +396,8 @@ export function createAudio() {
     startMic,
     stopMic,
     micLevel,
+    level,
+    getAnalyser() { return analyser; },
     getMicAnalyser() { return micAnalyser; },
     get state() { return ctx ? ctx.state : 'none'; },
     get enabled() { return enabled; },

@@ -27,29 +27,34 @@ export function createSpectrum(canvas) {
   resize();
 
   function sample() {
+    /* 대기 시의 잔잔한 숨결 */
+    const idleFloor = (i) => 0.018 + Math.max(0, Math.sin(t * 1.2 + i * 0.3) * 0.010);
+    /* 말소리 리듬 — TTS 는 웹오디오로 잡을 수 없어 엔벨로프를 얹는다 */
+    const synth = (i) => {
+      const shape = Math.sin((i / BARS) * Math.PI) ** 0.7 * 0.55 + 0.45;
+      const wobble =
+        Math.sin(t * 7.1 + i * 0.55) * 0.5 +
+        Math.sin(t * 3.3 - i * 0.27) * 0.35 +
+        Math.sin(t * 17 + i * 1.3) * 0.15;
+      return Math.max(0, wobble * 0.5 + 0.35) * shape;
+    };
     if (analyser) {
       if (!data || data.length !== analyser.frequencyBinCount) data = new Uint8Array(analyser.frequencyBinCount);
       analyser.getByteFrequencyData(data);
       const n = data.length;
+      const extra = energy > 0.10 ? Math.min(1, energy * 1.15) * 1.22 : 0;
       for (let i = 0; i < BARS; i++) {
         // 로그 스케일 주파수 매핑
         const lo = Math.floor(Math.pow(n, i / BARS));
         const hi = Math.max(lo + 1, Math.floor(Math.pow(n, (i + 1) / BARS)));
         let sum = 0;
         for (let k = lo; k < hi && k < n; k++) sum += data[k];
-        vals[i] = Math.min(1, (sum / (hi - lo)) / 210);
+        vals[i] = Math.min(1, (sum / (hi - lo)) / 165) + idleFloor(i) + synth(i) * extra;
       }
       return;
     }
-    // 합성 엔벨로프 — 대기 시 잔잔한 숨결, 발화 시 말소리 리듬
     for (let i = 0; i < BARS; i++) {
-      const shape = Math.sin((i / BARS) * Math.PI) ** 0.7 * 0.55 + 0.45;
-      const wobble =
-        Math.sin(t * 7.1 + i * 0.55) * 0.5 +
-        Math.sin(t * 3.3 - i * 0.27) * 0.35 +
-        Math.sin(t * 17 + i * 1.3) * 0.15;
-      const base = 0.035 + Math.sin(t * 1.2 + i * 0.3) * 0.012;
-      vals[i] = base + Math.max(0, wobble * 0.5 + 0.35) * energy * shape;
+      vals[i] = idleFloor(i) + synth(i) * Math.min(1.15, energy * 1.2);
     }
   }
 
@@ -122,7 +127,7 @@ export function createSpectrum(canvas) {
       for (let i = 0; i < N; i++) {
         const x = i / (N - 1);
         const modu = 0.72 + 0.28 * Math.sin(x * L.freq + t * L.speed + L.mod);
-        const h = Math.max(0.5, prof[i] * modu * H * 0.5 * L.amp) + (L.amp === 1 ? 1.5 : 0);
+        const h = Math.max(0.5, prof[i] * modu * H * 0.62 * L.amp) + (L.amp === 1 ? 1.5 : 0);
         top.push([x * W, cy - h]);
         bot.push([x * W, cy + h * 0.94]);
       }
@@ -182,7 +187,10 @@ export function createSpectrum(canvas) {
   });
 
   return {
-    setAnalyser(a) { analyser = a; data = null; },
+    setAnalyser(a) { if (analyser === a) return; analyser = a || null; data = null; },
+    get usingAnalyser() { return !!analyser; },
+    get energy() { return energy; },
+    get peak() { return Math.max(...smooth); },
     setEnergy(v) { target = Math.max(0, Math.min(1, v)); },
     setAlert(v) { alertT = Math.max(0, Math.min(1, v)); },
     resize,
