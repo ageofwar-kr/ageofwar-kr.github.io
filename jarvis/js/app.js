@@ -1,14 +1,14 @@
 /* ============================================================
-   J.A.R.V.I.S. — 콘솔 컨트롤러 v1.1
+   J.A.R.V.I.S. — 콘솔 컨트롤러 v1.1.1
    · 실측 계기(telemetry) · 스타링크 지구본 · 오리지널 음성 팩
    ============================================================ */
-import { createCore } from './core.js?v=1.1';
-import { createGlobe } from './globe.js?v=1.1';
-import { createSpectrum } from './spectrum.js?v=1.1';
-import { createAudio } from './audio.js?v=1.1';
-import { createVoice } from './voice.js?v=1.1';
-import { createAI } from './ai.js?v=1.1';
-import { createTelemetry } from './telemetry.js?v=1.1';
+import { createCore } from './core.js?v=1.1.1';
+import { createGlobe } from './globe.js?v=1.1.1';
+import { createSpectrum } from './spectrum.js?v=1.1.1';
+import { createAudio } from './audio.js?v=1.1.1';
+import { createVoice } from './voice.js?v=1.1.1';
+import { createAI } from './ai.js?v=1.1.1';
+import { createTelemetry } from './telemetry.js?v=1.1.1';
 
 const $ = (s, r) => (r || document).querySelector(s);
 const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
@@ -95,7 +95,7 @@ function showCaption(text) {
   void el.caption.offsetWidth;
   el.caption.style.animation = '';
   clearTimeout(capTimer);
-  const ms = Math.max(5200, Math.min(15000, String(text).length * 160));
+  const ms = Math.max(5200, Math.min(20000, String(text).length * 170));
   capTimer = setTimeout(() => { el.caption.hidden = true; }, ms);
 }
 function hideCaptionLater(ms) {
@@ -765,7 +765,7 @@ $('#btn-reboot').addEventListener('click', () => {
 $('#btn-sound').addEventListener('click', () => {
   S.sfx = !S.sfx; save(); applySettings();
   audio.unlock();
-  if (S.sfx) { audio.sfx('click'); audio.startAmbience(); }
+  if (S.sfx) audio.sfx('click');
   toast(S.sfx ? '사운드 켜짐' : '사운드 꺼짐', 1600);
 });
 
@@ -909,13 +909,13 @@ const SEED = [
   ['AI02', 'NOVA online · spectrum armed'],
   ['SEC', 'biometric vault sealed'],
   ['AUD', 'voice signature loaded · bettany-92'],
-  ['SYS', 'console bootstrap · v1.1'],
+  ['SYS', 'console bootstrap · v1.1.1'],
   ['NET', 'uplink established · gemini relay'],
 ];
 SEED.forEach((x, i) => logLine(x[0], x[1], null, (SEED.length - i) * 6));
 runBoot(false);
 
-/* 첫 상호작용에서 오디오/앰비언스 활성화 */
+/* 첫 상호작용에서 오디오 활성화 */
 let unlocked = false;
 function firstGesture() {
   if (unlocked) return;
@@ -923,7 +923,6 @@ function firstGesture() {
   try { ai.warm && ai.warm(); } catch (e) {}
   if (audio.unlock()) {
     audio.sfx('click');
-    if (S.sfx) audio.startAmbience();
     audio.prefetchClips(CLIP_NAMES.concat(CLIP_NAMES.map((n) => n + '-ko')));
   }
   if (pendingVoice) {

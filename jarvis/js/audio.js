@@ -14,7 +14,6 @@ export function createAudio() {
   let micStream = null;
   let micAnalyser = null;
   let micData = null;
-  let ambience = null;
   let bed = null;
   let noiseBuf = null;
 
@@ -253,44 +252,7 @@ export function createAudio() {
     });
   }
 
-  /* ---------------- 앰비언스 (아주 낮은 드론) ---------------- */
-  function startAmbience() {
-    if (!ctx || ambience || !enabled) return;
-    const g = ctx.createGain();
-    g.gain.value = 0.0001;
-    const lp = ctx.createBiquadFilter();
-    lp.type = 'lowpass'; lp.frequency.value = 320; lp.Q.value = 0.6;
-    g.connect(lp); lp.connect(master);
-
-    const o1 = ctx.createOscillator(); o1.type = 'sine'; o1.frequency.value = 54.5;
-    const o2 = ctx.createOscillator(); o2.type = 'sine'; o2.frequency.value = 82.1;
-    const g2 = ctx.createGain(); g2.gain.value = 0.4;
-    o1.connect(g2); o2.connect(g2); g2.connect(g);
-
-    const n = noise();
-    const nf = ctx.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = 620; nf.Q.value = 0.8;
-    const ng = ctx.createGain(); ng.gain.value = 0.12;
-    n.connect(nf); nf.connect(ng); ng.connect(g);
-
-    // 느린 호흡
-    const lfo = ctx.createOscillator(); lfo.frequency.value = 0.06;
-    const lg = ctx.createGain(); lg.gain.value = 90;
-    lfo.connect(lg); lg.connect(nf.frequency);
-
-    o1.start(); o2.start(); n.start(); lfo.start();
-    g.gain.exponentialRampToValueAtTime(0.05, ctx.currentTime + 3);
-    ambience = { g, nodes: [o1, o2, n, lfo] };
-  }
-
-  function stopAmbience() {
-    if (!ambience) return;
-    const a = ambience;
-    ambience = null;
-    try {
-      a.g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.8);
-      setTimeout(() => a.nodes.forEach((n) => { try { n.stop(); } catch (e) {} }), 900);
-    } catch (e) {}
-  }
+  /* 앰비언스 드론은 v1.1.1에서 제거 — 대기 중에는 완전 무음(정적) 유지 */
 
   /* TTS 발화 중 아주 옅은 통신 잡음 — HUD 질감 */
   function speechBed(on) {
@@ -363,7 +325,7 @@ export function createAudio() {
     setEnabled(v) {
       enabled = !!v;
       if (master) master.gain.value = enabled ? 0.9 : 0;
-      if (!enabled) { stopAmbience(); speechBed(false); }
+      if (!enabled) speechBed(false);
     },
     setHudFx(v) { hudFx = !!v; },
     sfx(name) {
@@ -372,8 +334,6 @@ export function createAudio() {
       const f = SFX[name];
       if (f) { try { f(); } catch (e) {} }
     },
-    startAmbience() { if (enabled && allowed && ctx) startAmbience(); },
-    stopAmbience,
     playClip,
     stopClip,
     prefetchClips,

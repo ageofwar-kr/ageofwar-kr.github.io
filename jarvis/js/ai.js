@@ -5,7 +5,7 @@
    ============================================================ */
 
 const PROXY = 'https://script.google.com/macros/s/AKfycbwnHX4qyLBYiK5Eg4kK6t31n1gZ3a9995VuxufJn3moUz85wZXYZ-SZJh1IuSZtJUG8/exec';
-const MODEL = 'gemini-3.5-flash-lite';
+const MODEL = 'gemini-3.8-flash';
 const TIMEOUT = 22000;
 
 const DAYS = ['일', '월', '화', '수', '목', '금', '토'];
