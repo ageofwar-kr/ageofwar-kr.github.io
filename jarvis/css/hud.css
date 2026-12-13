@@ -647,7 +647,7 @@ body.hudonly .core-wrap::after { box-shadow: inset 0 0 140px rgba(0, 90, 160, .1
   .clock-time { font-size: 14px; }
   .clock-date { font-size: 7px; }
   .core-wrap { height: 44dvh; min-height: 288px; }
-  .caption { font-size: 11.5px; }
+  .caption { font-size: 12px; }
 }
 
 @media (max-height: 830px) and (min-width: 861px) {
