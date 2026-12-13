@@ -306,11 +306,12 @@ button { cursor: pointer; }
   display: flex; flex-direction: column; align-items: center; gap: 7px;
   z-index: 8;
 }
-/* v1.1.6: 코어가 밝아져도 자막·피드가 묻히지 않게 도크 뒤에 얕은 스크림 */
+/* v1.1.6: 코어가 밝아져도 자막·피드가 묻히지 않게 도크 뒤에 얕은 스크림
+   v1.1.8: 코어를 v1.0(은은한 파티클)으로 되돌려 스크림이 과해 보이지 않게 광량을 낮춤 */
 .hud-dock-stack::before {
   content: ""; position: absolute; left: -14px; right: -14px; bottom: -10px; top: -18px;
   z-index: -1; pointer-events: none;
-  background: radial-gradient(120% 95% at 50% 100%, rgba(1, 7, 14, .8), rgba(1, 7, 14, .42) 58%, rgba(1, 7, 14, 0) 100%);
+  background: radial-gradient(120% 95% at 50% 100%, rgba(1, 7, 14, .46), rgba(1, 7, 14, .2) 58%, rgba(1, 7, 14, 0) 100%);
 }
 /* ---------------- HUD 자막 ---------------- */
 .caption {

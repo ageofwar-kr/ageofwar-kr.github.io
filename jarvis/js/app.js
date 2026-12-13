@@ -1,14 +1,14 @@
 /* ============================================================
-   J.A.R.V.I.S. — 콘솔 컨트롤러 v1.1.7
+   J.A.R.V.I.S. — 콘솔 컨트롤러 v1.1.8
    · 실측 계기(telemetry) · 스타링크 지구본 · 오리지널 음성 팩
    ============================================================ */
-import { createCore } from './core.js?v=1.1.7';
-import { createGlobe } from './globe.js?v=1.1.7';
-import { createSpectrum } from './spectrum.js?v=1.1.7';
-import { createAudio } from './audio.js?v=1.1.7';
-import { createVoice } from './voice.js?v=1.1.7';
-import { createAI } from './ai.js?v=1.1.7';
-import { createTelemetry } from './telemetry.js?v=1.1.7';
+import { createCore } from './core.js?v=1.1.8';
+import { createGlobe } from './globe.js?v=1.1.8';
+import { createSpectrum } from './spectrum.js?v=1.1.8';
+import { createAudio } from './audio.js?v=1.1.8';
+import { createVoice } from './voice.js?v=1.1.8';
+import { createAI } from './ai.js?v=1.1.8';
+import { createTelemetry } from './telemetry.js?v=1.1.8';
 
 const $ = (s, r) => (r || document).querySelector(s);
 const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
@@ -951,7 +951,7 @@ const SEED = [
   ['AI02', 'NOVA online · spectrum armed'],
   ['SEC', 'biometric vault sealed'],
   ['AUD', 'voice signature loaded · bettany-92'],
-  ['SYS', 'console bootstrap · v1.1.7'],
+  ['SYS', 'console bootstrap · v1.1.8'],
   ['NET', 'uplink established · gemini relay'],
 ];
 SEED.forEach((x, i) => logLine(x[0], x[1], null, (SEED.length - i) * 6));

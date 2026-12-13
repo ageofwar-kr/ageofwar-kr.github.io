@@ -1,5 +1,5 @@
 /* ============================================================
-   J.A.R.V.I.S. — 두뇌 (Gemini 중계 + 로컬 폴백) · v1.1.7
+   J.A.R.V.I.S. — 두뇌 (Gemini 중계 + 로컬 폴백) · v1.1.8
    기존 김치/도랏이 중계 서버를 그대로 호출한다(서버는 건드리지 않음).
    app:"kimchi" 로 보내되, ctx 로 자비스 콘솔 페르소나를 실어 보낸다.
    ============================================================ */
@@ -60,7 +60,7 @@ function buildCtx(nick, mode, bilingual) {
 /* 모델이 가끔 내는 직역·음역·오탈자를 한국어 쪽에서만 최소한으로 되돌린다(내용은 건드리지 않는다).
    v1.1.5 실측 사례: "안녕하십니까, 서."(Sir 음역), "안안녕하십니까", "좋은 오후입니다, Sir." */
 function polishKo(ko, who, en) {
-  let s = String(ko || '');
+  let s = stripStray(ko);
   const latinWho = /^[\x20-\x7E]+$/.test(who);   // Sir·Jarvis처럼 영문 호칭일 때만 아래 음역 규칙을 쓴다
   const enHasWho = !!en && en.indexOf(who) >= 0;   // 영어 원문이 호칭으로 불렀는지
   s = s.replace(/안안녕|안녕안녕/g, '안녕');                     // 중복 음절
@@ -77,6 +77,22 @@ function polishKo(ko, who, en) {
     if (s.indexOf(who) < 0) s = attachVocative(s, who);
   }
   return s.trim();
+}
+
+/* v1.1.8: 모델이 문장 끝에 흘리는 엉뚱한 태그·한자/가나 토큰 제거.
+   실측 사례: "안녕하십니까, Sir.</礼>" (원재님 제보 스크린샷), "</s>" 같은 닫는 태그.
+   내용은 건드리지 않고, 응답에 섞인 태그·한자·히라가나·가타카나만 걷어낸 뒤 남은 공백/부호를 정리한다. */
+export function stripStray(s) {
+  let t = String(s || '');
+  t = t.replace(/<\/?[^<>]{1,60}>/g, ' ');                              // </礼> </s> <br> 등 모든 태그
+  t = t.replace(/[\u4E00-\u9FFF\u3040-\u30FF\uFF66-\uFF9F]+/g, ' ');    // 한자·히라가나·가타카나(반각 포함)
+  t = t.replace(/[\u3001\u3002\u300C\u300D\u30FB\uFF01\uFF1F]/g, ' '); // 남은 일본식 문장부호
+  t = t.replace(/[ \t\u00A0]{2,}/g, ' ');                              // 겹친 공백
+  t = t.replace(/\s+([,.!?;:])/g, '$1');                               // 부호 앞 공백
+  t = t.replace(/([,;:])\s*\1+/g, '$1');                              // 겹친 쉼표·콜론
+  t = t.replace(/^[\s,;:.!?·\-\u2013\u2014]+/, '');                    // 문장 앞 찌꺼기
+  t = t.replace(/[\s,;:·\-\u2013\u2014]+$/, '');                      // 문장 뒤 찌꺼기
+  return t.trim();
 }
 
 function attachVocative(s, who) {
@@ -196,6 +212,7 @@ export function createAI() {
       }
       if (my !== seq) return { text: '', source: 'stale' };
       if (reply) {
+        reply = stripStray(reply);   // v1.1.8: 태그·한자/가나 잔여물을 먼저 걷어낸다
         let ko = reply, en = '';
         if (bilingual) {
           const parts = reply.split(/\s*\|\|\s*/).map((x) => x.trim()).filter(Boolean);
@@ -215,6 +232,7 @@ export function createAI() {
           }
           // 영어 칸에 한글이 섞였으면 영어 음성 낭독에는 쓰지 않는다(한국어 음성으로 읽힌다)
           if (en && hasKo(en)) en = '';
+          if (en) en = stripStray(en);
           ko = polishKo(ko, nick || 'Sir', en);
         }
         history.push({ r: 'u', t: q.slice(0, 160) }, { r: 'a', t: ko.slice(0, 160) });
