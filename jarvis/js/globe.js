@@ -375,6 +375,13 @@ export function createGlobe(canvas) {
     camera.updateProjectionMatrix();
     const s = Math.min(w, h) / 300;
     world.scale.setScalar(Math.max(0.62, Math.min(1.25, s)));
+
+    // 작은 화면(폰)에서는 위성·궤도 점이 더 잘 보이게 키운다
+    const small = Math.min(w, h) < 240;
+    if (bodyMat) bodyMat.size = small ? 0.055 : 0.042;
+    if (panMat) panMat.size = small ? 0.062 : 0.05;
+    const rm = satGroup.userData.ringMat;
+    if (rm) rm.size = small ? 0.017 : 0.0125;
   }
   const ro = new ResizeObserver(resize);
   ro.observe(canvas);
