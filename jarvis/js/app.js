@@ -3,14 +3,14 @@
    · 실측 계기(telemetry) · 스타링크 지구본 · 오리지널 음성 팩
    · v1.2 실시간 조회: 날씨(Open-Meteo 직접) · 검색(중계 서버) · 구글 검색창 열기
    ============================================================ */
-import { createCore } from './core.js?v=1.2';
-import { createGlobe } from './globe.js?v=1.2';
-import { createSpectrum } from './spectrum.js?v=1.2';
-import { createAudio } from './audio.js?v=1.2';
-import { createVoice } from './voice.js?v=1.2';
-import { createAI } from './ai.js?v=1.2';
-import { createTelemetry } from './telemetry.js?v=1.2';
-import { parseWeather, parseGoogle, parseSearchBox, wantsSearch, googleUrl, fetchWeather, weatherSentence, cleanQuery } from './lookup.js?v=1.2';
+import { createCore } from './core.js?v=1.2.1';
+import { createGlobe } from './globe.js?v=1.2.1';
+import { createSpectrum } from './spectrum.js?v=1.2.1';
+import { createAudio } from './audio.js?v=1.2.1';
+import { createVoice } from './voice.js?v=1.2.1';
+import { createAI } from './ai.js?v=1.2.1';
+import { createTelemetry } from './telemetry.js?v=1.2.1';
+import { parseWeather, parseGoogle, parseSearchBox, wantsSearch, googleUrl, fetchWeather, weatherSentence, cleanQuery } from './lookup.js?v=1.2.1';
 
 const $ = (s, r) => (r || document).querySelector(s);
 const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
@@ -1083,7 +1083,7 @@ const SEED = [
   ['AI02', 'NOVA online · spectrum armed'],
   ['SEC', 'biometric vault sealed'],
   ['AUD', 'voice signature loaded · bettany-92'],
-  ['SYS', 'console bootstrap · v1.2'],
+  ['SYS', 'console bootstrap · v1.2.1'],
   ['NET', 'uplink established · gemini relay'],
   ['MET', 'weather uplink ready · open-meteo'],
 ];
