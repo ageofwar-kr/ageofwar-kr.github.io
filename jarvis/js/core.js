@@ -41,6 +41,50 @@ function arcGeo(radius, from, to, seg) {
   return new THREE.BufferGeometry().setFromPoints(pts);
 }
 
+/* 닫힌 원 지오메트리 (LineLoop 용) */
+function circleGeo(radius, seg) {
+  const pts = [];
+  for (let i = 0; i < seg; i++) {
+    const a = (i / seg) * Math.PI * 2;
+    pts.push(new THREE.Vector3(Math.cos(a) * radius, 0, Math.sin(a) * radius));
+  }
+  return new THREE.BufferGeometry().setFromPoints(pts);
+}
+
+/* 코어 플레어 — 십자 스파이크가 있는 아크 리액터 발광 텍스처 */
+function flareTexture() {
+  const s = 256, c = s / 2;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = s;
+  const g = cv.getContext('2d');
+  const rg = g.createRadialGradient(c, c, 0, c, c, c);
+  rg.addColorStop(0, 'rgba(255,255,255,1)');
+  rg.addColorStop(0.06, 'rgba(232,253,255,.92)');
+  rg.addColorStop(0.2, 'rgba(120,235,255,.32)');
+  rg.addColorStop(0.55, 'rgba(0,190,255,.07)');
+  rg.addColorStop(1, 'rgba(0,140,255,0)');
+  g.fillStyle = rg;
+  g.fillRect(0, 0, s, s);
+  g.globalCompositeOperation = 'lighter';
+  const spike = (rx, ry, alpha) => {
+    g.save();
+    g.translate(c, c);
+    g.scale(rx, ry);
+    const lg = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+    lg.addColorStop(0, `rgba(255,255,255,${alpha})`);
+    lg.addColorStop(0.45, `rgba(150,240,255,${alpha * 0.35})`);
+    lg.addColorStop(1, 'rgba(120,225,255,0)');
+    g.fillStyle = lg;
+    g.beginPath(); g.arc(0, 0, 1, 0, Math.PI * 2); g.fill();
+    g.restore();
+  };
+  spike(s * 0.5, 3.4, 0.95);
+  spike(3.4, s * 0.5, 0.8);
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 /* 대시 원호 — 여러 개의 짧은 호를 이어 붙인 LineSegments */
 function dashedRingGeo(radius, dash, gap, total = Math.PI * 2, phase = 0) {
   const pts = [];
@@ -158,7 +202,8 @@ export function createCore(canvas) {
         float facing = dot(nrm, normalize(cameraPosition - wp.xyz));
         float rim = pow(1.0 - abs(facing), 2.2);
         float vis = smoothstep(-0.35, 0.55, facing);
-        vAlpha = (0.05 + 0.55 * rim + 0.30 * vis) * (0.55 + 0.45 * (1.0 - t)) * uOpacity;
+        // 가장자리(림)는 밝게, 정면은 옅게 — 안쪽이 안개처럼 뿌예지지 않고 중심 코어가 비치게
+        vAlpha = (0.05 + 0.68 * rim + 0.20 * vis) * (0.55 + 0.45 * (1.0 - t)) * uOpacity;
       }
     `,
     fragmentShader: /* glsl */`
@@ -191,7 +236,7 @@ export function createCore(canvas) {
     }
     g.setAttribute('position', new THREE.BufferAttribute(arr, 3));
     const m = new THREE.PointsMaterial({
-      size: 0.018, map: dotTex, transparent: true, opacity: 0.72,
+      size: 0.018, map: dotTex, transparent: true, opacity: 0.5,
       blending: THREE.AdditiveBlending, depthWrite: false, color: 0x7fe9ff, sizeAttenuation: true,
     });
     const cloud = new THREE.Points(g, m);
@@ -246,6 +291,29 @@ export function createCore(canvas) {
     ringGroup.add(ticks);
     var tickLine = ticks;
   }
+
+  /* ==================== 자이로 에너지 링 (v1.1.6) ====================
+     레퍼런스처럼 구체를 감싸는 기울어진 아머릴리 링 — 얇은 발광 호가
+     링 위를 돌아가며 겹치는 부분이 가산 혼합으로 영롱하게 빛난다. */
+  const gyro = new THREE.Group();
+  spin.add(gyro);
+  const gyroRings = [];
+  function addGyroRing(radius, o) {
+    const outer = new THREE.Group();
+    outer.rotation.set(o.rx || 0, o.ry || 0, o.rz || 0);
+    const inner = new THREE.Group();       // 링 평면 안에서 호를 돌린다
+    outer.add(inner);
+    const faint = new THREE.LineLoop(circleGeo(radius, 160), lineMat(o.opacity ?? 0.10, o.color || 0x7fe4ff));
+    const arc = new THREE.Line(arcGeo(radius, 0, o.sweep || 1.1, 64), lineMat(o.arcOpacity ?? 0.5, 0xe4fbff));
+    inner.add(faint, arc);
+    gyro.add(outer);
+    gyroRings.push({ inner, speed: o.speed || 0.2 });
+    return outer;
+  }
+  addGyroRing(1.34, { rx: Math.PI / 2, rz: 0.14, sweep: 1.05, speed: 0.34, opacity: 0.3, arcOpacity: 0.95 });
+  addGyroRing(1.46, { rx: Math.PI / 2 - 0.30, rz: -0.52, sweep: 0.78, speed: -0.27, opacity: 0.24, arcOpacity: 0.78 });
+  if (!small) addGyroRing(1.20, { rx: Math.PI / 2 + 0.24, rz: 0.92, sweep: 1.35, speed: 0.21, opacity: 0.2, arcOpacity: 0.66 });
+  if (!small) addGyroRing(1.58, { rx: Math.PI / 2, rz: Math.PI / 2, sweep: 0.5, speed: -0.15, opacity: 0.16, arcOpacity: 0.5 });
 
   /* 궤도 노드 — 링을 따라 도는 작은 발광점 */
   const orbNodes = [];
@@ -339,6 +407,95 @@ export function createCore(canvas) {
   );
   spin.add(ico);
 
+  /* 홀로그램 위경도 격자 — 3D 구체의 부피와 회전을 눈에 보이게 */
+  {
+    const pts = [];
+    const R = 1.014, seg = 72;
+    for (let k = 0; k < 8; k++) {
+      const lon = (k / 8) * Math.PI * 2;
+      for (let i = 0; i < seg; i++) {
+        const t0 = -Math.PI / 2 + (i / seg) * Math.PI;
+        const t1 = -Math.PI / 2 + ((i + 1) / seg) * Math.PI;
+        pts.push(
+          new THREE.Vector3(Math.cos(t0) * Math.cos(lon) * R, Math.sin(t0) * R, Math.cos(t0) * Math.sin(lon) * R),
+          new THREE.Vector3(Math.cos(t1) * Math.cos(lon) * R, Math.sin(t1) * R, Math.cos(t1) * Math.sin(lon) * R)
+        );
+      }
+    }
+    [-0.72, -0.38, 0, 0.38, 0.72].forEach((sn) => {
+      const lat = Math.asin(sn);
+      const rr = Math.cos(lat) * R, y = Math.sin(lat) * R;
+      for (let i = 0; i < seg; i++) {
+        const a0 = (i / seg) * Math.PI * 2, a1 = ((i + 1) / seg) * Math.PI * 2;
+        pts.push(new THREE.Vector3(Math.cos(a0) * rr, y, Math.sin(a0) * rr),
+                 new THREE.Vector3(Math.cos(a1) * rr, y, Math.sin(a1) * rr));
+      }
+    });
+    const grid = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), lineMat(0.06, 0x8fe9ff));
+    spin.add(grid);
+    var sphereGrid = grid;
+  }
+
+  /* 내부 신경망 에너지 필라멘트 — 가산 혼합으로 흐르는 빛줄기 (드로우콜 1) */
+  const filMat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    uniforms: { uTime: { value: 0 }, uPulse: { value: 0 }, uAlert: { value: 0 } },
+    vertexShader: /* glsl */`
+      attribute float aT;
+      attribute float aSeed;
+      uniform float uTime;
+      varying float vI;
+      void main() {
+        vI = pow(0.5 + 0.5 * sin(aT * 9.42 - uTime * 2.2 + aSeed * 6.2831), 3.0);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */`
+      uniform float uAlert, uPulse;
+      varying float vI;
+      void main() {
+        vec3 c = mix(vec3(0.72, 0.97, 1.0), vec3(1.0, 0.72, 0.26), uAlert);
+        gl_FragColor = vec4(c, 0.05 + vI * (0.5 + uPulse * 0.35));
+      }
+    `,
+  });
+  {
+    const pos = [], tv = [], sv = [];
+    const N = small ? 7 : 11, seg = 40;
+    for (let k = 0; k < N; k++) {
+      const a0 = Math.random() * Math.PI * 2;
+      const span = (0.55 + Math.random() * 0.7) * Math.PI;
+      const ph = Math.random() * Math.PI;
+      const seed = Math.random();
+      const lift = 0.42 + Math.random() * 0.24;
+      let prev = null;
+      for (let i = 0; i <= seg; i++) {
+        const u = i / seg;
+        const ang = a0 + span * u;
+        const lat = Math.sin(u * Math.PI * 2 + ph) * lift;
+        const r = (0.62 + 0.34 * Math.sin(u * Math.PI)) * (1 + 0.06 * Math.sin(u * 17 + k));
+        const v = new THREE.Vector3(
+          Math.cos(ang) * Math.cos(lat) * r,
+          Math.sin(lat) * r,
+          Math.sin(ang) * Math.cos(lat) * r
+        );
+        if (prev) {
+          pos.push(prev.x, prev.y, prev.z, v.x, v.y, v.z);
+          tv.push((i - 1) / seg, i / seg);
+          sv.push(seed, seed);
+        }
+        prev = v;
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('aT', new THREE.Float32BufferAttribute(tv, 1));
+    g.setAttribute('aSeed', new THREE.Float32BufferAttribute(sv, 1));
+    const filLines = new THREE.LineSegments(g, filMat);
+    spin.add(filLines);
+    var filObject = filLines;
+  }
+
   const innerGlow = new THREE.Sprite(new THREE.SpriteMaterial({
     map: radialTexture([
       [0, 'rgba(255,255,255,.62)'], [0.18, 'rgba(170,245,255,.38)'],
@@ -358,6 +515,23 @@ export function createCore(canvas) {
   }));
   halo.scale.setScalar(1.75);
   spin.add(halo);
+
+  /* 아크 리액터 플라즈마 코어 — 고휘도 중심 + 십자 플레어 (레퍼런스의 시선 집중점) */
+  const reactor = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: radialTexture([
+      [0, 'rgba(255,255,255,1)'], [0.10, 'rgba(224,251,255,.95)'],
+      [0.30, 'rgba(0,229,255,.38)'], [0.62, 'rgba(0,150,255,.10)'], [1, 'rgba(0,120,255,0)'],
+    ]),
+    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.95,
+  }));
+  reactor.scale.setScalar(0.34);
+  spin.add(reactor);
+
+  const flare = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: flareTexture(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.8,
+  }));
+  flare.scale.set(0.58, 0.58, 1);
+  spin.add(flare);
 
   /* ---------------- 기저 플랫폼 ---------------- */
   const baseGroup = new THREE.Group();
@@ -387,17 +561,32 @@ export function createCore(canvas) {
     baseGroup.add(disc);
 
     const bs = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: radialTexture([[0, 'rgba(180,246,255,.42)'], [0.5, 'rgba(0,170,255,.10)'], [1, 'rgba(0,120,255,0)']]),
-      transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.6,
+      map: radialTexture([[0, 'rgba(190,248,255,.5)'], [0.5, 'rgba(0,180,255,.12)'], [1, 'rgba(0,120,255,0)']]),
+      transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.7,
     }));
-    bs.scale.set(3.0, 0.95, 1);
+    bs.scale.set(3.3, 1.05, 1);
     baseGroup.add(bs);
+    var floorGlow = bs;
 
     [0.80, 1.02, 1.20].forEach((r, i) => {
       const g = dashedRingGeo(r, i === 0 ? 0.06 : 0.14, i === 0 ? 0.04 : 0.1);
       const l = new THREE.LineSegments(g, lineMat(0.34 - i * 0.06));
       l.rotation.x = -Math.PI / 2;
       baseGroup.add(l);
+    });
+
+    /* v1.1.6: 동심원 광원 링 — 레퍼런스의 하단 홀로그램 투영 페데스탈 */
+    var floorRings = [];
+    [[0.34, 0.55, 0.03, 0.02], [0.52, 0.42, 0.09, 0.05], [0.68, 0.30, 0.02, 0.03],
+     [0.90, 0.24, 0.15, 0.07], [1.10, 0.17, 0.05, 0.05]].forEach((cfg, i) => {
+      const holder = new THREE.Group();
+      holder.rotation.x = -Math.PI / 2;
+      holder.position.y = 0.004 + i * 0.003;
+      const l = new THREE.LineSegments(dashedRingGeo(cfg[0], cfg[2], cfg[3]),
+        lineMat(cfg[1], i % 2 ? 0x73e6ff : 0xe2fbff));
+      holder.add(l);
+      baseGroup.add(holder);
+      floorRings.push({ l, base: cfg[1], dir: i % 2 ? -1 : 1, spd: 0.05 + i * 0.016 });
     });
 
     // 방사형 스포크
@@ -554,10 +743,10 @@ export function createCore(canvas) {
     camera.aspect = w / h;
     camera.fov = w < 520 ? 50 : FOV;
     camera.updateProjectionMatrix();
-    // 하단 도크와 겹치지 않도록 화면 중심을 살짝 위로
-    camera.projectionMatrix.elements[9] = 0.17;
+    // 하단 도크와 겹치지 않게 화면 중심을 위로 — 좁은 화면(폰)은 도크가 차지하는 비율이 커서 더 올린다
+    camera.projectionMatrix.elements[9] = w < 520 ? -0.06 : 0.17;
     const vFov = camera.fov * Math.PI / 180;
-    const fitR = 1.66;
+    const fitR = w < 520 ? 1.84 : 1.66;
     const dz = fitR / Math.tan(vFov / 2);
     const dhz = dz / Math.max(0.6, camera.aspect);
     const nextFit = Math.max(dz, dhz) * 1.04;
@@ -620,10 +809,10 @@ export function createCore(canvas) {
     beamMesh.material.uniforms.uTime.value = t;
     beamMesh.material.uniforms.uAlert.value = st.alert;
     baseGroup.children[0].material.uniforms.uAlert.value = st.alert;
-    halo.material.opacity = 0.24 + st.pulse * 0.4;
-    innerGlow.material.opacity = 0.55 + st.pulse * 0.45;
-    innerGlow.scale.setScalar(1.5 + st.pulse * 0.5);
-    halo.scale.setScalar(1.72 + st.pulse * 0.5);
+    halo.material.opacity = 0.09 + st.pulse * 0.18;
+    innerGlow.material.opacity = 0.24 + st.pulse * 0.24;
+    innerGlow.scale.setScalar(0.78 + st.pulse * 0.26);
+    halo.scale.setScalar(1.06 + st.pulse * 0.28);
     coreMesh.scale.setScalar(1 + st.pulse * 0.14);
 
     ico.rotation.y += dt * (0.3 + st.spinRate);
@@ -631,6 +820,23 @@ export function createCore(canvas) {
     ico.material.opacity = 0.09 + st.pulse * 0.22;
     shell.material.uniforms.uAlert.value = st.alert;
     shell.material.uniforms.uPulse.value = st.pulse;
+
+    // v1.1.6: 자이로 링 · 내부 필라멘트 · 플라즈마 코어 · 바닥 투영 링
+    gyroRings.forEach((r) => { r.inner.rotation.y += r.speed * dt; });
+    filMat.uniforms.uTime.value = t;
+    filMat.uniforms.uPulse.value = st.pulse;
+    filMat.uniforms.uAlert.value = st.alert;
+    reactor.material.opacity = 0.8 + st.pulse * 0.2;
+    reactor.scale.setScalar(0.3 + st.pulse * 0.14);
+    flare.material.opacity = 0.55 + st.pulse * 0.35;
+    flare.material.rotation += dt * 0.06;
+    flare.scale.setScalar(0.52 + st.pulse * 0.2);
+    if (sphereGrid) sphereGrid.material.opacity = 0.05 + st.pulse * 0.06;
+    floorRings.forEach((f, i) => {
+      f.l.rotation.y += f.dir * f.spd * dt;
+      f.l.material.opacity = f.base * (0.55 + 0.45 * Math.sin(t * (0.5 + i * 0.12) + i));
+    });
+    if (floorGlow) floorGlow.material.opacity = 0.55 + st.pulse * 0.3;
 
     // 스캔 링
     const sy = Math.sin(t * (0.55 + st.spinRate * 0.8)) * 0.92;
@@ -679,7 +885,20 @@ export function createCore(canvas) {
     pulse(strength) { emitWave(strength || 1); st.target = Math.min(1, st.target + 0.35); },
     burst() { emitWave(1); },
     setOpacity(v) { pMat.uniforms.uOpacity.value = v; },
+    info() {
+      const r = renderer.info.render;
+      return { calls: r.calls, triangles: r.triangles, points: r.points, lines: r.lines };
+    },
     resize,
+    /* 검증용 — 레이어를 하나씩 꺼 보며 화면 기여도를 확인한다 */
+    debug(flags) {
+      const f = flags || {};
+      const set = (k, o) => { if (f[k] != null && o) o.visible = !!f[k]; };
+      set('points', points); set('cloud', innerCloud); set('shell', shell); set('ico', ico);
+      set('halo', halo); set('innerGlow', innerGlow); set('reactor', reactor); set('flare', flare);
+      set('gyro', gyro); set('grid', sphereGrid); set('fil', filObject);
+      set('rings', ringGroup); set('base', baseGroup); set('beam', beamMesh); set('scan', scanRing);
+    },
     dispose() {
       cancelAnimationFrame(raf);
       ro.disconnect();

@@ -1,14 +1,14 @@
 /* ============================================================
-   J.A.R.V.I.S. — 콘솔 컨트롤러 v1.1.5
+   J.A.R.V.I.S. — 콘솔 컨트롤러 v1.1.6
    · 실측 계기(telemetry) · 스타링크 지구본 · 오리지널 음성 팩
    ============================================================ */
-import { createCore } from './core.js?v=1.1.5';
-import { createGlobe } from './globe.js?v=1.1.5';
-import { createSpectrum } from './spectrum.js?v=1.1.5';
-import { createAudio } from './audio.js?v=1.1.5';
-import { createVoice } from './voice.js?v=1.1.5';
-import { createAI } from './ai.js?v=1.1.5';
-import { createTelemetry } from './telemetry.js?v=1.1.5';
+import { createCore } from './core.js?v=1.1.6';
+import { createGlobe } from './globe.js?v=1.1.6';
+import { createSpectrum } from './spectrum.js?v=1.1.6';
+import { createAudio } from './audio.js?v=1.1.6';
+import { createVoice } from './voice.js?v=1.1.6';
+import { createAI } from './ai.js?v=1.1.6';
+import { createTelemetry } from './telemetry.js?v=1.1.6';
 
 const $ = (s, r) => (r || document).querySelector(s);
 const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
@@ -57,6 +57,7 @@ const voice = createVoice({
     spec.setEnergy(0.06);
   },
   onBoundary() { core.pulse(0.7); },
+  onError(err) { voiceError(err); },
   onLevel(v) {
     core.setEnergy(0.12 + v * 0.88);
     spec.setEnergy(v);
@@ -82,6 +83,25 @@ function toast(msg, ms) {
   el.toast.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.toast.classList.remove('show'), ms || 2600);
+}
+
+/* ---------------- 음성 엔진 경고 (v1.1.6) ---------------- */
+const voicedErrors = new Set();
+let voiceBlockedNoticed = false;
+function voiceError(err) {
+  const er = String(err || '');
+  if (!er || /interrupt|cancel|abort/i.test(er)) return;
+  if (/not-allowed/i.test(er)) {
+    if (voiceBlockedNoticed) return;
+    voiceBlockedNoticed = true;
+    toast('음성 엔진이 잠겨 있습니다 — 화면을 한 번 누른 뒤 다시 보내 주세요', 4200);
+    logLine('AUD', 'voice blocked · waiting for user gesture', 'warn');
+    return;
+  }
+  // 같은 오류가 반복돼도 로그는 한 번만 (음성은 이미 번역문으로 폴백된다)
+  if (voicedErrors.has(er)) return;
+  voicedErrors.add(er);
+  logLine('AUD', `voice error · ${er}`, 'warn');
 }
 
 /* ---------------- HUD 자막 ---------------- */
@@ -313,7 +333,10 @@ function playVoice(key, opts) {
         pendingVoice = () => playVoice(key, o);
       } else {
         const text = isMovie() ? CLIP_EN[key] : CLIP_KO[key].replace('Sir', '써');
-        if (text) voice.speak(text, { lang: isMovie() ? 'en-GB' : 'ko-KR' });
+        if (text) voice.speak(text, {
+          lang: isMovie() ? 'en-GB' : 'ko-KR',
+          fallbackText: CLIP_KO[key].replace('Sir', '써'),
+        });
       }
     }
     if (o.onend) o.onend(ok);
@@ -327,14 +350,18 @@ function ackVoice() {
 }
 
 /* ---------------- 말하기 ---------------- */
-function speak(text, lang) {
+function speak(text, lang, fallbackText) {
   if (!S.tts || !voice.supported || !text) return;
   // 재생 중인 음성 팩이 있으면 끝날 때까지(최대 2.6초) 기다렸다가 답한다
   const wait = Math.min(audio.clipRemaining || 0, 2600);
   setTimeout(() => {
     audio.stopClip();
     audio.sfx('chime');
-    setTimeout(() => voice.speak(text, { lang: lang || 'ko-KR' }), 120);
+    // v1.1.6: 기기에 영어 음성이 없거나 엔진이 거절하면 한국어 번역문으로 읽는다
+    setTimeout(() => voice.speak(text, {
+      lang: lang || 'ko-KR',
+      fallbackText: fallbackText || '',
+    }), 120);
   }, wait + 60);
 }
 function stopSpeaking() {
@@ -352,14 +379,17 @@ async function send(text) {
   busy = true;
   el.input.value = '';
   addMsg('user', q);
-  ackVoice();
+  // v1.1.6: '말씀대로 하겠습니다' 확인 멘트 대신 짧은 전송음만 — 자막·음성 혼선 제거
+  // (모드 전환·진단 같은 명시적 명령에서만 시그니처 MP3 를 그대로 쓴다)
+  try { voice.unlock(); } catch (e) {}
+  audio.unlock();
+  audio.sfx('scan');
   stateName = 'PROCESSING';
   setState('PROCESSING', 'NEURAL LINK · GEMINI UPLINK');
   core.setSpin(0.72);
   core.setEnergy(0.35);
   spec.setEnergy(0.42);
   el.voxState.textContent = 'TX';
-  audio.sfx('click');
   const typing = addTyping();
   const t0 = performance.now();
   // 대기 시간을 HUD에 그대로 보여준다(체감 지연을 숨기지 않는다)
@@ -397,8 +427,8 @@ async function send(text) {
     }
     core.setSpin(S.mode === 'overdrive' ? 1 : 0.3);
     setState('STANDBY', `LAST REPLY ${(ms / 1000).toFixed(2)}s`);
-    if (enLine) speak(enLine, 'en-GB');       // 영화 원작 모드: 영어 음성
-    else speak(res.text, 'ko-KR');            // 한국어 더빙: 발음 교정 음성
+    if (enLine) speak(enLine, 'en-GB', res.text);   // 영화 원작 모드: 영어 음성 (없으면 한국어 번역문)
+    else speak(res.text, 'ko-KR');                  // 한국어 더빙: 발음 교정 음성
   }
   setTimeout(() => {
     if (!busy && !voice.speaking) {
@@ -429,24 +459,24 @@ function setMode(m) {
   spec.setAlert(alert);
   core.setSpin(baseSpin());
   if (m === 'overdrive') {
-    el.brandSub.textContent = '// OVERDRIVE ENGAGED';
+    el.brandSub.textContent = 'OVERDRIVE ENGAGED';
     setState('OVERDRIVE', 'CORE OUTPUT 114% · THERMAL MARGIN');
     logLine('ALR', 'overdrive engaged by command', 'hot');
     audio.sfx('alert');
     playVoice('overdrive');
     toast('오버드라이브 — 코어가 앰버 채널로 전환됩니다', 2600);
   } else if (m === 'hudonly') {
-    el.brandSub.textContent = '// HUD ONLY';
+    el.brandSub.textContent = 'HUD ONLY';
     setState('HUD ONLY', 'PASSIVE OBSERVATION');
     logLine('SYS', 'hud only · interface collapsed');
     stopListening();
     toast('HUD ONLY — 화면을 누르면 돌아옵니다', 2600);
   } else if (m === 'voice') {
-    el.brandSub.textContent = '// VOICE CHANNEL';
+    el.brandSub.textContent = 'VOICE CHANNEL';
     setState('LISTENING', 'VOICE CHANNEL OPEN');
     startListening();
   } else {
-    el.brandSub.textContent = '// SYSTEM ONLINE';
+    el.brandSub.textContent = 'SYSTEM ONLINE';
     setIdle();
     audio.sfx('chimeDown');
     if (prev === 'overdrive') playVoice('standby');
@@ -556,7 +586,7 @@ function stopListening() {
   el.voxState.textContent = 'IDLE';
   if (S.mode === 'voice') {
     setState('STANDBY', 'VOICE CHANNEL CLOSED');
-    if (el.brandSub) el.brandSub.textContent = '// SYSTEM ONLINE';
+    if (el.brandSub) el.brandSub.textContent = 'SYSTEM ONLINE';
     S.mode = 'analysis';
     $$('.mode').forEach((b) => b.classList.toggle('is-active', b.dataset.mode === 'analysis'));
   }
@@ -575,9 +605,9 @@ function submitInput() {
   if (!q) { el.input.focus(); return; }
   send(q);
 }
-$('#btn-send').addEventListener('click', () => { audio.unlock(); submitInput(); });
+$('#btn-send').addEventListener('click', () => { audio.unlock(); voice.unlock(); submitInput(); });
 el.input.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') { e.preventDefault(); audio.unlock(); submitInput(); }
+  if (e.key === 'Enter') { e.preventDefault(); audio.unlock(); voice.unlock(); submitInput(); }
   else if (e.key.length === 1) audio.sfx('type');
 });
 el.input.addEventListener('focus', () => audio.unlock());
@@ -600,6 +630,7 @@ function runDiagnostic() {
 
 $$('.chip').forEach((c) => c.addEventListener('click', () => {
   audio.unlock();
+  voice.unlock();
   audio.sfx('click');
   const cmd = c.dataset.cmd;
   if (cmd === '오버드라이브') { setMode(S.mode === 'overdrive' ? 'analysis' : 'overdrive'); return; }
@@ -744,7 +775,9 @@ $('#btn-voice-test').addEventListener('click', () => {
     playVoice('welcome').then(() => {
       setTimeout(() => {
         if (!voice.supported) return;
-        if (isMovie()) voice.speak('Testing voice channel, sir. All parameters nominal.', { lang: 'en-GB' });
+        if (isMovie()) voice.speak('Testing voice channel, sir. All parameters nominal.', {
+          lang: 'en-GB', fallbackText: '음성 채널을 점검합니다, 써. 모든 계수가 정상입니다.',
+        });
         else voice.speak('음성 채널을 점검합니다, 써. 모든 계수가 정상입니다.', { lang: 'ko-KR' });
       }, 380);
     });
@@ -910,7 +943,7 @@ const SEED = [
   ['AI02', 'NOVA online · spectrum armed'],
   ['SEC', 'biometric vault sealed'],
   ['AUD', 'voice signature loaded · bettany-92'],
-  ['SYS', 'console bootstrap · v1.1.5'],
+  ['SYS', 'console bootstrap · v1.1.6'],
   ['NET', 'uplink established · gemini relay'],
 ];
 SEED.forEach((x, i) => logLine(x[0], x[1], null, (SEED.length - i) * 6));
@@ -922,6 +955,8 @@ function firstGesture() {
   if (unlocked) return;
   unlocked = true;
   try { ai.warm && ai.warm(); } catch (e) {}
+  // v1.1.6: 안드로이드 크롬은 사용자 제스처 밖에서 부른 TTS 를 막는다 — 여기서 엔진을 열어 둔다
+  try { voice.unlock(); } catch (e) {}
   if (audio.unlock()) {
     audio.sfx('click');
     audio.prefetchClips(CLIP_NAMES.concat(CLIP_NAMES.map((n) => n + '-ko')));

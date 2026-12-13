@@ -81,7 +81,7 @@ function scoreVoice(v, profile) {
   return s;
 }
 
-export function createVoice({ onStart, onEnd, onBoundary, onLevel } = {}) {
+export function createVoice({ onStart, onEnd, onBoundary, onLevel, onError } = {}) {
   const synth = window.speechSynthesis;
   const supported = !!synth;
   let voices = [];
@@ -94,6 +94,9 @@ export function createVoice({ onStart, onEnd, onBoundary, onLevel } = {}) {
   let queue = [];
   let levelTimer = null;
   let fallbackTimer = null;
+  let guardTimer = null;      // cancel() 뒤 paused 로 굳는 크롬 버그 감시
+  let lastError = '';         // 마지막 발화 오류(진단용)
+  let unlocked = false;       // 사용자 제스처 안에서 엔진을 깨웠는지
 
   function loadVoices() {
     if (!synth) return;
@@ -153,7 +156,9 @@ export function createVoice({ onStart, onEnd, onBoundary, onLevel } = {}) {
     }
     const pre = l.slice(0, 2);
     const pool = voices.filter((v) => normLang(v.lang).startsWith(pre));
-    if (!pool.length) return pickVoice();
+    // 그 언어 음성이 없으면 다른 언어 음성을 억지로 붙이지 않는다 —
+    // 엔진이 u.lang 대로 고르게 두고, 실패하면 번역문 폴백으로 넘어간다.
+    if (!pool.length) return null;
     return pool.sort((a, b) => scoreFor(a, lang) - scoreFor(b, lang))[pool.length - 1];
   }
 
@@ -209,7 +214,34 @@ export function createVoice({ onStart, onEnd, onBoundary, onLevel } = {}) {
     if (onBoundary) onBoundary();
   }
 
-  function speakChunks(parts, myToken, opts) {
+  /* ============================================================
+     안드로이드 크롬 비동기 발화 대책 (v1.1.6)
+     · unlock()  — 사용자 제스처 안에서 무음 발화로 엔진을 깨운다
+     · resume()  — cancel() 뒤 paused 로 굳는 크롬 버그 해제
+     · kick      — onstart 가 오지 않고 엔진이 놀면 1회 재발화
+     · fallback  — 영어 음성이 없거나 onerror(언어 없음)면 한국어 번역문으로
+     ============================================================ */
+  function voiceAvailable(lang) {
+    if (!voices.length) loadVoices();
+    if (!voices.length) return true;        // 목록을 아직 못 받음 — 판단 보류
+    const pre = normLang(lang).slice(0, 2);
+    if (!pre) return true;
+    return voices.some((v) => normLang(v.lang).startsWith(pre));
+  }
+
+  function startGuard() {
+    stopGuard();
+    guardTimer = setInterval(() => {
+      if (!synth || !speaking) return;
+      try { if (synth.paused) synth.resume(); } catch (e) {}
+    }, 800);
+  }
+  function stopGuard() {
+    if (guardTimer) clearInterval(guardTimer);
+    guardTimer = null;
+  }
+
+  function speakChunks(parts, myToken, opts, state) {
     if (myToken !== token) return;
     if (!parts.length) { finish(); return; }
     const text = parts.shift();
@@ -224,30 +256,98 @@ export function createVoice({ onStart, onEnd, onBoundary, onLevel } = {}) {
     u.volume = 1;
 
     let advanced = false;
+    let started = false;
+    let kick = null;
     const next = () => {
       if (advanced) return;
       advanced = true;
+      clearTimeout(kick);
       if (myToken !== token) return;
-      speakChunks(parts, myToken, opts);
+      speakChunks(parts, myToken, opts, state);
     };
 
-    u.onstart = () => { if (onStart) onStart(text); };
+    /* 언어·음성이 없어 엔진이 거절하면 한국어 번역문으로 한 번 다시 읽는다 */
+    const toFallback = () => {
+      if (!state || !state.fallback || advanced) return false;
+      const fb = state.fallback;
+      state.fallback = '';
+      advanced = true;
+      clearTimeout(kick);
+      startSpeech(fb, { lang: 'ko-KR', fallbackText: '' }, 2);
+      return true;
+    };
+
+    u.onstart = () => {
+      started = true;
+      clearTimeout(kick);
+      if (onStart) onStart(text);
+    };
     u.onboundary = (e) => {
       if (e && e.name && e.name !== 'word' && e.name !== 'sentence') return;
       burst();
     };
     u.onend = next;
-    u.onerror = next;
-    // onend가 오지 않는 브라우저 대비
+    u.onerror = (e) => {
+      const er = String((e && e.error) || 'unknown');
+      lastError = er;
+      // 사용자가 취소했거나 다음 발화로 교체된 경우는 오류가 아니다
+      if (/interrupt|cancel|abort/i.test(er)) { next(); return; }
+      if (onError) onError(er, lang);
+      if (!isKoLang(lang) && /lang|voice|synthe/i.test(er) && toFallback()) return;
+      next();
+    };
+
+    // onend 가 오지 않는 브라우저 대비
     const est = Math.max(1200, text.length * 145 / Math.max(0.7, rate));
     fallbackTimer = setTimeout(next, est + 2500);
 
-    try { synth.speak(u); } catch (e) { next(); }
+    // 발화가 아예 시작되지 않고 엔진이 놀고 있으면 1회 다시 건다 (안드로이드 크롬 무음 대책)
+    kick = setTimeout(() => {
+      if (myToken !== token || started || advanced) return;
+      try { if (synth.paused) synth.resume(); } catch (e) {}
+      if (synth.speaking || synth.pending) return;
+      if (state && state.kicked) return;
+      if (state) state.kicked = true;
+      try { synth.speak(u); } catch (e) { next(); }
+    }, 1400);
+
+    try {
+      if (synth.paused) synth.resume();      // cancel 직후 paused 로 굳는 크롬 버그
+      synth.speak(u);
+    } catch (e) { next(); }
+  }
+
+  function startSpeech(rawText, opts, attempt) {
+    const o = opts || {};
+    const p = PROFILE[profile] || PROFILE.ko;
+    let lang = (o.lang && String(o.lang)) || p.lang || 'ko-KR';
+    let body = String(rawText || '');
+    let fallbackText = String(o.fallbackText || '');
+    // 기기에 요청 언어 음성이 아예 없으면 처음부터 번역문으로 읽는다
+    if (!isKoLang(lang) && fallbackText && attempt === 1 && !voiceAvailable(lang)) {
+      body = fallbackText;
+      fallbackText = '';
+      lang = 'ko-KR';
+    }
+    let t = clean(body);
+    if (isKoLang(lang)) t = normalizeKo(t);
+    if (!t) { if (onEnd) onEnd(); return false; }
+    try { synth.cancel(); } catch (e) {}
+    token++;
+    const my = token;
+    speaking = true;
+    startGuard();
+    runLevel();
+    const state = { fallback: isKoLang(lang) ? '' : fallbackText, kicked: false };
+    try { if (synth.paused) synth.resume(); } catch (e) {}
+    speakChunks(chunk(t, 160), my, Object.assign({}, o, { lang }), state);
+    return true;
   }
 
   function finish() {
     speaking = false;
     stopLevel();
+    stopGuard();
     if (fallbackTimer) clearTimeout(fallbackTimer);
     fallbackTimer = null;
     if (onEnd) onEnd();
@@ -265,28 +365,36 @@ export function createVoice({ onStart, onEnd, onBoundary, onLevel } = {}) {
     setPitch(v) { pitch = Math.max(0.5, Math.min(1.6, v)); },
     setRate(v) { rate = Math.max(0.5, Math.min(1.6, v)); },
     currentVoice() { const v = pickVoice(); return v ? v.name : ''; },
+    voiceAvailable,
+    get unlocked() { return unlocked; },
+    get lastError() { return lastError; },
+
+    /* 첫 사용자 제스처에서 한 번 호출 — 안드로이드 크롬은 제스처 밖의 TTS 를 막는다 */
+    unlock() {
+      if (!synth) return false;
+      try {
+        if (synth.paused) synth.resume();
+        const u = new SpeechSynthesisUtterance(' ');
+        u.volume = 0;
+        u.rate = 10;
+        u.lang = 'ko-KR';
+        u.onend = () => {};
+        u.onerror = () => {};
+        synth.speak(u);
+        unlocked = true;
+        return true;
+      } catch (e) { return false; }
+    },
 
     speak(text, opts) {
       if (!supported) { if (onEnd) onEnd(); return false; }
-      const o = opts || {};
-      const p = PROFILE[profile] || PROFILE.ko;
-      const lang = o.lang || (pickVoice() && pickVoice().lang) || p.lang || 'ko-KR';
-      // 한국어로 읽을 때만 발음 교정(영어 문장은 그대로 읽힌다)
-      let t = clean(text);
-      if (isKoLang(lang)) t = normalizeKo(t);
-      if (!t) { if (onEnd) onEnd(); return false; }
-      this.cancel(true);
-      token++;
-      const my = token;
-      speaking = true;
-      runLevel();
-      speakChunks(chunk(t, 160), my, Object.assign({}, o, { lang }));
-      return true;
+      return startSpeech(text, opts || {}, 1);
     },
 
     cancel(quiet) {
       token++;
       queue = [];
+      stopGuard();
       if (fallbackTimer) clearTimeout(fallbackTimer);
       fallbackTimer = null;
       try { if (synth) synth.cancel(); } catch (e) {}

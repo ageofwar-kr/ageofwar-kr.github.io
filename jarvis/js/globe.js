@@ -100,10 +100,56 @@ export function createGlobe(canvas) {
   }
   const gridGeo = new THREE.BufferGeometry().setFromPoints(gridPts);
   const gridMat = new THREE.LineBasicMaterial({
-    color: 0x3fc9f5, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false,
+    color: 0x3fc9f5, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false,
   });
   const grid = new THREE.LineSegments(gridGeo, gridMat);
   spin.add(grid);
+
+  /* --- 적도 · 본초자오선 강조 (레퍼런스의 선명한 홀로그램 격자) --- */
+  const eqPts = [], pmPts = [];
+  for (let s = 0; s < 96; s++) {
+    const a0 = (s / 96) * Math.PI * 2, a1 = ((s + 1) / 96) * Math.PI * 2;
+    eqPts.push(new THREE.Vector3(Math.cos(a0), 0, Math.sin(a0)), new THREE.Vector3(Math.cos(a1), 0, Math.sin(a1)));
+  }
+  for (let s = 0; s < 48; s++) {
+    const l0 = -90 + (s / 48) * 180, l1 = -90 + ((s + 1) / 48) * 180;
+    pmPts.push(llToVec(l0, 0, 1.002), llToVec(l1, 0, 1.002));
+  }
+  const eqMat = new THREE.LineBasicMaterial({ color: 0x8ff2ff, transparent: true, opacity: 0.34, blending: THREE.AdditiveBlending, depthWrite: false });
+  spin.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(eqPts), eqMat));
+  spin.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pmPts), eqMat.clone()));
+
+  /* --- 대륙 점 군집 — 홀로그램 지구본의 육지 --- */
+  const LAND = [
+    [25, 70, -168, -52], [8, 25, -105, -78], [-55, 12, -81, -35],
+    [36, 71, -10, 40], [-35, 37, -18, 51], [12, 55, 40, 140],
+    [8, 35, 68, 90], [-10, 20, 95, 140], [-39, -11, 113, 154],
+    [60, 83, -55, -20], [30, 45, 129, 146], [5, 22, -92, -60],
+  ];
+  {
+    const N = 3200;
+    const arr = new Float32Array(N * 3);
+    const col = new Float32Array(N * 3);
+    for (let i = 0; i < N; i++) {
+      const bx = LAND[i % LAND.length];
+      // 가운데로 몰리는 분포 — 네모난 대륙이 아니라 덩어리로 보이게
+      const rl = (Math.random() + Math.random()) / 2;
+      const rn = (Math.random() + Math.random()) / 2;
+      const lat = bx[0] + rl * (bx[1] - bx[0]);
+      const lon = bx[2] + rn * (bx[3] - bx[2]);
+      const v = llToVec(lat, lon, 1.004 + Math.random() * 0.005);
+      arr[i * 3] = v.x; arr[i * 3 + 1] = v.y; arr[i * 3 + 2] = v.z;
+      const b = 0.45 + Math.random() * 0.55;
+      col[i * 3] = 0.52 * b; col[i * 3 + 1] = 0.94 * b; col[i * 3 + 2] = 1.0 * b;
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    spin.add(new THREE.Points(g, new THREE.PointsMaterial({
+      size: 0.009, map: glowTexture(), vertexColors: true, transparent: true, opacity: 0.85,
+      blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true,
+    })));
+  }
 
   /* --- 점 구름 (표면 질감) --- */
   {
@@ -365,6 +411,57 @@ export function createGlobe(canvas) {
   atm.scale.setScalar(2.75);
   world.add(atm);
 
+  /* 대기 프레넬 림 — 구체 윤곽을 따라 도는 입체 발광 */
+  const atmRim = new THREE.Mesh(
+    new THREE.SphereGeometry(1.035, 64, 48),
+    new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.FrontSide,
+      uniforms: { uAlert: { value: 0 } },
+      vertexShader: `
+        varying vec3 vN; varying vec3 vV;
+        void main(){
+          vN = normalize(normalMatrix * normal);
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          vV = normalize(-mv.xyz);
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: `
+        varying vec3 vN; varying vec3 vV; uniform float uAlert;
+        void main(){
+          float f = abs(dot(normalize(vN), normalize(vV)));
+          float rim = pow(1.0 - f, 3.0);
+          vec3 c = mix(vec3(0.28, 0.86, 1.0), vec3(1.0, 0.66, 0.2), uAlert);
+          gl_FragColor = vec4(c, rim * 0.5);
+        }`,
+    })
+  );
+  world.add(atmRim);
+
+  /* 지상 비콘 — 도시에서 퍼져 나가는 동심원 펄스 */
+  const beaconTex = (() => {
+    const s = 128, cv = document.createElement('canvas');
+    cv.width = cv.height = s;
+    const g = cv.getContext('2d');
+    g.strokeStyle = 'rgba(210,252,255,.95)';
+    g.lineWidth = 7;
+    g.shadowColor = 'rgba(80,230,255,.9)';
+    g.shadowBlur = 10;
+    g.beginPath(); g.arc(s / 2, s / 2, s * 0.36, 0, Math.PI * 2); g.stroke();
+    const t = new THREE.CanvasTexture(cv);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  })();
+  const beacons = [];
+  [0, 2, 4, 5, 7, 11].forEach((ci, k) => {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: beaconTex, color: 0xd8fbff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0,
+    }));
+    sp.position.copy(llToVec(CITIES[ci].lat, CITIES[ci].lon, 1.012));
+    sp.scale.setScalar(0.05);
+    spin.add(sp);
+    beacons.push({ sp, phase: k * 0.31 });
+  });
+
   let alert = 0, alertTarget = 0;
   function resize() {
     const rect = canvas.getBoundingClientRect();
@@ -414,6 +511,13 @@ export function createGlobe(canvas) {
       n.material.color.setRGB(0.78 + alert * 0.22, 0.97 - alert * 0.15, 1 - alert * 0.6);
     });
     atm.material.opacity = 0.85 + 0.15 * Math.sin(t * 0.8);
+    atmRim.material.uniforms.uAlert.value = alert;
+    beacons.forEach((b) => {
+      const u = (t * 0.4 + b.phase) % 1;
+      b.sp.scale.setScalar(0.05 + u * 0.16);
+      b.sp.material.opacity = (1 - u) * 0.55;
+      b.sp.material.color.setRGB(0.8 + alert * 0.2, 0.98 - alert * 0.2, 1 - alert * 0.65);
+    });
 
     renderer.render(scene, camera);
   }
