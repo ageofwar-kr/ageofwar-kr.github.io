@@ -35,18 +35,57 @@ export function warmProxy() {
   try { fetch(PROXY, { cache: 'no-store', mode: 'cors' }).catch(() => {}); } catch (e) {}
 }
 
+/* 중계 서버(Kimchi.gs)가 ctx를 400자로 자르므로 380자 안쪽으로 압축해 쓴다(잘리면 지침 뒷부분이 사라진다).
+   v1.1.4: 번역 지침 강화 — 영어는 영국 신사 톤 1~2문장, 한국어는 아이언맨 영화 자막 같은 격식체 의역,
+   "슨상님"·"좋은 오후" 같은 직역 금지, 호칭(Sir 등)은 원어 그대로 유지. */
+const CTX_MAX = 380;
+
 function buildCtx(nick, mode, bilingual) {
   const who = nick || 'Sir';
-  const modeName = mode === 'overdrive' ? 'OVERDRIVE 경보 모드' : mode === 'voice' ? '음성 대화 모드' : '분석 모드';
-  let s = `화면은 자비스(J.A.R.V.I.S.) 3D 홀로그램 콘솔 v1.1이다. 사용자를 "${who}"라고 부른다. `
-    + `아이언맨 자비스처럼 차분하고 위트 있게, 핵심부터 1~3문장으로 보고하듯 답한다. 이모지·이모티콘은 쓰지 않는다. `
-    + `"김치"라는 이름은 절대 쓰지 않는다. 일정·할 일 연동은 되어 있지 않으니 안다고 말하지 않는다. `
-    + `지금은 ${nowText()} (한국 시간), ${modeName}. `;
+  const modeName = mode === 'overdrive' ? '오버드라이브' : mode === 'voice' ? '음성' : '분석';
+  let s = `자비스(JARVIS) 3D 홀로그램 콘솔. 사용자를 "${who}"로 부른다. `
+    + `아이언맨 자비스처럼 차분하고 위트 있게 핵심부터 1~3문장, 이모지 금지. `
+    + `"김치"라는 이름·연동되지 않은 일정·날씨를 아는 척 금지. `
+    + `지금 ${nowText()}(한국·${modeName}). `;
   if (bilingual) {
-    s += `답변 형식: 먼저 영국식 영어로 자비스처럼 1~2문장. 그 뒤 " || " 를 쓰고 같은 내용의 정확한 한국어 번역을 쓴다. 다른 말은 덧붙이지 않는다.`;
-    return s.slice(0, 900);
+    s += `형식: 영국식 영어 1~2문장 + " || " + 한국어. `
+      + `한국어는 영화 아이언맨 자막처럼 자연스러운 격식체 의역. `
+      + `직역·"좋은 오후"·"좋은 하루 되세요"·"슨상님"·"선생님" 금지. 인사는 "안녕하십니까". `
+      + `호칭 "${who}"는 번역·변형 없이 그대로.`;
+    return s.slice(0, CTX_MAX);
   }
-  return s.slice(0, 480);
+  return s.slice(0, CTX_MAX);
+}
+
+/* 모델이 가끔 내는 직역·음역·오탈자를 한국어 쪽에서만 최소한으로 되돌린다(내용은 건드리지 않는다).
+   v1.1.4 실측 사례: "안녕하십니까, 서."(Sir 음역), "안안녕하십니까", "좋은 오후입니다, Sir." */
+function polishKo(ko, who, en) {
+  let s = String(ko || '');
+  const latinWho = /^[\x20-\x7E]+$/.test(who);   // Sir·Jarvis처럼 영문 호칭일 때만 아래 음역 규칙을 쓴다
+  const enHasWho = !!en && en.indexOf(who) >= 0;   // 영어 원문이 호칭으로 불렀는지
+  s = s.replace(/안안녕|안녕안녕/g, '안녕');                     // 중복 음절
+  // "좋은 오후입니다"·"오후 슨상님" 같은 직역 인사 → 영화 자막 인사
+  s = s.replace(/^좋은\s*오후(?:입니다|이네요|예요|입니다만)?[,.]?\s*/, '안녕하십니까, ');
+  s = s.replace(/^오후(?:입니다|이네요|예요)[,.]?\s*/, '안녕하십니까, ');
+  s = s.replace(/^오후\s*슨상님[,.]?\s*/, '안녕하십니까, ');
+  s = s.replace(/슨상님|주인님/g, who);                          // "오후 슨상님" 같은 직역 호칭
+  if (latinWho && enHasWho) {
+    // 호칭을 한국어로 바꿔 부른 경우(선생님)와 한글로 음역한 경우(서·써)를 원어로 되돌린다
+    s = s.replace(/(^|,\s*)선생님(?=[,.!?\s]|$)/g, (m, pre) => `${pre}${who}`);
+    s = s.replace(/(^|,\s*)(서|써)(?=[.,!?]|\s|$)/g, (m, pre) => `${pre}${who}`);
+    // 영어 원문에 호칭이 있는데 한국어에 아예 빠졌으면 영화 자막처럼 첫 문장에 붙여 준다
+    if (s.indexOf(who) < 0) s = attachVocative(s, who);
+  }
+  return s.trim();
+}
+
+function attachVocative(s, who) {
+  const t = String(s || '').trim();
+  const i = t.search(/[.!?](\s|$)/);
+  if (i < 0) return `${t}, ${who}`;
+  const head = t.slice(0, i).replace(/[.!?]+$/, '');
+  const tail = t.slice(i + 1).trim();
+  return `${head}, ${who}.${tail ? ' ' + tail : ''}`;
 }
 
 /* ---------------- 로컬 폴백 (통신 실패 시에도 콘솔은 살아 있게) ---------------- */
@@ -146,6 +185,7 @@ export function createAI() {
         if (bilingual && !/[가-힣]/.test(r)) return false;
         return true;
       };
+      const hasKo = (t) => /[가-힣]/.test(t);
       let reply = '';
       let usedModel = MODEL;
       for (const mdl of MODEL_CHAIN) {
@@ -158,9 +198,24 @@ export function createAI() {
       if (reply) {
         let ko = reply, en = '';
         if (bilingual) {
-          const parts = reply.split(/\s*\|\|\s*/);
-          if (parts.length >= 2) { en = parts[0].trim(); ko = parts.slice(1).join(' ').trim(); }
-          else if (!/[가-힣]/.test(reply)) { en = reply.trim(); ko = reply.trim(); }
+          const parts = reply.split(/\s*\|\|\s*/).map((x) => x.trim()).filter(Boolean);
+          if (parts.length >= 2) {
+            const a = parts[0], b = parts.slice(1).join(' ').trim();
+            // 간혹 영어 칸/한국어 칸이 뒤바뀌어 오므로 언어를 보고 제자리에 놓는다
+            if (hasKo(a) && !hasKo(b)) { ko = a; en = b; } else { en = a; ko = b; }
+          } else if (parts.length === 1) {
+            const one = parts[0];
+            if (hasKo(one)) {
+              // 구분자 없이 영어·한국어가 한 줄에 섞여 온 경우: 문장별로 갈라 영어는 영어 칸으로
+              const sents = one.match(/[^.!?]+[.!?]*/g) || [one];
+              const koOnly = sents.filter(hasKo).join(' ').trim();
+              const enOnly = sents.filter((x) => !hasKo(x)).join(' ').trim();
+              ko = koOnly || one; en = enOnly;
+            } else { en = one; ko = one; }
+          }
+          // 영어 칸에 한글이 섞였으면 영어 음성 낭독에는 쓰지 않는다(한국어 음성으로 읽힌다)
+          if (en && hasKo(en)) en = '';
+          ko = polishKo(ko, nick || 'Sir', en);
         }
         history.push({ r: 'u', t: q.slice(0, 160) }, { r: 'a', t: ko.slice(0, 160) });
         if (history.length > 12) history = history.slice(-12);
