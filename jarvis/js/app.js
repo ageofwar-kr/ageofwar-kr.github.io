@@ -262,6 +262,12 @@ async function send(text) {
   audio.sfx('click');
   const typing = addTyping();
   const t0 = performance.now();
+  // 대기 시간을 HUD에 그대로 보여준다(체감 지연을 숨기지 않는다)
+  const tick = setInterval(() => {
+    const el2 = (performance.now() - t0) / 1000;
+    if (el2 > 18) setState('PROCESSING', `UPLINK SLOW ${el2.toFixed(0)}s · 로컬 폴백 대기`);
+    else setState('PROCESSING', `NEURAL LINK · ${el2.toFixed(1)}s`);
+  }, 400);
 
   let res;
   try {
@@ -269,6 +275,7 @@ async function send(text) {
   } catch (e) {
     res = { text: '통신 경로가 끊겼습니다. 로컬 코어로 답하겠습니다.', source: 'local' };
   }
+  clearInterval(tick);
   typing.remove();
   busy = false;
   core.setEnergy(0.08);
