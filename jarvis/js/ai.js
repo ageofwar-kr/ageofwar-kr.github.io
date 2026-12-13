@@ -31,7 +31,7 @@ function buildCtx(nick, mode) {
   const who = nick || 'Sir';
   const modeName = mode === 'overdrive' ? 'OVERDRIVE 경보 모드' : mode === 'voice' ? '음성 대화 모드' : '분석 모드';
   let s = `화면은 자비스(J.A.R.V.I.S.) 3D 홀로그램 콘솔 v1.0이다. 사용자를 "${who}"라고 부른다. `
-    + `아이언맨 자비스처럼 차분하고 위트 있게, 핵심부터 1~3문장으로 보고하듯 답한다. `
+    + `아이언맨 자비스처럼 차분하고 위트 있게, 핵심부터 1~3문장으로 보고하듯 답한다. 이모지·이모티콘은 쓰지 않는다. `
     + `"김치"라는 이름은 절대 쓰지 않는다. 일정·할 일 연동은 되어 있지 않으니 안다고 말하지 않는다. `
     + `지금은 ${nowText()} (한국 시간), ${modeName}.`;
   return s.slice(0, 395);

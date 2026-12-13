@@ -724,7 +724,6 @@ function runBoot(silent) {
 function greet() {
   logLine('AI', 'J.A.R.V.I.S. online · awaiting command');
   const g = ai.greeting(S.nick);
-  addMsg('ai', g);
   showCaption(g);
   if (S.greet && S.tts) {
     setTimeout(() => {
