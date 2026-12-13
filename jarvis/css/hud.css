@@ -462,8 +462,8 @@ button { cursor: pointer; }
   letter-spacing: .42em; color: #f2feff; text-shadow: 0 0 30px rgba(0, 229, 255, .55);
 }
 .boot-line { margin: 0; font-family: var(--font-mono); font-size: 9.5px; letter-spacing: .22em; color: var(--accent); }
-.boot-bar { height: 22px; background: repeating-linear-gradient(to right, rgba(56,189,248,.16) 0 3px, transparent 3px 7px); margin: 16px 0 12px; position: relative; overflow: hidden; }
-.boot-bar i { display: block; height: 100%; width: 0; background: var(--accent); box-shadow: 0 0 12px var(--accent); transition: width .18s linear; opacity: .85; }
+.boot-bar { height: 18px; background: repeating-linear-gradient(to right, rgba(56,189,248,.10) 0 2px, transparent 2px 8px); margin: 16px 0 12px; position: relative; overflow: hidden; }
+.boot-bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, rgba(0,229,255,.35), #7ef0ff); box-shadow: 0 0 16px rgba(0,229,255,.8); transition: width .18s linear; }
 .boot-log { list-style: none; margin: 0; padding: 0; text-align: left; font-family: var(--font-mono); font-size: 8.5px; line-height: 1.75; color: var(--muted-2); min-height: 96px; }
 .boot-log li { opacity: 0; animation: bootLi .3s forwards; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .boot-log li b { color: var(--accent); font-weight: 400; }
