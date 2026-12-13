@@ -390,7 +390,11 @@ function planQuery(q) {
 }
 
 function openTab(url) {
-  try { return !!window.open(url, '_blank', 'noopener'); } catch (e) { return false; }
+  try {
+    const w = window.open(url, '_blank');
+    if (w) { try { w.opener = null; } catch (e) {} }
+    return !!w;
+  } catch (e) { return false; }
 }
 
 /* 답변 말풍선 아래 액션 — 구글 열기 버튼 + 출처 링크 */
