@@ -6,6 +6,7 @@
 
 const PROXY = 'https://script.google.com/macros/s/AKfycbwnHX4qyLBYiK5Eg4kK6t31n1gZ3a9995VuxufJn3moUz85wZXYZ-SZJh1IuSZtJUG8/exec';
 const MODEL = 'gemini-3.8-flash';
+const MODEL_LITE = 'gemini-3.5-flash-lite';   // 3.8 한도 초과·불량 응답 시 폴백
 const TIMEOUT = 22000;
 
 const DAYS = ['일', '월', '화', '수', '목', '금', '토'];
@@ -119,7 +120,7 @@ export function createAI() {
     async ask(text, { nick = '', mode = 'analysis', bilingual = false } = {}) {
       const q = String(text || '').trim();
       if (!q) return { text: '', source: 'none' };
-      const body = {
+      const baseBody = {
         action: 'chat',
         app: 'kimchi',
         tone: 'formal',
@@ -127,18 +128,24 @@ export function createAI() {
         nick: (nick || '').slice(0, 12),
         ctx: buildCtx(nick, mode, bilingual),
         history: history.slice(-6),
-        model: MODEL,
       };
       warmProxy();
       const my = ++seq;
+      // 1순위 3.8-flash → 응답이 비었거나 번역이 빠진 채 찰리면 3.5-flash-lite로 폴백
+      const usable = (j) => {
+        if (!j || !j.ok || !j.reply) return false;
+        const r = String(j.reply).trim();
+        if (!r) return false;
+        if (bilingual && !/[가-힣]/.test(r)) return false;
+        return true;
+      };
       let reply = '';
-      for (let attempt = 0; attempt < 2 && !reply; attempt++) {
+      let usedModel = MODEL;
+      for (const mdl of [MODEL, MODEL_LITE]) {
         try {
-          const j = await post(body);
-          if (j && j.ok && j.reply) reply = String(j.reply).trim();
-        } catch (e) {
-          if (attempt === 0) await new Promise((r) => setTimeout(r, 450));
-        }
+          const j = await post(Object.assign({}, baseBody, { model: mdl }));
+          if (usable(j)) { reply = String(j.reply).trim(); usedModel = mdl; break; }
+        } catch (e) {}
       }
       if (my !== seq) return { text: '', source: 'stale' };
       if (reply) {
@@ -150,7 +157,7 @@ export function createAI() {
         }
         history.push({ r: 'u', t: q.slice(0, 160) }, { r: 'a', t: ko.slice(0, 160) });
         if (history.length > 12) history = history.slice(-12);
-        return { text: ko, en, source: 'cloud' };
+        return { text: ko, en, source: 'cloud', model: usedModel, fallback: usedModel !== MODEL };
       }
       return { text: localReply(q, nick), source: 'local' };
     },

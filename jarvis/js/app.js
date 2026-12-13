@@ -1,14 +1,14 @@
 /* ============================================================
-   J.A.R.V.I.S. — 콘솔 컨트롤러 v1.1.1
+   J.A.R.V.I.S. — 콘솔 컨트롤러 v1.1.2
    · 실측 계기(telemetry) · 스타링크 지구본 · 오리지널 음성 팩
    ============================================================ */
-import { createCore } from './core.js?v=1.1.1';
-import { createGlobe } from './globe.js?v=1.1.1';
-import { createSpectrum } from './spectrum.js?v=1.1.1';
-import { createAudio } from './audio.js?v=1.1.1';
-import { createVoice } from './voice.js?v=1.1.1';
-import { createAI } from './ai.js?v=1.1.1';
-import { createTelemetry } from './telemetry.js?v=1.1.1';
+import { createCore } from './core.js?v=1.1.2';
+import { createGlobe } from './globe.js?v=1.1.2';
+import { createSpectrum } from './spectrum.js?v=1.1.2';
+import { createAudio } from './audio.js?v=1.1.2';
+import { createVoice } from './voice.js?v=1.1.2';
+import { createAI } from './ai.js?v=1.1.2';
+import { createTelemetry } from './telemetry.js?v=1.1.2';
 
 const $ = (s, r) => (r || document).querySelector(s);
 const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
@@ -392,7 +392,8 @@ async function send(text) {
       toast('외부 링크가 불안정해 로컬 코어가 답했습니다', 2400);
       if (S.tts) playVoice('error', { caption: '' });
     } else {
-      logLine('AI02', `reply delivered · ${(ms / 1000).toFixed(2)}s`);
+      const m = res.model ? ' · ' + String(res.model).replace('gemini-', '').replace('flash-lite', 'lite') : '';
+      logLine('AI02', `reply delivered · ${(ms / 1000).toFixed(2)}s${m}`, res.fallback ? 'warn' : null);
     }
     core.setSpin(S.mode === 'overdrive' ? 1 : 0.3);
     setState('STANDBY', `LAST REPLY ${(ms / 1000).toFixed(2)}s`);
@@ -909,7 +910,7 @@ const SEED = [
   ['AI02', 'NOVA online · spectrum armed'],
   ['SEC', 'biometric vault sealed'],
   ['AUD', 'voice signature loaded · bettany-92'],
-  ['SYS', 'console bootstrap · v1.1.1'],
+  ['SYS', 'console bootstrap · v1.1.2'],
   ['NET', 'uplink established · gemini relay'],
 ];
 SEED.forEach((x, i) => logLine(x[0], x[1], null, (SEED.length - i) * 6));
