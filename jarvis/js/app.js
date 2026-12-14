@@ -1,17 +1,19 @@
 /* ============================================================
-   J.A.R.V.I.S. — 콘솔 컨트롤러 v1.2.2
+   J.A.R.V.I.S. — 콘솔 컨트롤러 v1.3
    · 실측 계기(telemetry) · 베로니카·이디스 궤도 위성 지구본 · 오리지널 음성 팩
    · v1.2 실시간 조회: 날씨(Open-Meteo 직접) · 검색(중계 서버) · 구글 검색창 열기
    · v1.2.2: 날씨 의도 우선(구글 접두사보다 먼저) · 위성 고증(VERONICA / E.D.I.T.H.)
+   · v1.3: OVERDRIVE = 자동 실시간 검색 + 정밀 분석 — 검색어를 말하지 않아도 정보 질문이면
+     중계 서버 뉴스·백과 조회를 스스로 걸고, 답은 3~5문장 정밀 분석으로 내온다.
    ============================================================ */
-import { createCore } from './core.js?v=1.2.2';
-import { createGlobe } from './globe.js?v=1.2.2';
-import { createSpectrum } from './spectrum.js?v=1.2.2';
-import { createAudio } from './audio.js?v=1.2.2';
-import { createVoice } from './voice.js?v=1.2.2';
-import { createAI } from './ai.js?v=1.2.2';
-import { createTelemetry } from './telemetry.js?v=1.2.2';
-import { parseWeather, parseGoogle, parseSearchBox, wantsSearch, googleUrl, fetchWeather, weatherSentence, cleanQuery } from './lookup.js?v=1.2.2';
+import { createCore } from './core.js?v=1.3';
+import { createGlobe } from './globe.js?v=1.3';
+import { createSpectrum } from './spectrum.js?v=1.3';
+import { createAudio } from './audio.js?v=1.3';
+import { createVoice } from './voice.js?v=1.3';
+import { createAI } from './ai.js?v=1.3';
+import { createTelemetry } from './telemetry.js?v=1.3';
+import { parseWeather, parseGoogle, parseSearchBox, wantsSearch, googleUrl, fetchWeather, weatherSentence, cleanQuery, searchKeywords } from './lookup.js?v=1.3';
 
 const $ = (s, r) => (r || document).querySelector(s);
 const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
@@ -132,7 +134,7 @@ function clearCaption() {
 
 /* ---------------- 상태 표시 ---------------- */
 function idleState() {
-  if (S.mode === 'overdrive') return ['OVERDRIVE', 'CORE OUTPUT 114% · THERMAL MARGIN'];
+  if (S.mode === 'overdrive') return ['OVERDRIVE', 'CORE OUTPUT 114% · DEEP SEARCH & ANALYSIS'];
   if (S.mode === 'hudonly') return ['HUD ONLY', 'PASSIVE OBSERVATION'];
   return ['STANDBY', 'CORE OUTPUT 98.7%'];
 }
@@ -380,8 +382,10 @@ let busy = false;
    날씨가 최우선이다: '구글에서 부산날씨 알려줘'처럼 검색 접두사가 붙어도
    위키 인구가 아니라 Open-Meteo 실측 기상으로 직행한다(창 열기 요청은 open으로 유지).
    '구글 열어줘' 같은 명시적 명령은 send() 맨 앞(사용자 제스처가 살아 있는 동기 구간)에서
-   곧바로 window.open 해야 모바일 크롬 팝업 차단을 피한다. */
-function planQuery(q) {
+   곧바로 window.open 해야 모바일 크롬 팝업 차단을 피한다.
+   v1.3 — mode 인자: 'overdrive' 이면 명시적 검색어가 없어도 deepSearchable() 판정을 거쳐
+   자동 검색(kind:'search', auto:true)으로 보낸다. 날씨 판정은 모드와 무관하게 여전히 최우선. */
+function planQuery(q, mode) {
   const w = parseWeather(q);
   if (w) {
     const box = parseSearchBox(q);
@@ -397,6 +401,8 @@ function planQuery(q) {
   const g = parseGoogle(q);
   if (g) return { kind: 'google', query: g.query, open: g.open };
   if (wantsSearch(q)) return { kind: 'search', query: q };
+  /* v1.3: 오버드라이브는 검색어를 말하지 않은 정보·지식 질문도 자동 정밀 검색 */
+  if (mode === 'overdrive' && wantsSearch(q, 'overdrive')) return { kind: 'search', query: q, auto: true };
   return { kind: 'chat', query: q };
 }
 
@@ -471,7 +477,7 @@ async function send(text) {
   if (busy) { toast('응답을 생성하는 중입니다, ' + who() + '.'); return; }
 
   /* v1.2.2: 판단과 '구글 열기'는 제스처 안에서 동기로 끝낸다(팝업 차단 회피) */
-  const plan = planQuery(q);
+  const plan = planQuery(q, S.mode);
   let opened = false;
   if (plan.open && (plan.kind === 'google' || plan.kind === 'weather')) opened = openTab(googleUrl(plan.query));
 
@@ -486,9 +492,11 @@ async function send(text) {
   stateName = 'PROCESSING';
   const sub = plan.kind === 'google' ? 'GOOGLE QUERY LINK'
     : plan.kind === 'weather' ? 'WEATHER UPLINK · OPEN-METEO'
-    : plan.kind === 'search' ? 'LIVE SEARCH · NEWS + WIKI'
+    : plan.kind === 'search' ? (plan.auto ? 'DEEP SEARCH · NEWS + WIKI · AUTO' : 'LIVE SEARCH · NEWS + WIKI')
     : 'NEURAL LINK · GEMINI UPLINK';
   setState('PROCESSING', sub);
+  /* v1.3: 오버드라이브가 스스로 건 검색은 로그에 남긴다 — 기능이 켜져 있음이 보이도록 */
+  if (plan.auto) logLine('NET', `auto deep search · ${String(plan.query).slice(0, 24)}`, 'hot');
   if (opened) { logLine('NET', 'google search opened in new tab'); toast('새 탭에서 구글 검색을 열었습니다', 2600); }
   core.setSpin(0.72);
   core.setEnergy(0.35);
@@ -547,9 +555,12 @@ async function send(text) {
     if (!res) {
       const needSearch = plan.kind === 'search' || plan.kind === 'google'
         || (plan.kind === 'weather' && plan.wantGoogle);
+      /* v1.3: 실시간 검색에는 회화체 꼬리를 걷어낸 검색어를 넘긴다 —
+         "엔비디아 최근 동향 어때" → "엔비디아 동향" (뉴스 0건 → 2건, 실측) */
+      const sq = plan.kind === 'search' ? (searchKeywords(plan.query) || plan.query) : plan.query;
       res = await ai.ask(q, {
         nick: S.nick, mode: S.mode, bilingual: isMovie(),
-        search: needSearch, searchQuery: plan.query,
+        search: needSearch, searchQuery: sq,
       });
     }
   } catch (e) {
@@ -619,11 +630,12 @@ function setMode(m) {
   core.setSpin(baseSpin());
   if (m === 'overdrive') {
     el.brandSub.textContent = 'OVERDRIVE ENGAGED';
-    setState('OVERDRIVE', 'CORE OUTPUT 114% · THERMAL MARGIN');
+    setState('OVERDRIVE', 'CORE OUTPUT 114% · DEEP SEARCH & ANALYSIS');
     logLine('ALR', 'overdrive engaged by command', 'hot');
+    logLine('ALR', 'overdrive armed · auto-search & deep analysis on', 'hot');
     audio.sfx('alert');
     playVoice('overdrive');
-    toast('오버드라이브 — 코어가 앰버 채널로 전환됩니다', 2600);
+    toast('오버드라이브 — 자동 실시간 검색·정밀 분석 가동', 2800);
   } else if (m === 'hudonly') {
     el.brandSub.textContent = 'HUD ONLY';
     setState('HUD ONLY', 'PASSIVE OBSERVATION');
@@ -1116,7 +1128,7 @@ const SEED = [
   ['AI02', 'NOVA online · spectrum armed'],
   ['SEC', 'biometric vault sealed'],
   ['AUD', 'voice signature loaded · bettany-92'],
-  ['SYS', 'console bootstrap · v1.2.2'],
+  ['SYS', 'console bootstrap · v1.3'],
   ['NET', 'uplink established · gemini relay'],
   ['MET', 'weather uplink ready · open-meteo'],
 ];
@@ -1183,7 +1195,7 @@ if (window.speechSynthesis) {
 window.__jarvis = {
   send, setMode, state: () => S, core, spec, audio, voice, globe, telemetry,
   listen: startListening, stopListening,
-  plan: planQuery, googleUrl,
+  plan: planQuery, googleUrl, keywords: searchKeywords,
   clip: playVoice, normalizeKo: (t) => (voice.normalize ? voice.normalize(t) : t),
   logLines: () => Array.from(el.log.children).map((p) => { const r = p.getBoundingClientRect(); return { top: Math.round(r.top), h: Math.round(r.height), text: p.textContent.slice(0, 40) }; }),
 };
