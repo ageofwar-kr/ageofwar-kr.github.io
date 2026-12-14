@@ -470,7 +470,7 @@ button { cursor: pointer; }
 .msg--err .msg-tag { color: var(--red); }
 /* v1.2: 말풍선 아래 액션 — '↗ GOOGLE 열기' 버튼과 출처 링크 */
 .chat-actions {
-  flex: 1 0 100%;
+  flex: 1 1 100%; min-width: 0;
   display: flex; flex-wrap: wrap; gap: 5px;
   margin-top: 7px; padding-top: 6px;
   border-top: 1px solid rgba(var(--accent-rgb), .14);
