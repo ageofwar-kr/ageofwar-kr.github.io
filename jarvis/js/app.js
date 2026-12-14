@@ -1,16 +1,17 @@
 /* ============================================================
-   J.A.R.V.I.S. — 콘솔 컨트롤러 v1.2
-   · 실측 계기(telemetry) · 스타링크 지구본 · 오리지널 음성 팩
+   J.A.R.V.I.S. — 콘솔 컨트롤러 v1.2.2
+   · 실측 계기(telemetry) · 베로니카·이디스 궤도 위성 지구본 · 오리지널 음성 팩
    · v1.2 실시간 조회: 날씨(Open-Meteo 직접) · 검색(중계 서버) · 구글 검색창 열기
+   · v1.2.2: 날씨 의도 우선(구글 접두사보다 먼저) · 위성 고증(VERONICA / E.D.I.T.H.)
    ============================================================ */
-import { createCore } from './core.js?v=1.2.1';
-import { createGlobe } from './globe.js?v=1.2.1';
-import { createSpectrum } from './spectrum.js?v=1.2.1';
-import { createAudio } from './audio.js?v=1.2.1';
-import { createVoice } from './voice.js?v=1.2.1';
-import { createAI } from './ai.js?v=1.2.1';
-import { createTelemetry } from './telemetry.js?v=1.2.1';
-import { parseWeather, parseGoogle, parseSearchBox, wantsSearch, googleUrl, fetchWeather, weatherSentence, cleanQuery } from './lookup.js?v=1.2.1';
+import { createCore } from './core.js?v=1.2.2';
+import { createGlobe } from './globe.js?v=1.2.2';
+import { createSpectrum } from './spectrum.js?v=1.2.2';
+import { createAudio } from './audio.js?v=1.2.2';
+import { createVoice } from './voice.js?v=1.2.2';
+import { createAI } from './ai.js?v=1.2.2';
+import { createTelemetry } from './telemetry.js?v=1.2.2';
+import { parseWeather, parseGoogle, parseSearchBox, wantsSearch, googleUrl, fetchWeather, weatherSentence, cleanQuery } from './lookup.js?v=1.2.2';
 
 const $ = (s, r) => (r || document).querySelector(s);
 const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
@@ -170,7 +171,7 @@ const LOGS = [
   ['AI02', 'NOVA scanning spectrum window'],
   ['SEC', 'vault sealed · 0 anomalies'],
   ['PWR', 'arc output 98.7% · nominal'],
-  ['GEO', '42 starlink sats in lock'],
+  ['GEO', '42 veronica · edith sats in lock'],
   ['MEM', 'cache hit 99.2%'],
   ['SIG', 'voice channel clean · snr 96 dB'],
   ['NAV', 'attitude stable · drift 0.01°'],
@@ -375,16 +376,26 @@ function stopSpeaking() {
 /* ---------------- 대화 ---------------- */
 let busy = false;
 
-/* v1.2 — 질문을 네 갈래로 나눈다: 구글 열기 / 날씨 / 실시간 검색 / 일반 대화
+/* v1.2.2 — 질문을 네 갈래로 나눈다: 날씨 / 구글 열기 / 실시간 검색 / 일반 대화
+   날씨가 최우선이다: '구글에서 부산날씨 알려줘'처럼 검색 접두사가 붙어도
+   위키 인구가 아니라 Open-Meteo 실측 기상으로 직행한다(창 열기 요청은 open으로 유지).
    '구글 열어줘' 같은 명시적 명령은 send() 맨 앞(사용자 제스처가 살아 있는 동기 구간)에서
    곧바로 window.open 해야 모바일 크롬 팝업 차단을 피한다. */
 function planQuery(q) {
+  const w = parseWeather(q);
+  if (w) {
+    const box = parseSearchBox(q);
+    const g = parseGoogle(q);
+    /* '구글에서 날씨 검색창 열어줘' — 날씨 답을 주되 창 열기 요청도 잊지 않는다 */
+    const open = !!(box && box.open) || !!(g && g.open);
+    /* 사용자가 구글·검색을 입에 올렸으면 말풍선에 GOOGLE 버튼을 함께 붙인다 */
+    const wantGoogle = /(구글|google|검색|찾아|검색창)/i.test(q);
+    return { kind: 'weather', query: w.place + ' 날씨', place: w.place, lat: w.lat, lon: w.lon, assumed: w.assumed, open, wantGoogle };
+  }
   const box = parseSearchBox(q);
   if (box) return { kind: 'google', query: box.query, open: true };
   const g = parseGoogle(q);
   if (g) return { kind: 'google', query: g.query, open: g.open };
-  const w = parseWeather(q);
-  if (w) return { kind: 'weather', query: q, place: w.place, lat: w.lat, lon: w.lon, assumed: w.assumed };
   if (wantsSearch(q)) return { kind: 'search', query: q };
   return { kind: 'chat', query: q };
 }
@@ -397,11 +408,14 @@ function openTab(url) {
   } catch (e) { return false; }
 }
 
-/* 답변 말풍선 아래 액션 — 구글 열기 버튼 + 출처 링크 */
+/* 답변 말풍선 아래 액션 — 구글 열기 버튼 + 출처 링크
+   v1.2.2: 날씨 답에도 '구글·검색'을 입에 올렸으면 [↗ GOOGLE · 부산 날씨 열기]를 붙인다. */
 function buildActions(plan, res, opened) {
   const out = [];
   const qq = cleanQuery((res && res.query) || plan.query || '');
-  const showGoogle = plan.kind === 'google' || plan.kind === 'search' || (res && res.sources && res.sources.length);
+  const showGoogle = plan.kind === 'google' || plan.kind === 'search'
+    || (plan.kind === 'weather' && plan.wantGoogle)
+    || (res && res.sources && res.sources.length);
   if (showGoogle) {
     out.push({
       primary: true, k: '↗',
@@ -456,10 +470,10 @@ async function send(text) {
   if (!q) return;
   if (busy) { toast('응답을 생성하는 중입니다, ' + who() + '.'); return; }
 
-  /* v1.2: 판단과 '구글 열기'는 제스처 안에서 동기로 끝낸다(팝업 차단 회피) */
+  /* v1.2.2: 판단과 '구글 열기'는 제스처 안에서 동기로 끝낸다(팝업 차단 회피) */
   const plan = planQuery(q);
   let opened = false;
-  if (plan.kind === 'google' && plan.open) opened = openTab(googleUrl(plan.query));
+  if (plan.open && (plan.kind === 'google' || plan.kind === 'weather')) opened = openTab(googleUrl(plan.query));
 
   busy = true;
   el.input.value = '';
@@ -497,26 +511,42 @@ async function send(text) {
         text: opened
           ? `${who()}, 새 탭에서 구글을 열었습니다. 검색어를 말씀하시면 바로 찾아드리겠습니다.`
           : `${who()}, 구글 검색 링크를 준비했습니다. 아래 버튼을 누르면 열립니다.`,
-        en: isMovie() ? `${who()}, Google is open in a new tab. Name what you need and I will find it.` : '',
+        en: isMovie()
+          ? (opened
+            ? `${who()}, Google is open in a new tab. Name what you need and I will find it.`
+            : `${who()}, the Google link is ready below. One press opens it.`)
+          : '',
         source: 'action',
         query: '',
       };
     }
     if (!res && plan.kind === 'weather') {
+      /* '내일·모레'를 물으면 그날 예보를 보고한다(오늘 실시간 수치로 답하지 않는다) */
+      const dayIdx = /모레/.test(q) ? 2 : (/(내일|명일)/.test(q) ? 1 : 0);
+      const dayLabel = dayIdx === 1 ? '내일' : dayIdx === 2 ? '모레' : '';
       const data = await fetchWeather(plan.lat, plan.lon);
-      const w = data ? weatherSentence(plan.place, data, who()) : null;
+      const w = data ? weatherSentence(plan.place, data, who(), dayIdx) : null;
       if (w) {
         res = {
           text: w.ko,
           en: isMovie() ? w.en : '',
           source: 'weather',
+          query: plan.place + (dayLabel ? ' ' + dayLabel : '') + ' 날씨',
+        };
+        logLine('MET', `open-meteo · ${plan.place}${dayLabel ? ' ' + dayLabel : ''} ${w.t}°C · 강수 ${w.pop == null ? '--' : w.pop + '%'}`, null, 0);
+      } else if (!plan.wantGoogle) {
+        /* 기상 위성을 못 잡았으면 숫자를 지어내지 않고 솔직하게 보고한다 */
+        res = {
+          text: `${who()}, 기상 위성 응답이 지연되고 있습니다. 잠시 후 다시 물어 주시면 ${plan.place} 실측 기상으로 보고드리겠습니다.`,
+          en: isMovie() ? `${who()}, the meteorological uplink is lagging. Ask again shortly and I will report ${plan.place} from live telemetry.` : '',
+          source: 'weatherfail',
           query: plan.place + ' 날씨',
         };
-        logLine('MET', `open-meteo · ${plan.place} ${w.t}°C · 강수 ${w.pop == null ? '--' : w.pop + '%'}`, null, 0);
       }
     }
     if (!res) {
-      const needSearch = plan.kind === 'search' || plan.kind === 'google';
+      const needSearch = plan.kind === 'search' || plan.kind === 'google'
+        || (plan.kind === 'weather' && plan.wantGoogle);
       res = await ai.ask(q, {
         nick: S.nick, mode: S.mode, bilingual: isMovie(),
         search: needSearch, searchQuery: plan.query,
@@ -544,6 +574,9 @@ async function send(text) {
       if (S.tts) playVoice('error', { caption: '' });
     } else if (res.source === 'weather') {
       logLine('AI02', `met report delivered · ${(ms / 1000).toFixed(2)}s`);
+    } else if (res.source === 'weatherfail') {
+      logLine('MET', 'open-meteo timeout · no telemetry', 'warn');
+      toast('기상 위성 응답이 없습니다 — 잠시 후 다시 시도해 주십시오', 2600);
     } else if (res.source === 'action') {
       logLine('NET', `google link ready · ${(ms / 1000).toFixed(2)}s`);
     } else {
@@ -981,7 +1014,7 @@ if (window.matchMedia('(min-width: 861px)').matches) {
 const BOOT_LINES = [
   ['ARC', 'ARCLIGHT POWER BUS', 'OK'],
   ['SYS', 'NEURAL LATTICE', 'READY'],
-  ['NET', 'STARLINK LEO · 42 SATS', 'LOCKED'],
+  ['NET', 'VERONICA / E.D.I.T.H. · 42 SATS', 'LOCKED'],
   ['GFX', 'HOLO PROJECTOR', 'CALIBRATED'],
   ['AI', 'ATLAS / NOVA PAIR', 'ONLINE'],
   ['SEC', 'BIOMETRIC VAULT', 'SEALED'],
@@ -1041,7 +1074,7 @@ function runBoot(silent) {
 
 function greet() {
   logLine('AI', 'JARVIS online · awaiting command');
-  logLine('GEO', '42 starlink satellites in lock · isl armed');
+  logLine('GEO', 'veronica / edith orbital grid · 42 sats in lock · isl armed');
   const g = ai.greeting(S.nick);
   showCaption(g);
   if (S.greet && S.tts) {
@@ -1077,13 +1110,13 @@ const SEED = [
   ['NAV', 'attitude stable · drift 0.01°'],
   ['MEM', 'cache hit 99.2%'],
   ['PWR', 'arc output stabilised 98.7%'],
-  ['GEO', '42 starlink sats in lock · isl'],
+  ['GEO', 'veronica / edith grid · 42 sats locked'],
   ['SYS', 'ring array calibrated · 120 ticks'],
   ['AI01', 'ATLAS online · load 42%'],
   ['AI02', 'NOVA online · spectrum armed'],
   ['SEC', 'biometric vault sealed'],
   ['AUD', 'voice signature loaded · bettany-92'],
-  ['SYS', 'console bootstrap · v1.2.1'],
+  ['SYS', 'console bootstrap · v1.2.2'],
   ['NET', 'uplink established · gemini relay'],
   ['MET', 'weather uplink ready · open-meteo'],
 ];

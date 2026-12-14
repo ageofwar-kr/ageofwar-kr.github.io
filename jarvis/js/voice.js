@@ -22,6 +22,8 @@ const PHONETIC = [
   [/J\.?\s?A\.?\s?R\.?\s?V\.?\s?I\.?\s?S\.?/gi, '자비스'],
   [/\bSir\b/gi, '써'],
   [/\bMadam\b/gi, '마담'],
+  [/\bVERONICA\b/gi, '베로니카'],
+  [/E\.?\s?D\.?\s?I\.?\s?T\.?\s?H\.?/gi, '이디스'],
   [/\bCPU\b/gi, '씨피유'],
   [/\bGPU\b/gi, '지피유'],
   [/\bMEM\b/gi, '메모리'],

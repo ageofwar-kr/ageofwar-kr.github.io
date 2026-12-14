@@ -1,9 +1,11 @@
 /* ============================================================
-   J.A.R.V.I.S. — 실시간 조회 (v1.2)
+   J.A.R.V.I.S. — 실시간 조회 (v1.2.2)
    · 날씨: 브라우저에서 Open-Meteo 직접 호출(CORS 허용, 중계 서버 불필요)
    · 검색 의도 분석: '구글 열어줘' · '구글에서 ○○ 찾아줘' · 실시간 정보 필요 여부
    · 구글 검색 URL 생성
    검색 결과 자체는 중계 서버(Kimchi.gs)의 실시간 검색 경로가 가져온다.
+   v1.2.2: 날씨 판정을 '구글' 접두사보다 우선한다 — "구글에서 부산날씨 알려줘"가
+   검색(위키 인구)으로 새지 않고 Open-Meteo 실측 기상으로 직행하도록 문형을 넓혔다.
    ============================================================ */
 
 /* ---------------- 주요 도시 좌표 (기상청 격자 대신 위경도) ---------------- */
@@ -53,7 +55,15 @@ function josa(word, withBat, withoutBat) {
 }
 
 /* ---------------- 의도 분석 ---------------- */
-const WEATHER_RE = /(날씨|기온|온도|예보|강수|우산|미세먼지|비\s*(와|오|올)|눈\s*(와|오|올)|더워|더우|추워|추우|쌀쌀|무덥|습해|일교차)/;
+/* v1.2.2: 날씨 단서를 세 층으로 나눈다.
+   ① 날씨 명사(날씨·기온·예보…) ② 강수 문형(비가 와?, 눈 오나?) ③ 체감 문형(더워?, 추워?)
+   ④ 약한 단서(우산·미세먼지)는 도시가 함께 나올 때만 날씨로 본다. */
+const WEATHER_NOUN_RE = /(날씨|기온|온도|예보|강수|강수량|적설|습도|풍속|체감|폭염|한파|장마|태풍|일교차|바람)/;
+const WEATHER_COND_RE = /(비|눈|소나기|진눈깨비)\s*(가|이|은|는|도|이나|좀)?\s*(와|오|온|올|오나|오냐|옵니까|오는|온다|온대|오려|내려|내리|그치|그칠|올까|올지|왔)/;
+const WEATHER_FEEL_RE = /(더워|더우|더위|추워|추우|추위|쌀쌀|무덥|후덥|습해|습하|건조|불쾌지수)/;
+const WEATHER_WEAK_RE = /(우산|미세먼지|초미세먼지|황사|대기질|공기질|자외선)/;
+/* '우산 파는 곳 찾아줘' 같은 검색·쇼핑 발화를 날씨로 오인하지 않기 위한 단서 */
+const SEARCHY_RE = /(파는|팔아|구매|가격|최저가|쇼핑|할인|쿠팡|추천|맛집|식당|카페|예매|예약|티켓)/;
 const OPEN_VERB_RE = /(열어|띄워|켜\s*줘|켜줘|오픈|실행해)/;
 const GOOGLE_RE = /(구글|google|검색창)/i;
 
@@ -66,14 +76,23 @@ export function findPlace(text) {
   return best;
 }
 
-/* 날씨 질문이면 { place, lat, lon } 또는 null */
+/* 날씨 질문이면 { place, lat, lon } 또는 null
+   '구글에서 부산날씨 알려줘' · '구글 날씨' · '부산날씨 어때' · '오늘 서울 비와?' · '내일 눈 와?'
+   · '서울 우산 필요해?' 를 모두 잡고, 반대로 '우산 파는 곳' 같은 검색 발화는 비켜 간다. */
 export function parseWeather(text) {
   const t = norm(text);
-  if (!t || !WEATHER_RE.test(t)) return null;
-  /* '날씨'라는 단어가 없어도 '서울 더워?' 같은 건 날씨로 본다 */
-  const place = findPlace(t) || DEFAULT_CITY;
+  if (!t) return null;
+  const found = findPlace(t);
+  const noun = WEATHER_NOUN_RE.test(t);
+  const cond = WEATHER_COND_RE.test(t);
+  const feel = WEATHER_FEEL_RE.test(t);
+  const weak = WEATHER_WEAK_RE.test(t);
+  if (!noun && !cond && !feel && !(weak && found)) return null;
+  /* 검색·쇼핑 발화는 날씨 명사가 함께 있을 때만 날씨로 인정한다 */
+  if (!noun && SEARCHY_RE.test(t)) return null;
+  const place = found || DEFAULT_CITY;
   const [lat, lon] = CITIES[place];
-  return { place, lat, lon, assumed: !findPlace(t) };
+  return { place, lat, lon, assumed: !found };
 }
 
 /* '구글에서 ○○ 찾아줘' → { query, open } 또는 null */
@@ -144,7 +163,7 @@ export async function fetchWeather(lat, lon) {
     + '?latitude=' + lat + '&longitude=' + lon
     + '&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,precipitation,wind_speed_10m'
     + '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max'
-    + '&timezone=Asia%2FSeoul&forecast_days=2';
+    + '&timezone=Asia%2FSeoul&forecast_days=3';
   const ctrl = new AbortController();
   const timer = setTimeout(() => { try { ctrl.abort(); } catch (e) {} }, 7000);
   try {
@@ -160,21 +179,42 @@ export async function fetchWeather(lat, lon) {
   }
 }
 
-/* 날씨 데이터 → 자비스 문장 (한국어 + 영화 원작 모드용 영어) */
-export function weatherSentence(place, d, who) {
+/* 날씨 데이터 → 자비스 문장 (한국어 + 영화 원작 모드용 영어)
+   dayIndex 0=오늘(실시간 현재 관측), 1=내일, 2=모레 — 예보는 일별 값을 쓴다. */
+export function weatherSentence(place, d, who, dayIndex) {
   if (!d || !d.current) return null;
   const c = d.current;
   const day = d.daily || {};
+  const last = Math.max(0, ((day.temperature_2m_max || []).length || 1) - 1);
+  const di = Math.min(Math.max(Number(dayIndex) || 0, 0), last);
+  const pick = (arr, fb) => (Array.isArray(arr) && arr[di] != null ? arr[di] : fb);
   const t = Math.round(c.temperature_2m);
   const feels = Math.round(c.apparent_temperature);
-  const code = Number(c.weather_code);
+  const code = Number(pick(day.weather_code, c.weather_code));
   const koDesc = (WMO[code] || ['알 수 없는 날씨', 'unsettled skies'])[0];
   const enDesc = (WMO[code] || ['알 수 없는 날씨', 'unsettled skies'])[1];
-  const max = day.temperature_2m_max ? Math.round(day.temperature_2m_max[0]) : null;
-  const min = day.temperature_2m_min ? Math.round(day.temperature_2m_min[0]) : null;
-  const pop = day.precipitation_probability_max ? day.precipitation_probability_max[0] : null;
+  const max = day.temperature_2m_max ? Math.round(pick(day.temperature_2m_max, null)) : null;
+  const min = day.temperature_2m_min ? Math.round(pick(day.temperature_2m_min, null)) : null;
+  const pop = day.precipitation_probability_max ? pick(day.precipitation_probability_max, null) : null;
   const wind = Math.round(c.wind_speed_10m || 0);
   const name = who || 'Sir';
+
+  /* 예보일(내일·모레)은 현재 기온 대신 그날의 날씨·최고/최저·강수 확률로 말한다 */
+  if (di > 0) {
+    const label = di === 1 ? '내일' : di === 2 ? '모레' : '그날';
+    const labelEn = di === 1 ? 'tomorrow' : di === 2 ? 'the day after tomorrow' : 'that day';
+    let advice = '', adviceEn = '';
+    if (pop != null && pop >= 60) { advice = ' 우산을 챙기시는 편이 좋겠습니다.'; adviceEn = ' I would take an umbrella.'; }
+    else if (min != null && min <= 0) { advice = ' 바람이 차니 방한에 신경 쓰십시오.'; adviceEn = ' Do dress warmly.'; }
+    else if (max != null && max >= 28) { advice = ' 더위 대비가 필요합니다.'; adviceEn = ' Do mind the heat.'; }
+    const ko = `${place}${josa(place, '은', '는')} ${label} ${koDesc} 예상입니다.`
+      + (max != null ? ` 최고 ${max}도·최저 ${min}도, 강수 확률 ${pop == null ? '확인 불가' : pop + '퍼센트'}입니다.` : '')
+      + advice;
+    const en = `${place} ${labelEn}: ${enDesc}, ${name}.`
+      + (max != null ? ` High ${max}, low ${min}, ${pop == null ? 'precipitation unknown' : pop + ' percent chance of precipitation'}.` : '')
+      + adviceEn;
+    return { ko: ko.trim(), en: en.trim(), t: max, feels: min, code, pop, max, min, day: di };
+  }
 
   let advice = '';
   let adviceEn = '';
@@ -189,5 +229,5 @@ export function weatherSentence(place, d, who) {
   const en = `${place} sits at ${t} degrees with ${enDesc}, ${name}. Feels like ${feels}, wind ${wind} kilometres, humidity ${Math.round(c.relative_humidity_2m ?? 0)} percent.`
     + (max != null ? ` Today's high ${max}, low ${min}, ${pop == null ? 'precipitation unknown' : pop + ' percent chance of precipitation'}.` : '')
     + adviceEn;
-  return { ko: ko.trim(), en: en.trim(), t, feels, code, pop, max, min };
+  return { ko: ko.trim(), en: en.trim(), t, feels, code, pop, max, min, day: 0 };
 }
