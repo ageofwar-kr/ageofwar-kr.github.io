@@ -487,7 +487,7 @@ button { cursor: pointer; }
 }
 .chat-action-btn:hover { border-color: var(--accent); color: #eafeff; background: rgba(0, 229, 255, .12); }
 .chat-action-btn .cab-k { font-family: var(--font-mono); color: var(--accent); flex: none; }
-.chat-action-btn .cab-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-action-btn .cab-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-action-btn .cab-m { font-size: 8px; color: var(--muted-2); letter-spacing: .08em; flex: none; }
 .chat-action-btn.is-primary {
   border-color: rgba(var(--accent-rgb), .55);
