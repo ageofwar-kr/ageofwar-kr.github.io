@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b0e11">
-<title>으업비트 v1.1 — 코인 선물 단타 거래소 | UEOPBIT</title>
-<meta name="description" content="으업비트 v1.1 — 실제 코인 거래소의 장점만 모은 도파민 단타 웹게임. 가상 시드 1,000만 원으로 롱·숏·최대 100배 레버리지 거래를 즐겨 보세요.">
+<title>으업비트 v1.2 — 코인 선물 단타 거래소 | UEOPBIT</title>
+<meta name="description" content="으업비트 v1.2 — 실제 코인 거래소의 장점만 모은 도파민 단타 웹게임. 가상 시드 1,000만 원으로 롱·숏·최대 100배 레버리지 거래를 즐겨 보세요.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
@@ -26,7 +26,7 @@ window.addEventListener('unhandledrejection', function (e) { window.__DK_ERRORS.
     <div class="brand">
       <div class="logo" aria-hidden="true">으</div>
       <div class="brand-txt">
-        <div class="brand-name">으업비트 <span class="ver">v1.1</span></div>
+        <div class="brand-name">으업비트 <span class="ver">v1.2</span></div>
         <div class="brand-sub">UEOPBIT EXCHANGE · <b id="nickLabel">—</b></div>
       </div>
     </div>
@@ -47,6 +47,7 @@ window.addEventListener('unhandledrejection', function (e) { window.__DK_ERRORS.
   <div class="ticker" aria-label="실시간 속보 티커">
     <span class="ticker-tag">📰 속보</span>
     <div class="ticker-viewport"><div class="ticker-track" id="tickerTrack"></div></div>
+    <button class="news-btn" id="btnNews" aria-label="실시간 속보 전체 기록 보기">📰 뉴스<span class="news-badge" id="newsBadge"></span></button>
   </div>
 
   <main class="layout">
@@ -59,6 +60,7 @@ window.addEventListener('unhandledrejection', function (e) { window.__DK_ERRORS.
           <span class="sym-code num" id="symCode">BTC</span>
           <span class="sym-name" id="symName">비트코인</span>
           <span class="sym-perp">무기한</span>
+          <span class="sym-profile" id="symProfile"></span>
         </div>
         <div class="sym-price-wrap">
           <span class="sym-price num" id="symPrice">₩0</span>
@@ -86,6 +88,7 @@ window.addEventListener('unhandledrejection', function (e) { window.__DK_ERRORS.
           <button class="tf-btn" data-tf="60">1분</button>
         </div>
         <div class="chart-tools">
+          <span class="regime-pill" id="regimePill" title="현재 시장 국면">😴 횡보장</span>
           <button class="mini-btn" id="zoomOut" aria-label="축소">−</button>
           <button class="mini-btn" id="zoomIn" aria-label="확대">+</button>
         </div>
@@ -103,71 +106,78 @@ window.addEventListener('unhandledrejection', function (e) { window.__DK_ERRORS.
     <section class="card pos-card" id="posCard" aria-label="보유 포지션"></section>
 
     <div class="col-side">
-    <!-- 호가창 -->
-    <section class="card book-card" aria-label="호가창">
-      <div class="card-head">
-        <span class="card-title">호가창 <small>Order Book</small></span>
-        <span class="book-ratio-txt" id="bookRatioTxt">매수세 50% · 매도세 50%</span>
+      <!-- v1.2: 모바일에서는 주문/호가창 탭 전환, 데스크톱에서는 둘 다 표시 -->
+      <div class="ts-tabs" id="tsTabs" role="tablist" aria-label="주문·호가창 전환">
+        <button class="ts-tab active" data-tab="order" role="tab" aria-selected="true">📈 주문</button>
+        <button class="ts-tab" data-tab="book" role="tab" aria-selected="false">📋 호가창</button>
       </div>
-      <div class="ratio-bar"><div class="ratio-bid" id="ratioBid"></div></div>
-      <div class="book-cols">
-        <div class="book-side asks">
-          <div class="book-head"><span>매도 수량</span><span>가격</span></div>
-          <div id="asksList"></div>
+      <div class="trade-section" id="tradeSection" data-tab="order">
+      <!-- 호가창 -->
+      <section class="card book-card" id="bookCard" aria-label="호가창">
+        <div class="card-head">
+          <span class="card-title">호가창 <small>Order Book</small></span>
+          <span class="book-ratio-txt" id="bookRatioTxt">매수세 50% · 매도세 50%</span>
         </div>
-        <div class="book-side bids">
-          <div class="book-head"><span>가격</span><span>매수 수량</span></div>
-          <div id="bidsList"></div>
+        <div class="ratio-bar"><div class="ratio-bid" id="ratioBid"></div></div>
+        <div class="book-cols">
+          <div class="book-side asks">
+            <div class="book-head"><span>매도 수량</span><span>가격</span></div>
+            <div id="asksList"></div>
+          </div>
+          <div class="book-side bids">
+            <div class="book-head"><span>가격</span><span>매수 수량</span></div>
+            <div id="bidsList"></div>
+          </div>
         </div>
-      </div>
-    </section>
+      </section>
 
-    <!-- 주문 패널 -->
-    <section class="card trade-card" aria-label="주문">
-      <div class="card-head">
-        <span class="card-title">주문 <small>Market · 시장가</small></span>
-        <span class="lev-pill num" id="levPill">10x</span>
-      </div>
-      <div class="lev-slider-row">
-        <button class="step-btn" id="levMinus" aria-label="레버리지 내리기">−</button>
-        <input type="range" id="levRange" min="1" max="100" value="10" aria-label="레버리지">
-        <button class="step-btn" id="levPlus" aria-label="레버리지 올리기">+</button>
-      </div>
-      <div class="lev-presets" id="levPresets">
-        <button data-lev="1">1x</button>
-        <button data-lev="5">5x</button>
-        <button data-lev="10">10x</button>
-        <button data-lev="25">25x</button>
-        <button data-lev="50">50x</button>
-        <button data-lev="100">100x</button>
-      </div>
-      <div class="pct-row">
-        <span class="row-lbl">시드 비중</span>
-        <div class="pct-btns" id="pctBtns">
-          <button data-pct="10">10%</button>
-          <button data-pct="25">25%</button>
-          <button data-pct="50">50%</button>
-          <button data-pct="100">100%</button>
+      <!-- 주문 패널 -->
+      <section class="card trade-card" id="tradeCard" aria-label="주문">
+        <div class="card-head">
+          <span class="card-title">주문 <small>Market · 시장가</small></span>
+          <span class="lev-pill num" id="levPill">10x</span>
         </div>
+        <div class="lev-slider-row">
+          <button class="step-btn" id="levMinus" aria-label="레버리지 내리기">−</button>
+          <input type="range" id="levRange" min="1" max="100" value="10" aria-label="레버리지">
+          <button class="step-btn" id="levPlus" aria-label="레버리지 올리기">+</button>
+        </div>
+        <div class="lev-presets" id="levPresets">
+          <button data-lev="1">1x</button>
+          <button data-lev="5">5x</button>
+          <button data-lev="10">10x</button>
+          <button data-lev="25">25x</button>
+          <button data-lev="50">50x</button>
+          <button data-lev="100">100x</button>
+        </div>
+        <div class="pct-row">
+          <span class="row-lbl">시드 비중</span>
+          <div class="pct-btns" id="pctBtns">
+            <button data-pct="10">10%</button>
+            <button data-pct="25">25%</button>
+            <button data-pct="50">50%</button>
+            <button data-pct="100">100%</button>
+          </div>
+        </div>
+        <div class="order-preview">
+          <div class="op-cell"><span>증거금</span><b class="num" id="ordMargin">—</b></div>
+          <div class="op-cell"><span>포지션 가치</span><b class="num" id="ordNotional">—</b></div>
+          <div class="op-cell"><span>수량</span><b class="num" id="ordQty">—</b></div>
+          <div class="op-cell op-wide"><span>예상 청산가</span><b class="num" id="ordLiq">—</b></div>
+        </div>
+        <div class="lev-warn" id="levWarn"></div>
+        <div class="order-btns">
+          <button class="btn-long" id="btnLong"><span>롱</span><small>Long · 오를 때 ▲</small></button>
+          <button class="btn-short" id="btnShort"><span>숏</span><small>Short · 내릴 때 ▼</small></button>
+        </div>
+        <div class="order-hint" id="orderHint"></div>
+      </section>
       </div>
-      <div class="order-preview">
-        <div class="op-row"><span>주문 금액 (증거금)</span><b class="num" id="ordMargin">—</b></div>
-        <div class="op-row"><span>포지션 가치</span><b class="num" id="ordNotional">—</b></div>
-        <div class="op-row"><span>수량</span><b class="num" id="ordQty">—</b></div>
-        <div class="op-row"><span>예상 청산가</span><b class="num" id="ordLiq">—</b></div>
-      </div>
-      <div class="lev-warn" id="levWarn"></div>
-      <div class="order-btns">
-        <button class="btn-long" id="btnLong"><span>롱</span><small>Long · 오를 때 ▲</small></button>
-        <button class="btn-short" id="btnShort"><span>숏</span><small>Short · 내릴 때 ▼</small></button>
-      </div>
-      <div class="order-hint" id="orderHint"></div>
-    </section>
     </div>
   </main>
 
   <footer class="footer">
-    <div><b>으업비트 · UEOPBIT</b> <span class="ver">v1.1</span></div>
+    <div><b>으업비트 · UEOPBIT</b> <span class="ver">v1.2</span></div>
     <div>가상의 시드로 즐기는 선물 단타 시뮬레이션 게임입니다 · 실제 투자·손실과 무관하며 투자 조언이 아닙니다.</div>
   </footer>
 </div>
@@ -182,7 +192,7 @@ window.addEventListener('unhandledrejection', function (e) { window.__DK_ERRORS.
 <div class="modal-backdrop" id="onboardModal">
   <div class="modal onboard">
     <div class="ob-logo">으</div>
-    <h1>으업비트 <span class="ver">v1.1</span></h1>
+    <h1>으업비트 <span class="ver">v1.2</span></h1>
     <p class="ob-sub">UEOPBIT EXCHANGE · 도파민 선물 단타</p>
     <ul class="ob-points">
       <li><span>💰</span> 가상 시드 <b>1,000만 원</b>으로 시작</li>
@@ -205,10 +215,6 @@ window.addEventListener('unhandledrejection', function (e) { window.__DK_ERRORS.
       <h2>⚙️ 설정</h2>
       <button class="x-btn" data-close="settingsModal" aria-label="닫기">✕</button>
     </div>
-    <div class="set-row">
-      <div><div class="set-label">🔊 효과음</div><div class="set-desc">체결·익절·청산 효과음을 켜거나 끕니다.</div></div>
-      <label class="switch"><input type="checkbox" id="swSound" checked><span class="slider"></span></label>
-    </div>
     <div class="set-row col">
       <div><div class="set-label">🎨 차트 색상</div><div class="set-desc">상승·하락 캔들과 호가창 색상을 고릅니다.</div></div>
       <div class="seg" id="colorSeg">
@@ -224,7 +230,7 @@ window.addEventListener('unhandledrejection', function (e) { window.__DK_ERRORS.
       <div class="reset-btns"><button id="btnResetNo">취소</button><button id="btnResetYes" class="danger">초기화</button></div>
     </div>
     <div class="about-box">
-      <b>으업비트 · UEOPBIT <span class="ver">v1.1</span></b>
+      <b>으업비트 · UEOPBIT <span class="ver">v1.2</span></b>
       <p>가상의 시드로 즐기는 선물 단타 시뮬레이션 게임입니다. 실제 투자·손실과 무관하며 투자 조언이 아닙니다.</p>
     </div>
   </div>
@@ -261,6 +267,33 @@ window.addEventListener('unhandledrejection', function (e) { window.__DK_ERRORS.
     </div>
     <div class="flex-summary" id="flexSummary"></div>
     <div class="flex-list" id="flexList"></div>
+  </div>
+</div>
+
+<!-- 실시간 속보 기록 -->
+<div class="modal-backdrop" id="newsModal">
+  <div class="modal news-modal">
+    <div class="modal-head">
+      <h2>📰 실시간 속보</h2>
+      <span class="news-count num" id="newsCount">0건</span>
+      <button class="x-btn" data-close="newsModal" aria-label="닫기">✕</button>
+    </div>
+    <div class="news-filter">
+      <div class="nf-row" id="newsCoinFilter" aria-label="코인 필터">
+        <button class="nf-chip active" data-coin="all">전체</button>
+        <button class="nf-chip" data-coin="BTC">BTC</button>
+        <button class="nf-chip" data-coin="DOGE">DOGE</button>
+        <button class="nf-chip" data-coin="DRAKA">DRAKA</button>
+        <button class="nf-chip" data-coin="YAR">YAR</button>
+        <button class="nf-chip" data-coin="KIMCHI">KIMCHI</button>
+      </div>
+      <div class="nf-row kind-row" id="newsKindFilter" aria-label="호재·악재 필터">
+        <button class="nf-kind active" data-kind="all">전체</button>
+        <button class="nf-kind k-up" data-kind="호재">▲ 호재</button>
+        <button class="nf-kind k-down" data-kind="악재">▼ 악재</button>
+      </div>
+    </div>
+    <div class="news-list" id="newsList"></div>
   </div>
 </div>
 
@@ -314,9 +347,10 @@ window.addEventListener('unhandledrejection', function (e) { window.__DK_ERRORS.
   </div>
 </div>
 
-<noscript><div style="padding:24px;text-align:center;color:#eaecef">으업비트 v1.1을 사용하려면 JavaScript를 켜 주세요.</div></noscript>
+<noscript><div style="padding:24px;text-align:center;color:#eaecef">으업비트 v1.2을 사용하려면 JavaScript를 켜 주세요.</div></noscript>
 
 <script src="js/audio.js"></script>
+<script src="js/news.js"></script>
 <script src="js/market.js"></script>
 <script src="js/chart.js"></script>
 <script src="js/app.js"></script>

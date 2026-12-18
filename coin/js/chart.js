@@ -1,4 +1,4 @@
-/* 으업비트 v1.1 — 캔들스틱 차트 (HTML5 Canvas: 캔들·거래량·이동평균·포지션 라인·십자선) */
+/* 으업비트 v1.2 — 캔들스틱 차트 (HTML5 Canvas: 캔들·거래량·이동평균·포지션 라인·십자선) */
 (function () {
   'use strict';
   var DK = window.DK = window.DK || {};

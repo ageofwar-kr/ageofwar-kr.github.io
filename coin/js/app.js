@@ -1,4 +1,4 @@
-/* 으업비트 v1.1 — UEOPBIT EXCHANGE : 트레이딩 로직 + UI */
+/* 으업비트 v1.2 — UEOPBIT EXCHANGE : 트레이딩 로직 + UI (속보 뉴스창·주문/호가창 탭·시장 국면 표시) */
 (function () {
   'use strict';
   var DK = window.DK;
@@ -49,14 +49,15 @@
     { term: '숏 (Short)', eng: 'SHORT', desc: '가격이 내릴 것 같을 때 거는 베팅이에요. 가격이 내리면 수익, 오르면 손실이 됩니다. 코인 선물은 내려도 돈을 벌 수 있어요.', ex: '1,000만 원어치 숏을 잡고 가격이 1% 내리면 +10만 원, 1% 오르면 −10만 원.' },
     { term: '레버리지 (배율)', eng: 'LEVERAGE', desc: '내 증거금에 빌린 돈을 얹어 거래 규모를 키우는 배율이에요. 10배면 내 돈 100만 원으로 1,000만 원어치를 거래합니다. 수익도 손실도 배로 커져요.', ex: '시드 100만 원 · 10배 → 포지션 1,000만 원. 가격이 5% 오르면 +50만 원(+50%), 5% 내리면 −50만 원(−50%).' },
     { term: '증거금 (마진)', eng: 'MARGIN', desc: '포지션을 열 때 담보로 묶이는 내 돈이에요. 이 금액만큼은 다른 주문에 쓸 수 없게 잠깁니다. 포지션을 닫으면 손익과 함께 돌아와요.', ex: '10배 레버리지로 1,000만 원어치 거래 → 묶이는 증거금은 100만 원.' },
-    { term: '청산 (강제 종료)', eng: 'LIQUIDATION', desc: '가격이 내 예상과 반대로 움직여 증거금을 거의 다 잃으면 거래소가 자동으로 포지션을 강제 종료하는 것이에요. 이때 묶인 증거금은 전부 사라집니다.', ex: '100배 롱이면 가격이 0.5%만 내려도 청산! 25배는 약 3.5%, 10배는 약 9.5% 하락에서 청산됩니다.' },
+    { term: '강제 청산', eng: 'LIQUIDATION', desc: '가격이 내 예상과 반대로 움직여 증거금을 거의 다 잃으면 거래소가 자동으로 포지션을 강제 종료하는 것이에요. 이때 묶인 증거금은 전부 사라집니다. 내가 직접 버튼을 눌러 닫는 것은 "청산"이 아니라 "매도"예요 — 강제 청산은 원금이 0원이 될 때만 일어납니다.', ex: '100배 롱이면 가격이 0.5%만 내려도 강제 청산! 25배는 약 3.5%, 10배는 약 9.5% 하락에서 강제 청산됩니다.' },
+    { term: '포지션 매도 (익절/손절)', eng: 'CLOSE / SELL', desc: '보유 포지션을 내가 직접 닫아 수익이나 손실을 확정하는 것이에요. 포지션 카드의 "절반 매도"·"전량 매도" 버튼으로 실행하며, 익절(TP)·손절(SL) 자동 주문도 같은 매도예요. 강제 청산과 달리 남은 증거금과 손익이 잔고로 돌아옵니다.', ex: '롱 보유 중 "전량 매도"를 누르면 현재가로 닫히며 실현손익이 확정되고, 증거금이 잔고로 돌아옵니다.' },
     { term: '익절 (TP)', eng: 'TAKE PROFIT', desc: '목표한 가격에 닿으면 자동으로 이익을 확정하고 포지션을 닫는 주문이에요. 욕심내다 수익이 사라지는 걸 막아 줍니다.', ex: '134,500,000원에 롱 진입 → 익절가를 138,000,000원으로 걸어 두면, 닿는 순간 자동으로 닫히며 수익 확정.' },
     { term: '손절 (SL)', eng: 'STOP LOSS', desc: '더 큰 손실을 막으려고 정한 가격에 닿으면 자동으로 포지션을 닫는 주문이에요. 청산가보다 먼저 걸어 두는 게 안전합니다.', ex: '롱 진입 134,500,000원 → 손절가 132,000,000원. 가격이 닿으면 그 가격에서 손실을 잘라 냅니다.' },
     { term: '물타기', eng: 'AVERAGING DOWN', desc: '포지션이 손실 중일 때 같은 방향으로 더 사서 평균 진입가를 낮추는 것이에요. 평균 단가가 내려가 본전 회복은 쉬워지지만, 손실도 빨리 커집니다.', ex: '100원에 1개 롱 → 80원에 1개 더 사면 평균 진입가 90원 (수량 2개).' },
     { term: '불타기', eng: 'PYRAMIDING', desc: '수익 중인 포지션에 같은 방향으로 더 얹어 이익을 키우는 것이에요. 추세가 이어지면 크게 벌지만, 평균 단가가 불리해져 되돌림에 약해집니다.', ex: '100원에 1개 롱 → 120원에 1개 더 사면 평균 진입가 110원 (수량 2개).' },
     { term: 'ROE% (수익률)', eng: 'RETURN ON EQUITY', desc: '내가 묶은 증거금 대비 얼마나 벌었는지 나타내는 비율이에요. 총자산이 아니라 이 포지션에 넣은 증거금 기준입니다.', ex: '증거금 100만 원으로 50만 원 수익 → PnL +50만 원, ROE +50%.' },
     { term: '김치프리미엄 (김프)', eng: 'KIMCHI PREMIUM', desc: '한국 거래소의 코인 가격이 해외 거래소보다 비싼 비율이에요. 국내 수요가 뜨거우면 올라갑니다. 화면 종목 정보에서 실시간으로 확인할 수 있어요.', ex: '해외 거래소 100원 · 국내 거래소 105원 → 김프 +5%.' },
-    { term: '반전', eng: 'REVERSE', desc: '보유 중인 포지션을 한 번에 닫고, 같은 금액으로 반대 방향 포지션을 바로 잡는 버튼이에요. 잘못 누르면 손실이 확정될 수 있으니 주의하세요!', ex: '롱 25배 보유 중 반전 → 롱을 청산하고 현재가로 숏 25배 재진입.' },
+    { term: '반전', eng: 'REVERSE', desc: '보유 중인 포지션을 한 번에 매도해 닫고, 같은 금액으로 반대 방향 포지션을 바로 잡는 버튼이에요. 잘못 누르면 손실이 확정될 수 있으니 주의하세요!', ex: '롱 25배 보유 중 반전 → 롱을 매도하고 현재가로 숏 25배 재진입.' },
     { term: '시장가 주문', eng: 'MARKET ORDER', desc: '가격을 따로 지정하지 않고 현재 시장 가격으로 즉시 체결되는 주문이에요. 이 게임의 롱·숏 버튼은 모두 원터치 시장가 주문입니다.', ex: '롱 버튼을 누르는 순간 현재가로 즉시 체결되고 0.05% 수수료가 붙습니다.' },
     { term: '펀딩비', eng: 'FUNDING', desc: '선물 거래에서 일정 시간마다 롱과 숏이 서로 주고받는 비용이에요. 이 게임은 재미를 위해 펀딩비 없이 간단하게 동작합니다.', ex: '실제 거래소는 보통 8시간마다 정산하지만, 이 게임에서는 빠져 있어요.' }
   ];
@@ -83,8 +84,8 @@
   function defaultState() {
     return {
       v: 1, nick: '', balance: START_BALANCE, positions: {}, collection: [],
-      settings: { sound: true, colorMode: 'global' },
-      stats: defaultStats(), prices: {}, migrated: []
+      settings: { colorMode: 'global' },
+      stats: defaultStats(), prices: {}, migrated: [], news: []
     };
   }
   function loadState() {
@@ -98,13 +99,28 @@
       base.collection = saved.collection.filter(function (id) { return ITEMS.some(function (it) { return it.id === id; }); });
     }
     if (saved.settings) {
-      base.settings.sound = saved.settings.sound !== false;
       base.settings.colorMode = saved.settings.colorMode === 'kr' ? 'kr' : 'global';
     }
     if (saved.stats) {
       for (var k in base.stats) if (typeof saved.stats[k] === 'number' && isFinite(saved.stats[k])) base.stats[k] = saved.stats[k];
     }
     if (saved.prices && typeof saved.prices === 'object') base.prices = saved.prices;
+    /* v1.2: 속보 히스토리 복원 (최신 100건) */
+    if (Array.isArray(saved.news)) {
+      for (var ni = 0; ni < saved.news.length && base.news.length < 100; ni++) {
+        var nn = saved.news[ni];
+        if (!nn || typeof nn.text !== 'string' || typeof nn.ts !== 'number' || !isFinite(nn.ts)) continue;
+        if (Market.order.indexOf(nn.target) === -1) continue;
+        if (nn.kind !== '호재' && nn.kind !== '악재') continue;
+        base.news.push({
+          ts: nn.ts, target: nn.target, kind: nn.kind, dir: nn.dir === -1 ? -1 : 1,
+          pct: (typeof nn.pct === 'number' && isFinite(nn.pct)) ? nn.pct : 0,
+          big: !!nn.big, level: typeof nn.level === 'string' ? nn.level : (nn.big ? '대형' : '중'),
+          cat: typeof nn.cat === 'string' ? nn.cat : '', catName: typeof nn.catName === 'string' ? nn.catName : '',
+          text: nn.text.slice(0, 200)
+        });
+      }
+    }
     if (saved.positions && typeof saved.positions === 'object') {
       for (var sym in saved.positions) {
         var p = saved.positions[sym];
@@ -129,7 +145,7 @@
   }
 
   var state = loadState();
-  var ui = { active: 'BTC', tf: 5, lev: 10, pct: 25 };
+  var ui = { active: 'BTC', tf: 5, lev: 10, pct: 25, tab: 'order' };
   var chart = null;
   var msLast = {};
   var lastSymPrice = null, symFlashTimer = null, breakTimer = null, liqTimer = null;
@@ -139,6 +155,9 @@
   var tickN = 0;
   var chipEls = {};
   var tpslSym = null;
+  var newsUnseen = 0;
+  var newsFilter = { coin: 'all', kind: 'all' };
+  var lastRegimeKey = '';
 
   /* ===================== 유틸 ===================== */
   function $(id) { return document.getElementById(id); }
@@ -273,9 +292,9 @@
     } else {
       var prefix = '';
       if (pos) {
-        /* 반대 방향: 기존 포지션을 청산하고 전환 */
+        /* 반대 방향: 기존 포지션을 매도하고 전환 */
         var res = closePosition(sym, 1, 'flip');
-        if (res) prefix = '기존 ' + (pos.side === 'long' ? '롱' : '숏') + ' 청산 (' + fmtSigned(res.net) + ') → ';
+        if (res) prefix = '기존 ' + (pos.side === 'long' ? '롱' : '숏') + ' 매도 (' + fmtSigned(res.net) + ') → ';
       }
       var fee2 = margin * lev * FEE_RATE;
       if (margin + fee2 > state.balance + 0.5) {
@@ -304,11 +323,11 @@
     msLast[sym] = 0;
     if (reason === 'tp') {
       Sound.fanfare();
-      toast('🎯 익절 성공! ' + sym + ' ' + fmtSigned(res.net), 'profit', 3400);
+      toast('🎯 익절 매도 성공! ' + sym + ' ' + fmtSigned(res.net), 'profit', 3400);
     } else {
       Sound.close();
       Sound.error();
-      toast('🛑 손절 실행 · ' + sym + ' ' + fmtSigned(res.net), 'loss', 2800);
+      toast('🛑 손절 매도 실행 · ' + sym + ' ' + fmtSigned(res.net), 'loss', 2800);
     }
     afterTradeChange();
   }
@@ -361,8 +380,8 @@
     msLast[sym] = 0;
     if (!silent) {
       Sound.close();
-      var tag = frac >= 1 ? '전체 청산' : '50% 청산';
-      toast(tag + ' 완료! 실현손익 ' + fmtSigned(res.net) + ' · ' + sym, res.net >= 0 ? 'profit' : 'loss', 2600);
+      var tag = frac >= 1 ? '전량 매도 완료' : '50% 매도 완료';
+      toast(tag + ' · 실현손익 ' + fmtSigned(res.net) + ' · ' + sym, res.net >= 0 ? 'profit' : 'loss', 2600);
     }
     return res;
   }
@@ -390,7 +409,7 @@
     state.balance -= margin + fee;
     state.stats.trades++;
     msLast[sym] = 0;
-    toast('🔁 반전! ' + (oldSide === 'long' ? '롱' : '숏') + ' 청산 (' + fmtSigned(res.net) + ') → ' + (newSide === 'long' ? '롱' : '숏') + ' ' + lev + 'x 재진입', newSide, 2800);
+    toast('🔁 반전! ' + (oldSide === 'long' ? '롱' : '숏') + ' 매도 (' + fmtSigned(res.net) + ') → ' + (newSide === 'long' ? '롱' : '숏') + ' ' + lev + 'x 재진입', newSide, 2800);
     Sound.open(newSide);
     afterTradeChange();
   }
@@ -426,7 +445,7 @@
       localStorage.setItem(SAVE_KEY, JSON.stringify({
         v: 1, nick: state.nick, balance: state.balance, positions: positions,
         collection: state.collection, settings: state.settings, stats: state.stats,
-        prices: prices, savedAt: Date.now()
+        prices: prices, news: state.news.slice(0, 100), savedAt: Date.now()
       }));
     } catch (e) {}
   }
@@ -448,7 +467,7 @@
   }
 
   var tickerHeadlines = [
-    { kind: '호재', text: '으업비트 v1.1 정식 오픈! 가상 시드 1,000만 원이 지급되었습니다' },
+    { kind: '호재', text: '으업비트 v1.2 정식 오픈! 가상 시드 1,000만 원이 지급되었습니다' },
     { kind: '호재', text: '실시간 속보에 주목하세요 — 호재·악재가 터지면 차트가 널뛰어요' },
     { kind: '호재', text: '처음이라면 ⚙️ 설정 → 📖 도움말(용어 사전)부터 확인해 보세요' }
   ];
@@ -484,23 +503,117 @@
     tickerHeadlines.unshift({ kind: item.kind, text: item.text });
     if (tickerHeadlines.length > 8) tickerHeadlines.length = 8;
     renderTicker();
+    /* v1.2: 속보 히스토리 저장 → 📰 뉴스 모달에서 최신순 조회 */
+    state.news.unshift({
+      ts: item.ts, target: item.target, kind: item.kind, dir: item.dir, pct: item.pct,
+      big: !!item.big, level: item.level || (item.big ? '대형' : '중'),
+      cat: item.cat || '', catName: item.catName || '', text: item.text
+    });
+    if (state.news.length > 100) state.news.length = 100;
+    save();
+    var nModal = $('newsModal');
+    if (nModal && nModal.classList.contains('open')) renderNewsList();
+    else { newsUnseen++; updateNewsBadge(); }
     var chip = chipEls[item.target];
     if (chip) {
       chip.classList.remove('ping');
       void chip.offsetWidth;
       chip.classList.add('ping');
     }
-    if (item.target === 'all' || item.target === ui.active) {
+    if (item.target === ui.active && !(nModal && nModal.classList.contains('open'))) {
       showBreakBanner(item);
       Sound.news();
     }
+  }
+
+  /* ===================== 📰 뉴스 모달 (v1.2) ===================== */
+  function fmtClock(ts) {
+    var d = new Date(ts);
+    function p(n) { return (n < 10 ? '0' : '') + n; }
+    return p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+  }
+  function updateNewsBadge() {
+    var b = $('newsBadge');
+    if (!b) return;
+    if (newsUnseen > 0) {
+      b.textContent = newsUnseen > 99 ? '99+' : String(newsUnseen);
+      b.classList.add('show');
+    } else {
+      b.textContent = '';
+      b.classList.remove('show');
+    }
+  }
+  function renderNewsList() {
+    var list = $('newsList');
+    if (!list) return;
+    var arr = state.news.filter(function (n) {
+      if (newsFilter.coin !== 'all' && n.target !== newsFilter.coin) return false;
+      if (newsFilter.kind !== 'all' && n.kind !== newsFilter.kind) return false;
+      return true;
+    });
+    var cnt = $('newsCount');
+    if (cnt) cnt.textContent = arr.length + '건';
+    if (!arr.length) {
+      list.innerHTML = '<div class="news-empty">' + (state.news.length
+        ? '조건에 맞는 속보가 없어요.<br>다른 코인이나 호재·악재 필터를 눌러 보세요.'
+        : '아직 기록된 속보가 없어요.<br>잠시만 기다리면 첫 속보가 터집니다!') + '</div>';
+      return;
+    }
+    list.innerHTML = arr.map(function (n) {
+      var c = Market.coins[n.target];
+      var col = c ? c.color : '#8b95a5';
+      var up = n.dir > 0;
+      var pctTxt = (up ? '+' : '-') + Math.abs(n.pct).toFixed(2) + '%';
+      return '<div class="news-item ' + (up ? 'ni-up' : 'ni-down') + (n.big ? ' ni-big' : '') + '" data-coin="' + escapeHtml(n.target) + '" data-kind="' + escapeHtml(n.kind) + '">' +
+        '<div class="ni-top">' +
+          '<span class="ni-time num">' + fmtClock(n.ts) + '</span>' +
+          '<span class="ni-sym num" style="--c:' + col + '">' + escapeHtml(n.target) + '</span>' +
+          '<span class="ni-kind ' + (up ? 'up' : 'down') + '">' + (up ? '▲ 호재' : '▼ 악재') + '</span>' +
+          (n.catName ? '<span class="ni-cat">' + escapeHtml(n.catName) + '</span>' : '') +
+          (n.big ? '<span class="ni-big-tag">🔥 대형</span>' : (n.level === '약' ? '<span class="ni-lv">약</span>' : '')) +
+          '<span class="ni-pct num ' + (up ? 'up' : 'down') + '">' + pctTxt + '</span>' +
+        '</div>' +
+        '<div class="ni-text">' + escapeHtml(n.text) + '</div>' +
+        '</div>';
+    }).join('');
+  }
+  function openNewsModal() {
+    newsUnseen = 0;
+    updateNewsBadge();
+    renderNewsList();
+    var list = $('newsList');
+    if (list) list.scrollTop = 0;
+    openModal('newsModal');
+  }
+  function initNews() {
+    var btn = $('btnNews');
+    if (btn) btn.addEventListener('click', function () { Sound.click(); openNewsModal(); });
+    var cf = $('newsCoinFilter');
+    if (cf) cf.addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-coin]');
+      if (!b) return;
+      newsFilter.coin = b.dataset.coin;
+      var all = cf.querySelectorAll('button');
+      for (var i = 0; i < all.length; i++) all[i].classList.toggle('active', all[i] === b);
+      renderNewsList();
+    });
+    var kf = $('newsKindFilter');
+    if (kf) kf.addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-kind]');
+      if (!b) return;
+      newsFilter.kind = b.dataset.kind;
+      var all = kf.querySelectorAll('button');
+      for (var i = 0; i < all.length; i++) all[i].classList.toggle('active', all[i] === b);
+      renderNewsList();
+    });
+    updateNewsBadge();
   }
 
   /* ===================== 모달 ===================== */
   function openModal(id) { var el = $(id); if (el) el.classList.add('open'); }
   function closeModal(id) { var el = $(id); if (el) el.classList.remove('open'); }
   function anyModalOpen() {
-    return ['onboardModal', 'settingsModal', 'helpModal', 'flexModal', 'tpslModal', 'rescueModal'].some(function (id) {
+    return ['onboardModal', 'settingsModal', 'helpModal', 'flexModal', 'tpslModal', 'rescueModal', 'newsModal'].some(function (id) {
       var el = $(id); return el && el.classList.contains('open');
     });
   }
@@ -509,7 +622,7 @@
   function showLiqOverlay(sym, pos, price, lost) {
     var liq = calcLiq(pos.side, pos.entry, pos.margin, pos.qty);
     var sub = $('liqSub');
-    sub.innerHTML = escapeHtml(sym + ' ' + (pos.side === 'long' ? '롱' : '숏') + ' ' + Math.round(effLev(pos)) + 'x') +
+    sub.innerHTML = '<b>강제 청산</b> · ' + escapeHtml(sym + ' ' + (pos.side === 'long' ? '롱' : '숏') + ' ' + Math.round(effLev(pos)) + 'x') +
       ' · 청산가 ' + fmtPrice(liq) + ' → 현재가 ' + fmtPrice(price) + '<br><b>−' + fmtMoney(lost) + '</b> 증거금 전액 소멸';
     $('liqQuote').textContent = LIQ_QUOTES[Math.floor(Math.random() * LIQ_QUOTES.length)];
     var ov = $('liqOverlay');
@@ -551,7 +664,7 @@
     var rows = [
       ['총 거래 횟수', st.trades + '회'],
       ['수익 / 손실', st.wins + '승 ' + st.losses + '패'],
-      ['청산 횟수', st.liquidations + '회'],
+      ['강제 청산 횟수', st.liquidations + '회'],
       ['최고 자산', fmtMoney(st.maxEquity)],
       ['최고 실현 수익', fmtSigned(st.bestTrade)],
       ['보유 플렉스', state.collection.length + ' / ' + ITEMS.length]
@@ -570,15 +683,6 @@
     updateChartProps();
   }
   function initSettings() {
-    var sw = $('swSound');
-    sw.checked = state.settings.sound !== false;
-    sw.addEventListener('change', function () {
-      state.settings.sound = sw.checked;
-      Sound.init();
-      Sound.setEnabled(sw.checked);
-      if (sw.checked) Sound.click();
-      save();
-    });
     $('colorSeg').addEventListener('click', function (e) {
       var b = e.target.closest('button[data-color]');
       if (!b) return;
@@ -877,6 +981,7 @@
     dot.style.boxShadow = '0 0 8px ' + c.color;
     $('symCode').textContent = c.sym;
     $('symName').textContent = c.name;
+    var pf = $('symProfile'); if (pf) pf.textContent = c.profile || '';
     var priceEl = $('symPrice');
     priceEl.textContent = '₩' + fmtPrice(c.price);
     if (lastSymPrice !== null && c.price !== lastSymPrice) {
@@ -936,12 +1041,12 @@
       var ekey = 'empty|' + others.join(',');
       if (posRenderKey !== ekey) {
         posRenderKey = ekey;
-        card.className = 'card pos-card';
+        card.className = 'card pos-card pos-card-empty';
         if (others.length) {
           var otherTxt = others.map(function (s) { return s + ' ' + (state.positions[s].side === 'long' ? '롱' : '숏'); }).join(' · ');
-          card.innerHTML = '<div class="pos-empty"><span class="pe-ico">👀</span><div><b>다른 종목에 보유 포지션이 있어요</b><span>' + otherTxt + ' — 위 코인 칩(● 표시)을 눌러 확인하세요.</span></div></div>';
+          card.innerHTML = '<div class="pos-empty-slim"><span class="pe-ico">👀</span><span class="pes-txt"><b>다른 종목 보유</b> ' + otherTxt + ' · 코인 칩(●)을 눌러 확인</span></div>';
         } else {
-          card.innerHTML = '<div class="pos-empty"><span class="pe-ico">📭</span><div><b>보유 중인 포지션이 없어요</b><span>아래 롱·숏 버튼을 누르면 현재 가격으로 바로 진입합니다. 용어가 낯설다면 ⚙️ 설정 → 📖 도움말을 열어 보세요.</span></div></div>';
+          card.innerHTML = '<div class="pos-empty-slim"><span class="pe-ico">📭</span><span class="pes-txt"><b>보유 포지션 없음</b> · 아래 롱/숏으로 바로 진입</span></div>';
         }
       }
       return;
@@ -972,9 +1077,9 @@
         '<div class="pos-actions">' +
           '<button data-act="add">＋ 추가매수<small>물타기·불타기</small></button>' +
           '<button data-act="tpsl">🎯 TP/SL<small>익절·손절 설정</small></button>' +
-          '<button data-act="reverse">🔁 반전<small>청산 후 반대 진입</small></button>' +
-          '<button data-act="half">절반 청산<small>50%만 닫기</small></button>' +
-          '<button data-act="close" class="danger">💥 전체 청산</button>' +
+          '<button data-act="reverse">🔁 반전<small>매도 후 반대 진입</small></button>' +
+          '<button data-act="half">절반 매도<small>50%만 매도</small></button>' +
+          '<button data-act="close" class="danger">💥 전량 매도</button>' +
         '</div>';
     }
     var c = Market.coins[sym], p = c.price;
@@ -1010,11 +1115,11 @@
     var calc = orderCalc();
     var p = calc.price;
     $('ordMargin').textContent = fmtMoney(calc.margin);
-    $('ordNotional').textContent = calc.margin > 0 ? fmtMoney(calc.notional) + ' (' + lev + 'x)' : '—';
+    $('ordNotional').textContent = calc.margin > 0 ? fmtMoney(calc.notional) : '—';
     $('ordQty').textContent = calc.qty > 0 ? fmtQty(calc.qty) + ' ' + ui.active : '—';
     var liqL = calcLiq('long', p, calc.margin, calc.qty);
     var liqS = calcLiq('short', p, calc.margin, calc.qty);
-    $('ordLiq').textContent = calc.margin >= MIN_MARGIN ? ('롱 ' + fmtPrice(liqL) + ' · 숏 ' + fmtPrice(liqS)) : '—';
+    $('ordLiq').innerHTML = calc.margin >= MIN_MARGIN ? ('<span class="ol">롱 ' + fmtPrice(liqL) + '</span><span class="os">숏 ' + fmtPrice(liqS) + '</span>') : '—';
 
     var warn = $('levWarn'), warnTxt, warnCls = '';
     if (calc.margin < MIN_MARGIN || calc.qty <= 0) {
@@ -1039,12 +1144,12 @@
       longSmall.textContent = 'Long · 오를 때 ▲';
       shortSmall.textContent = 'Short · 내릴 때 ▼';
     } else if (pos.side === 'long') {
-      $('orderHint').textContent = '보유 롱에 추가 진입됩니다(물타기·불타기). 숏 버튼을 누르면 롱 청산 후 숏으로 전환돼요.';
+      $('orderHint').textContent = '보유 롱에 추가 진입됩니다(물타기·불타기). 숏 버튼을 누르면 롱 매도 후 숏으로 전환돼요.';
       longSmall.textContent = '롱 추가 · 물타기/불타기';
-      shortSmall.textContent = '숏 전환 · 롱 청산 후';
+      shortSmall.textContent = '숏 전환 · 롱 매도 후';
     } else {
-      $('orderHint').textContent = '보유 숏에 추가 진입됩니다(물타기·불타기). 롱 버튼을 누르면 숏 청산 후 롱으로 전환돼요.';
-      longSmall.textContent = '롱 전환 · 숏 청산 후';
+      $('orderHint').textContent = '보유 숏에 추가 진입됩니다(물타기·불타기). 롱 버튼을 누르면 숏 매도 후 롱으로 전환돼요.';
+      longSmall.textContent = '롱 전환 · 숏 매도 후';
       shortSmall.textContent = '숏 추가 · 물타기/불타기';
     }
   }
@@ -1088,8 +1193,40 @@
     chart.requestDraw();
   }
 
+  function updateRegimePill() {
+    var el = $('regimePill');
+    if (!el || !Market.regime) return;
+    var rg = Market.regime;
+    if (rg.key === lastRegimeKey) return;
+    lastRegimeKey = rg.key;
+    el.textContent = rg.emoji + ' ' + rg.name;
+    el.className = 'regime-pill r-' + rg.key;
+    void el.offsetWidth;
+    el.classList.add('pulse');
+  }
+
+  function initTradeTabs() {
+    var tabs = $('tsTabs');
+    if (!tabs) return;
+    tabs.addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-tab]');
+      if (!b) return;
+      ui.tab = b.dataset.tab;
+      var sec = $('tradeSection');
+      if (sec) sec.dataset.tab = ui.tab;
+      var all = tabs.querySelectorAll('button');
+      for (var i = 0; i < all.length; i++) {
+        all[i].classList.toggle('active', all[i] === b);
+        all[i].setAttribute('aria-selected', all[i] === b ? 'true' : 'false');
+      }
+      if (ui.tab === 'book') updateOrderBook(true);
+      Sound.click();
+    });
+  }
+
   function updateAll() {
     updateHeader();
+    updateRegimePill();
     updateSymBar();
     updateChips();
     updatePosCard();
@@ -1116,6 +1253,7 @@
     tickN++;
     checkPositions();
     milestoneCheck();
+    updateRegimePill();
     updateHeader();
     updateSymBar();
     updateChips();
@@ -1241,7 +1379,7 @@
     }
     document.addEventListener('keydown', function (e) {
       if (e.key !== 'Escape') return;
-      ['tpslModal', 'helpModal', 'flexModal', 'settingsModal'].forEach(function (id) {
+      ['tpslModal', 'helpModal', 'flexModal', 'settingsModal', 'newsModal'].forEach(function (id) {
         var el = $(id);
         if (el && el.classList.contains('open')) closeModal(id);
       });
@@ -1254,7 +1392,7 @@
   /* ===================== 시작 ===================== */
   function init() {
     Market.init(state.prices);
-    Sound.setEnabled(state.settings.sound !== false);
+    lastRegimeKey = '';
 
     buildChips();
     renderGlossary();
@@ -1264,6 +1402,8 @@
     initFlex();
     initTpsl();
     initRescue();
+    initNews();
+    initTradeTabs();
 
     chart = new KChart($('chartCanvas'));
     chart.zoom = window.innerWidth < 600 ? 42 : 80;
@@ -1280,6 +1420,8 @@
 
     Market.onTick = onTick;
     Market.onNews = onNews;
+    Market.onRegime = function () { updateRegimePill(); };
+    updateRegimePill();
     Market.start();
 
     if (!state.nick) {
@@ -1303,7 +1445,8 @@
       executeOrder: executeOrder, closePosition: closePosition, manualClose: manualClose,
       reversePosition: reversePosition, checkPositions: checkPositions, checkBankrupt: checkBankrupt,
       updateAll: updateAll, getChart: function () { return chart; }, save: save,
-      resetAccount: resetAccount
+      resetAccount: resetAccount, renderNewsList: renderNewsList, openNewsModal: openNewsModal,
+      newsFilter: newsFilter, Market: Market
     };
   }
 
