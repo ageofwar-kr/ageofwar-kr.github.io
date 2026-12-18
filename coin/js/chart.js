@@ -178,6 +178,8 @@
     var py = yOf(price);
     var tagShown = py >= padT && py <= padT + priceH;
     var tagY = tagShown ? Math.max(padT + 8, Math.min(padT + priceH - 8, py)) : 0;
+    /* 십자선 가격 태그도 같은 규칙으로 축 눈금을 가리지 않게 한다 */
+    var crossY = this.cross ? Math.max(padT, Math.min(padT + priceH, this.cross.y)) : null;
 
     /* 가로 그리드 + 가격 축 */
     ctx.lineWidth = 1;
@@ -194,6 +196,7 @@
       ctx.stroke();
       /* v1.1: 현재가 태그(높이 17px)와 ±16px 이내면 숫자를 그리지 않아 절대 겹치지 않게 함 */
       if (tagShown && Math.abs(gy - tagY) <= 16) continue;
+      if (crossY !== null && Math.abs(gy - crossY) <= 14) continue;
       ctx.fillStyle = axisCol;
       ctx.textAlign = 'left';
       ctx.fillText(fmtComma(gp), plotR + 5, gy);
