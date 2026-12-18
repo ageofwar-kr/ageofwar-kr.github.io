@@ -1,4 +1,4 @@
-/* 으업비트 v1.0 — UEOPBIT EXCHANGE (다크 트레이딩 UI) */
+/* 으업비트 v1.1 — UEOPBIT EXCHANGE (다크 트레이딩 UI) */
 :root {
   --bg: #0b0e11;
   --bg2: #0d1218;
@@ -32,7 +32,10 @@ body {
   font-size: 14px;
   line-height: 1.4;
   min-height: 100vh;
+  /* v1.1: overflow-x clip — hidden은 body를 스크롤 컨테이너로 만들어 sticky 헤더와
+     겹치며 안드로이드에서 스크롤 시 상단 카드가 검게 지워지는 원인이었다 */
   overflow-x: hidden;
+  overflow-x: clip;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
@@ -49,8 +52,9 @@ h1, h2, p { margin: 0; }
   position: sticky; top: 0; z-index: 40;
   display: flex; align-items: center; justify-content: space-between;
   height: 54px; padding: 0 12px;
-  background: rgba(11, 14, 17, 0.92);
-  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  /* v1.1: backdrop-filter 제거 — 안드로이드 인앱/크롬에서 sticky + blur 조합이
+     GPU 합성 오류로 스크롤 중 상단 카드를 검게 지웠다. 불투명 다크 배경으로 대체 */
+  background: #0b0e11;
   border-bottom: 1px solid var(--line);
 }
 .brand { display: flex; align-items: center; gap: 9px; min-width: 0; }
@@ -299,7 +303,7 @@ input[type=range]::-moz-range-thumb { width: 16px; height: 16px; border-radius: 
 .break-banner.bad { color: #fff; background: linear-gradient(90deg, #ff5268, #c92a45); }
 .toasts { position: fixed; top: 60px; left: 50%; transform: translateX(-50%); z-index: 300; display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; width: max-content; max-width: 94vw; }
 .toast {
-  background: rgba(18, 24, 32, 0.97); border: 1px solid var(--line2); border-left: 3px solid var(--gold);
+  background: #121820; border: 1px solid var(--line2); border-left: 3px solid var(--gold);
   color: var(--txt); padding: 8px 13px; border-radius: 10px; font-size: 11.5px; font-weight: 600;
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5); animation: toastIn 0.22s ease-out; max-width: 94vw; line-height: 1.4;
   word-break: keep-all;
@@ -307,16 +311,16 @@ input[type=range]::-moz-range-thumb { width: 16px; height: 16px; border-radius: 
 .toast.out { opacity: 0; transform: translateY(-6px); transition: opacity 0.25s, transform 0.25s; }
 .toast.long, .toast.profit { border-left-color: var(--green); }
 .toast.short, .toast.loss { border-left-color: var(--red); }
-.toast.profit { background: rgba(10, 34, 25, 0.97); }
-.toast.loss { background: rgba(40, 12, 18, 0.97); }
+.toast.profit { background: #0a2219; }
+.toast.loss { background: #280c12; }
 .toast.warn { border-left-color: var(--orange); }
 @keyframes toastIn { from { opacity: 0; transform: translateY(-8px) scale(0.97); } to { opacity: 1; transform: none; } }
 
 /* ===== 모달 공통 ===== */
 .modal-backdrop {
   position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center;
-  padding: 14px; background: rgba(3, 6, 10, 0.74);
-  -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px);
+  /* v1.1: 모바일 호환을 위해 backdrop-filter 대신 어두운 불투명 배경 */
+  padding: 14px; background: rgba(3, 6, 10, 0.88);
   opacity: 0; pointer-events: none; transition: opacity 0.2s;
 }
 .modal-backdrop.open { opacity: 1; pointer-events: auto; }
@@ -462,8 +466,7 @@ input[type=range]::-moz-range-thumb { width: 16px; height: 16px; border-radius: 
 /* ===== 청산 오버레이 ===== */
 .liq-overlay {
   position: fixed; inset: 0; z-index: 200; display: flex; align-items: center; justify-content: center;
-  padding: 20px; background: rgba(52, 4, 12, 0.8);
-  -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
+  padding: 20px; background: rgba(52, 4, 12, 0.92);
   opacity: 0; pointer-events: none; transition: opacity 0.2s;
 }
 .liq-overlay.show { opacity: 1; pointer-events: auto; }

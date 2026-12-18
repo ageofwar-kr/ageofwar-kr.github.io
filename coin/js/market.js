@@ -1,4 +1,4 @@
-/* 으업비트 v1.0 — 가상 선물 시장 시뮬레이션 엔진 (가격·캔들·호가·속보) */
+/* 으업비트 v1.1 — 가상 선물 시장 시뮬레이션 엔진 (가격·캔들·호가·속보) */
 (function () {
   'use strict';
   var DK = window.DK = window.DK || {};
@@ -10,7 +10,7 @@
     { sym: 'BTC',    name: '비트코인', base: 134500000, tick: 100, vol: 0.00055, drift: 0.000002,  initChg: 1.8,  vol24: 4.2e12, color: '#f7931a', bookQty: 0.36,  qtyTick: 0.05 },
     { sym: 'DOGE',   name: '도지코인', base: 3200,      tick: 1,   vol: 0.0016,  drift: -0.000001, initChg: 4.6,  vol24: 3.1e11, color: '#c2a633', bookQty: 90000, qtyTick: 12000 },
     { sym: 'DRAKA',  name: '드카코인', base: 1250,      tick: 1,   vol: 0.0026,  drift: 0.000004,  initChg: 12.7, vol24: 8.7e10, color: '#f0b90b', bookQty: 60000, qtyTick: 9000 },
-    { sym: 'KTX',    name: 'KTX코인',  base: 8400,      tick: 5,   vol: 0.0011,  drift: 0.000001,  initChg: -2.4, vol24: 1.9e11, color: '#3b82f6', bookQty: 5200,  qtyTick: 700 },
+    { sym: 'YAR',    name: '야르코인', base: 980,      tick: 1,   vol: 0.0042,  drift: 0.000006,  initChg: 27.4, vol24: 3.4e10, color: '#c084fc', bookQty: 480000, qtyTick: 60000 },
     { sym: 'KIMCHI', name: '김치코인', base: 4200,      tick: 1,   vol: 0.0020,  drift: 0.000002,  initChg: 6.3,  vol24: 6.4e10, color: '#ef4444', bookQty: 18000, qtyTick: 2500 }
   ];
 
@@ -19,7 +19,7 @@
     { kind: '호재', target: 'DRAKA',  mag: 2.6, text: '으업비트, DRAKA 생태계에 1조 원 투자설… 시장 "매수 우위"' },
     { kind: '호재', target: 'BTC',    mag: 1.3, text: '비트코인 현물 ETF 자금 순유입 사상 최대' },
     { kind: '호재', target: 'DOGE',   mag: 2.4, text: '일론 머스크, X에 강아지 사진 한 장 올림… 밈코인 시장 "들썩"' },
-    { kind: '호재', target: 'KTX',    mag: 2.0, text: 'KTX코인, 명절 귀성 특수 기대감에 거래량 폭발' },
+    { kind: '호재', target: 'YAR',    mag: 3.2, text: '야르코인, "야르~" 밈 영상 조회수 폭발… 신규 매수세 몰려' },
     { kind: '호재', target: 'KIMCHI', mag: 2.2, text: '김치코인, 해외 거래소 동시 상장설에 들썩' },
     { kind: '호재', target: 'all',    mag: 1.0, text: '美 연준 의장, "커피는 아이스" 발언… 위험자산 선호 확대' },
     { kind: '호재', target: 'BTC',    mag: 1.6, text: '고래 지갑, BTC 5,000개 장기 보유 선언' },
@@ -30,7 +30,7 @@
     { kind: '악재', target: 'all',    mag: 1.2, text: '美 규제 당국, 가상자산 과세 강화 검토 소식' },
     { kind: '악재', target: 'DRAKA',  mag: 2.5, text: 'DRAKA "의심 지갑" 대량 이동 포착… 투자심리 냉각' },
     { kind: '악재', target: 'DOGE',   mag: 2.2, text: '도지코인, "결제 재개 없다"는 소식에 실망 매물' },
-    { kind: '악재', target: 'KTX',    mag: 1.9, text: 'KTX코인, 노선 지연 보상 논란으로 투자심리 위축' },
+    { kind: '악재', target: 'YAR',    mag: 3.0, text: '야르코인, 개발자 지갑 대량 이동설에 패닉 셀… 커뮤니티 술렁' },
     { kind: '악재', target: 'KIMCHI', mag: 2.3, text: '김치코인 유통량 절반 "수상한 지갑" 이동설' },
     { kind: '악재', target: 'BTC',    mag: 1.7, text: '마진콜 연쇄 발생… 롱 포지션 대거 청산' },
     { kind: '악재', target: 'all',    mag: 1.5, text: '속보: 대형 거래소 서버 점검… 순간 변동성 확대' }

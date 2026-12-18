@@ -1,4 +1,4 @@
-/* 으업비트 v1.0 — 캔들스틱 차트 (HTML5 Canvas: 캔들·거래량·이동평균·포지션 라인·십자선) */
+/* 으업비트 v1.1 — 캔들스틱 차트 (HTML5 Canvas: 캔들·거래량·이동평균·포지션 라인·십자선) */
 (function () {
   'use strict';
   var DK = window.DK = window.DK || {};
@@ -172,6 +172,13 @@
     var cw = plotW / vis;
     function xOf(i) { return plotL + (i + 0.5) * cw; }
 
+    /* 현재가 태그 위치를 먼저 계산 — 축 눈금 숫자가 태그와 겹치면 그 눈금은 생략한다 */
+    var lastC = candles[candles.length - 1];
+    var price = P.price || lastC.c;
+    var py = yOf(price);
+    var tagShown = py >= padT && py <= padT + priceH;
+    var tagY = tagShown ? Math.max(padT + 8, Math.min(padT + priceH - 8, py)) : 0;
+
     /* 가로 그리드 + 가격 축 */
     ctx.lineWidth = 1;
     ctx.font = '500 10px ' + MONO;
@@ -185,6 +192,8 @@
       ctx.moveTo(plotL, gy);
       ctx.lineTo(plotR, gy);
       ctx.stroke();
+      /* v1.1: 현재가 태그(높이 17px)와 ±16px 이내면 숫자를 그리지 않아 절대 겹치지 않게 함 */
+      if (tagShown && Math.abs(gy - tagY) <= 16) continue;
       ctx.fillStyle = axisCol;
       ctx.textAlign = 'left';
       ctx.fillText(fmtComma(gp), plotR + 5, gy);
@@ -255,10 +264,7 @@
     }
 
     /* 현재가 라인 + 태그 */
-    var lastC = candles[candles.length - 1];
-    var price = P.price || lastC.c;
-    var py = yOf(price);
-    if (py >= padT && py <= padT + priceH) {
+    if (tagShown) {
       var pcol = (lastC.c >= lastC.o) ? pal.up : pal.down;
       ctx.strokeStyle = pcol;
       ctx.globalAlpha = 0.8;
@@ -274,7 +280,6 @@
       ctx.beginPath();
       ctx.arc(xOf(view.length - 1), py, 3, 0, Math.PI * 2);
       ctx.fill();
-      var tagY = Math.max(padT + 8, Math.min(padT + priceH - 8, py));
       ctx.fillStyle = pcol;
       roundRect(ctx, plotR + 2, tagY - 8.5, padR - 4, 17, 3.5);
       ctx.fill();

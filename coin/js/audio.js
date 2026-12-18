@@ -1,4 +1,4 @@
-/* 으업비트 v1.0 — Web Audio 효과음 엔진 (외부 음원 없이 합성) */
+/* 으업비트 v1.1 — Web Audio 효과음 엔진 (외부 음원 없이 합성) */
 (function () {
   'use strict';
   var DK = window.DK = window.DK || {};

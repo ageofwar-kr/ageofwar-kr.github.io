@@ -1,4 +1,4 @@
-/* 으업비트 v1.0 — UEOPBIT EXCHANGE : 트레이딩 로직 + UI */
+/* 으업비트 v1.1 — UEOPBIT EXCHANGE : 트레이딩 로직 + UI */
 (function () {
   'use strict';
   var DK = window.DK;
@@ -84,7 +84,7 @@
     return {
       v: 1, nick: '', balance: START_BALANCE, positions: {}, collection: [],
       settings: { sound: true, colorMode: 'global' },
-      stats: defaultStats(), prices: {}
+      stats: defaultStats(), prices: {}, migrated: []
     };
   }
   function loadState() {
@@ -107,10 +107,16 @@
     if (saved.prices && typeof saved.prices === 'object') base.prices = saved.prices;
     if (saved.positions && typeof saved.positions === 'object') {
       for (var sym in saved.positions) {
-        if (Market.order.indexOf(sym) === -1) continue;
         var p = saved.positions[sym];
         if (!p || (p.side !== 'long' && p.side !== 'short')) continue;
         if (!(p.qty > 0) || !(p.margin > 0) || !(p.entry > 0)) continue;
+        /* v1.1: 상장폐지된 종목(예: KTX코인 → 야르코인 교체)의 남은 포지션은
+           진입가로 정리하고 증거금을 그대로 돌려준다 — 예전 저장 데이터에서도 에러 없이 안전하게 복구 */
+        if (Market.order.indexOf(sym) === -1) {
+          base.balance += p.margin;
+          base.migrated.push(sym);
+          continue;
+        }
         base.positions[sym] = {
           side: p.side, qty: p.qty, entry: p.entry, margin: p.margin,
           tp: (typeof p.tp === 'number' && p.tp > 0) ? p.tp : null,
@@ -442,7 +448,7 @@
   }
 
   var tickerHeadlines = [
-    { kind: '호재', text: '으업비트 v1.0 정식 오픈! 가상 시드 1,000만 원이 지급되었습니다' },
+    { kind: '호재', text: '으업비트 v1.1 정식 오픈! 가상 시드 1,000만 원이 지급되었습니다' },
     { kind: '호재', text: '실시간 속보에 주목하세요 — 호재·악재가 터지면 차트가 널뛰어요' },
     { kind: '호재', text: '처음이라면 ⚙️ 설정 → 📖 도움말(용어 사전)부터 확인해 보세요' }
   ];
@@ -1280,6 +1286,14 @@
       openModal('onboardModal');
     } else {
       updateHeader();
+    }
+
+    /* v1.1: 예전 저장 데이터에 남아 있던 상장폐지 종목 포지션 안내 */
+    if (state.migrated && state.migrated.length) {
+      var oldSyms = state.migrated;
+      state.migrated = [];
+      toast('🔁 ' + oldSyms.join('·') + ' 상장폐지 — 보유 포지션을 진입가로 정리하고 증거금을 돌려드렸어요', 'info', 3600);
+      save();
     }
 
     /* 디버그/검증용 핸들 — 게임 UI와 무관 */
