@@ -522,8 +522,10 @@ h1, h2, h3, h4, p { margin: 0; }
 .about-credit { font-size: 8.5px; color: #7b8b9d; margin-top: 6px; line-height: 1.5; border-top: 1px dashed var(--line); padding-top: 5px; }
 
 @media (max-height: 480px) {
-  .ytp-stage { aspect-ratio: 16 / 6.2; }
-  .ytp-comments { max-height: 140px; }
+  .ytp-stage { aspect-ratio: auto; height: 104px; max-height: none; }
+  .ytp-emoji { font-size: 40px; }
+  .ytp-desc, .ytp-tags { display: none; }
+  .ytp-comments { max-height: 130px; }
 }
 
 /* ================= 속보 배너 · 토스트 · 모달 ================= */
