@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#10243d">
+<title>청해특별시 v1.0 — AI 가상도시 시뮬레이션 | CHEONGHAE SPECIAL CITY</title>
+<meta name="description" content="청해특별시 v1.0 — 바다와 산업이 공존하는 가상의 해안 대도시. 23명의 AI 주민, 실시간 청해톡·청해일보·청튜브·청스타·청해구글과 함께 청해특별시장이 되어 도시를 운영하세요.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700;800&display=swap">
+<link rel="stylesheet" href="css/style.css">
+<script>
+window.__DK_ERRORS = [];
+window.addEventListener('error', function (e) { window.__DK_ERRORS.push(String((e && e.message) || e)); });
+window.addEventListener('unhandledrejection', function (e) { window.__DK_ERRORS.push('rejection: ' + String(e && e.reason)); });
+</script>
+</head>
+<body>
+<div id="app">
+
+  <!-- 상단 바 -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">청</div>
+      <div class="brand-txt">
+        <div class="brand-name">청해특별시 <span class="ver">v1.0</span></div>
+        <div class="brand-sub" id="sloganTxt">바다와 산업, 시민이 함께 뛰는 도시</div>
+      </div>
+    </div>
+    <div class="top-info">
+      <div class="clock-chip" id="clockChip" title="게임 시계">
+        <span class="w-ic" id="wIcon">☀️</span>
+        <span class="num" id="dayTxt">1일차</span>
+        <span class="num clock-time" id="timeTxt">08:00</span>
+        <span class="num temp" id="tempTxt">15°</span>
+      </div>
+      <div class="speeds" role="group" aria-label="배속">
+        <button type="button" class="sp-btn" data-speed="0" title="일시정지" aria-label="일시정지">⏸</button>
+        <button type="button" class="sp-btn active" data-speed="1" aria-label="1배속">1×</button>
+        <button type="button" class="sp-btn" data-speed="2" aria-label="2배속">2×</button>
+        <button type="button" class="sp-btn" data-speed="5" aria-label="5배속">5×</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 청해일보 속보 티커 -->
+  <div class="ticker" aria-label="청해일보 속보">
+    <span class="tk-tag">청해일보</span>
+    <div class="tk-view"><div class="tk-track" id="tickerTrack"></div></div>
+  </div>
+
+  <main class="layout">
+
+    <!-- 지도 -->
+    <section class="map-card" id="mapCard" aria-label="청해특별시 가로 해안 지도">
+      <div class="map-toolbar">
+        <div class="map-chips" id="mapChips" role="group" aria-label="구역 선택">
+          <button type="button" class="map-chip active" data-dist="all">🧭 전체</button>
+          <button type="button" class="map-chip" data-dist="songpo" style="--dc:#d97a3f">송포구</button>
+          <button type="button" class="map-chip" data-dist="haegeum" style="--dc:#4d6d8f">해금구</button>
+          <button type="button" class="map-chip" data-dist="cheonghae" style="--dc:#3c66ad">청해구</button>
+          <button type="button" class="map-chip" data-dist="haecheon" style="--dc:#675ac0">해천구</button>
+          <button type="button" class="map-chip" data-dist="cheongram" style="--dc:#289a76">청람구</button>
+        </div>
+        <div class="map-zoom" role="group" aria-label="지도 확대·축소">
+          <button type="button" id="zoomIn" title="확대" aria-label="확대">+</button>
+          <button type="button" id="zoomOut" title="축소" aria-label="축소">−</button>
+          <button type="button" id="zoomFit" title="전체 보기" aria-label="전체 보기">⤢</button>
+        </div>
+      </div>
+      <div class="map-stage" id="mapStage">
+        <div class="map-legend" id="mapLegend" aria-label="지도 범례">
+          <span><i class="lg lg-sub"></i>지하철 1호선</span>
+          <span><i class="lg lg-rail"></i>철도(KTX·화물)</span>
+          <span>🚌 시내버스</span><span>🚕 택시</span><span>🚗 자가용</span>
+          <span>🚓 경찰</span><span>🚒 소방</span><span>🚑 구급</span>
+        </div>
+        <div class="map-card-panel" id="mapCardPanel"></div>
+      </div>
+    </section>
+
+    <!-- 우측 패널 -->
+    <section class="panel" aria-label="청해특별시 운영 패널">
+      <nav class="tabs" id="tabs" role="tablist" aria-label="패널 탭">
+        <button type="button" class="tab active" data-tab="sns" role="tab" aria-selected="true">💬 청해톡</button>
+        <button type="button" class="tab" data-tab="office" role="tab" aria-selected="false">🏛️ 시장실</button>
+        <button type="button" class="tab" data-tab="news" role="tab" aria-selected="false">📰 청해일보</button>
+        <button type="button" class="tab" data-tab="internet" role="tab" aria-selected="false">🌐 인터넷</button>
+        <button type="button" class="tab" data-tab="settings" role="tab" aria-selected="false">⚙️ 설정</button>
+      </nav>
+      <div class="panel-body" id="panelBody">
+        <section class="tab-pane active" id="tab-sns" role="tabpanel" aria-label="청해톡"></section>
+        <section class="tab-pane" id="tab-office" role="tabpanel" aria-label="시장실"></section>
+        <section class="tab-pane" id="tab-news" role="tabpanel" aria-label="청해일보"></section>
+        <section class="tab-pane" id="tab-internet" role="tabpanel" aria-label="도시 인터넷">
+          <div class="browser">
+            <div class="brw-bar">
+              <div class="brw-nav">
+                <button type="button" id="brwBack" title="뒤로" aria-label="뒤로">←</button>
+                <button type="button" id="brwRefresh" title="새로고침" aria-label="새로고침">↻</button>
+              </div>
+              <div class="brw-url"><span id="brwLock">🔒</span><input id="brwUrl" type="text" spellcheck="false" aria-label="주소창(사이트 주소 또는 검색어)" autocomplete="off"></div>
+            </div>
+            <div class="brw-tabs" role="tablist" aria-label="가상 사이트 전환">
+              <button type="button" class="brw-tab active" data-site="google">🔍 청해구글</button>
+              <button type="button" class="brw-tab" data-site="youtube">▶️ 청해유튜브</button>
+              <button type="button" class="brw-tab" data-site="insta">📸 청해인스타</button>
+              <button type="button" class="brw-tab" data-site="news">📰 청해일보</button>
+              <button type="button" class="brw-tab" data-site="talk">💬 청해톡</button>
+            </div>
+            <div class="brw-view" id="brwView"></div>
+          </div>
+        </section>
+        <section class="tab-pane" id="tab-settings" role="tabpanel" aria-label="설정"></section>
+      </div>
+      <footer class="panel-footer">청해특별시 <b>v1.0</b> · <b>드카게임즈 (Draka Games)</b> · 가상의 도시 시뮬레이션</footer>
+    </section>
+  </main>
+</div>
+
+<!-- 속보 배너 -->
+<div id="urgentBanner" class="urgent-banner" role="status" aria-live="polite"></div>
+
+<!-- 토스트 -->
+<div id="toasts" class="toasts" aria-live="polite"></div>
+
+<!-- 확인 모달 -->
+<div id="modal" class="modal" aria-hidden="true"></div>
+
+<script src="js/data.js"></script>
+<script src="js/residents.js"></script>
+<script src="js/content.js"></script>
+<script src="js/media.js"></script>
+<script src="js/sim.js"></script>
+<script src="js/map.js"></script>
+<script src="js/internet.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
