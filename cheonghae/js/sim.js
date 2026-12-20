@@ -1,4 +1,4 @@
-/* 청해특별시 v1.0 — 시뮬레이션 엔진 (시간·주민·정책·이벤트·청해톡·청해일보·교통) */
+/* 청해특별시 v1.1 — 시뮬레이션 엔진 (시간·주민·정책·이벤트·청해톡·청해일보·교통) */
 (function (CH) {
   'use strict';
   var D = CH.DB;
@@ -26,7 +26,7 @@
       metrics: { approval: 60, economy: 57, safety: 64, happiness: 60, health: 62, congestion: 40 },
       weather: { type: '맑음' },
       events: {},
-      posts: [], news: [], videos: [], insta: [], customResidents: [],
+      posts: [], news: [], customResidents: [],
       nextId: 1, nextPostAt: 8 * 60 + 1.2, nextNewsAt: 8 * 60 + 6,
       queue: [], lastDay: 1, rush: false, jamNotified: false,
       weatherNextAt: 11 * 60, flags: {}
@@ -540,44 +540,6 @@
     }
   }
 
-  /* ---------- 청튜브 · 청스타 ---------- */
-  var YT_USERS = ['청해아재', '송포갈매기', '해금공돌이', '유리바다', '청람22', '배고픈청년', '등대지기', '마천루', '제철장인', '바다보고싶다', '출근러', '카페인중독', '해천주민', '청해역대기'];
-  function genYtComments(video) {
-    var out = [], pool = (D.YT_COMMENTS[video.cat] || []).concat(D.YT_COMMENTS.generic);
-    var n = 7 + Math.floor(Math.random() * 4), used = {};
-    for (var i = 0; i < n; i++) {
-      var u = pick(YT_USERS); if (used[u]) continue; used[u] = 1;
-      out.push({ u: u, text: pick(pool), t: ['방금 전', '1분 전', '3분 전', '7분 전', '12분 전', '25분 전', '1시간 전'][i % 7], like: Math.floor(rnd(0, 98)) });
-    }
-    return out;
-  }
-  Sim.addVideo = function (data) {
-    var s = Sim.state;
-    var v = {
-      id: 'v' + nid(), title: data.title, channel: data.channel || '청해특별시 공식', cat: data.cat || '시사',
-      emoji: data.emoji || '🎬', grad: data.grad || ['#1c4e80', '#0b2238'], views: data.views != null ? data.views : Math.floor(rnd(8000, 42000)),
-      dur: data.dur || '0' + (3 + Math.floor(Math.random() * 6)) + ':' + pad2(Math.floor(Math.random() * 60)),
-      desc: data.desc || '', tags: data.tags || [], added: s.min, official: !!data.official,
-      comments: data.comments || genYtComments(data)
-    };
-    s.videos.unshift(v);
-    CH.emit('video', v);
-    return v;
-  };
-  Sim.addInsta = function (data) {
-    var s = Sim.state;
-    var it = {
-      id: 'i' + nid(), authorId: data.authorId || null, authorName: data.authorName || null,
-      emoji: data.emoji || '📷', grad: data.grad || ['#3c66ad', '#16345e'], caption: data.caption || '',
-      tags: data.tags || '', likes: data.likes != null ? data.likes : Math.floor(rnd(80, 400)),
-      comments: (data.comments || []).map(function (c) { return typeof c === 'string' ? { u: pick(YT_USERS), text: c } : c; }),
-      liked: false, t: s.min, added: s.min
-    };
-    s.insta.unshift(it);
-    CH.emit('insta', it);
-    return it;
-  };
-
   /* ---------- 이벤트 ---------- */
   Sim.fireEvent = function (id) {
     var s = Sim.state, def = D.EVENTS[id];
@@ -593,8 +555,6 @@
     var nr = D.NEWS_REACTIVE['ev_' + id];
     if (nr) Sim.addNews({ cat: nr.cat, title: nr.title, body: nr.body, urgent: !!nr.urgent });
     queueReactive('ev_' + id, 0.4);
-    if (D.VIDEO_DYNAMIC['ev_' + id]) Sim.addVideo(D.VIDEO_DYNAMIC['ev_' + id]);
-    if (D.INSTA_DYNAMIC['ev_' + id]) Sim.addInsta(D.INSTA_DYNAMIC['ev_' + id]);
     if (id === 'typhoon') { s.weather.type = '태풍'; CH.emit('weather'); }
     if (id === 'steel_strike') { /* 해금역 원료 화차 정지 연출은 Map에서 events로 처리 */ }
     CH.emit('event', { id: id, active: true });
@@ -646,9 +606,6 @@
     var nr = D.NEWS_REACTIVE[key + (on ? '_on' : '_off')];
     if (nr) Sim.addNews({ cat: nr.cat, title: nr.title, body: nr.body, urgent: !!nr.urgent });
     queueReactive(key + (on ? '_on' : '_off'), 0.4);
-    var dk = key + (on ? '_on' : '_off');
-    if (D.VIDEO_DYNAMIC[dk]) Sim.addVideo(D.VIDEO_DYNAMIC[dk]);
-    if (D.INSTA_DYNAMIC[dk]) Sim.addInsta(D.INSTA_DYNAMIC[dk]);
     CH.emit('state'); CH.emit('metrics');
     CH.emit('toast', { icon: meta.icon, text: meta.title + (on ? ' 시행' : ' 해제') });
     Sim.save();
@@ -701,13 +658,6 @@
       Sim.addNews({ cat: '정치', urgent: true, title: '청해일보, 청해특별시장 단독 인터뷰 — "' + summarize(text, 26) + '"', body: 'Q. 최근 시정 운영과 관련해 시민들이 궁금해한다. 청해특별시장은 이렇게 답했다.\n\n"' + text + '"\n\n청해일보는 시장의 발언을 다음 호에 전문 게재할 예정이다.', mayor: true });
       s.metrics.approval = clamp(s.metrics.approval + 0.8, 5, 98);
       CH.emit('toast', { icon: '📰', text: '청해일보에 시장 인터뷰가 송고되었습니다' });
-    } else if (mode === 'video') {
-      var v = Sim.addVideo({ title: '청해특별시장 대국민 담화 — ' + summarize(text, 22), channel: '청해특별시 공식', cat: '시사', emoji: '🏛️', grad: ['#1c4e80', '#0b2238'], dur: '05:30', desc: text, tags: ['청해특별시장', '대국민담화', '시정'], views: Math.floor(rnd(18000, 46000)), official: true });
-      Sim.addNews({ cat: '정치', urgent: true, title: '청해특별시장, 대국민 담화 발표… "' + summarize(text, 26) + '"', body: text, mayor: true });
-      var p2 = makePostObj(snapMayor(), '대국민 담화를 발표했습니다. 청튜브 「' + v.title + '」에서 전체 영상을 확인해 주세요. 🏛️', '시정', { mayor: true, comments: genMayorReplies(text), likes: 190 });
-      pushPost(p2);
-      s.metrics.approval = clamp(s.metrics.approval + 1.2, 5, 98);
-      CH.emit('toast', { icon: '▶️', text: '청튜브에 시장 대국민 담화가 올라갔습니다' });
     }
     CH.emit('state'); CH.emit('metrics');
     Sim.save();
@@ -844,7 +794,7 @@
       v: D.SAVE_VER, savedAt: Date.now(), min: s.min, speed: s.speed, slogan: s.slogan,
       policies: s.policies, metrics: { approval: s.metrics.approval, economy: s.metrics.economy, safety: s.metrics.safety, happiness: s.metrics.happiness, health: s.metrics.health },
       weather: s.weather, events: s.events, customResidents: s.customResidents,
-      posts: s.posts.slice(0, 40), news: s.news.slice(0, 40), videos: s.videos, insta: s.insta,
+      posts: s.posts.slice(0, 40), news: s.news.slice(0, 40),
       nextId: s.nextId, nextPostAt: s.nextPostAt, nextNewsAt: s.nextNewsAt, lastDay: s.lastDay, weatherNextAt: s.weatherNextAt
     };
   }
@@ -869,8 +819,6 @@
       for (var e in s.events) { if (!s.events[e] || s.events[e].end <= now) delete s.events[e]; }
       s.customResidents = d.customResidents || [];
       s.posts = d.posts || []; s.news = d.news || [];
-      s.videos = (d.videos && d.videos.length) ? d.videos : seedVideos();
-      s.insta = (d.insta && d.insta.length) ? d.insta : seedInsta();
       s.nextId = d.nextId || 1000;
       s.nextPostAt = d.nextPostAt || s.min + 2;
       s.nextNewsAt = d.nextNewsAt || s.min + 8;
@@ -885,29 +833,11 @@
     var saved = Sim.state; Sim.state = s; var c = Sim.trafficCongestion(); Sim.state = saved; return c;
   };
 
-  function seedVideos() {
-    return D.VIDEOS_SEED.map(function (v) {
-      var o = {}; for (var k in v) o[k] = v[k];
-      o.id = v.id; o.added = 0; o.comments = genYtComments(o); o.views = v.views;
-      return o;
-    });
-  }
-  function seedInsta() {
-    return D.INSTA_SEED.map(function (x) {
-      var o = {}; for (var k in x) o[k] = x[k];
-      o.t = 0; o.added = 0; o.liked = false;
-      o.comments = (x.comments || []).map(function (c) { return typeof c === 'string' ? { u: pick(YT_USERS), text: c } : c; });
-      return o;
-    });
-  }
-
   Sim.init = function () {
     var loaded = Sim.load();
     if (!loaded) {
       var s = newState();
       Sim.state = s;
-      s.videos = seedVideos();
-      s.insta = seedInsta();
       Sim.rebuildResidents();
       Sim.updateMoods();
       /* 초기 청해톡 글 5개 + 뉴스 3개 */
@@ -936,8 +866,6 @@
     try { localStorage.removeItem(D.LS_KEY); } catch (e) { }
     var s = newState();
     Sim.state = s;
-    s.videos = seedVideos();
-    s.insta = seedInsta();
     Sim.rebuildResidents();
     Sim.updateMoods();
     for (var i = 0; i < 5; i++) Sim.genOrganicPost(s.min - (5 + i * 9));

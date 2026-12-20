@@ -1,4 +1,4 @@
-/* 청해특별시 v1.0 — 데이터 코어 (세계관·구역·명소·공공시설·정책·이벤트) */
+/* 청해특별시 v1.1 — 데이터 코어 (세계관·구역·명소·공공시설·정책·이벤트) */
 window.CH = window.CH || {};
 (function (CH) {
   'use strict';
@@ -8,13 +8,13 @@ window.CH = window.CH || {};
 
   var D = CH.DB = {};
 
-  D.VER = 'v1.0';
+  D.VER = 'v1.1';
   D.STUDIO = '드카게임즈 (Draka Games)';
   D.CITY = '청해특별시';
   D.DEFAULT_SLOGAN = '바다와 산업, 시민이 함께 뛰는 도시';
   D.MAYOR = { name: '청해특별시장', handle: '@cheonghae_mayor', emoji: '🏛️', color: '#1c4e80' };
-  D.LS_KEY = 'cheonghae_v1_state';
-  D.SAVE_VER = 1;
+  D.LS_KEY = 'cheonghae_v11_state';
+  D.SAVE_VER = 2;
 
   D.WORLD = { w: 1700, h: 640, shoreY: 470, railY: 168, mainY: 298, blvdY: 432, subwayY: 452 };
   D.STREETS = [165, 505, 860, 1195, 1535];

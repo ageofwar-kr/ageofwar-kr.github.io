@@ -1,4 +1,4 @@
-/* 청해특별시 v1.0 — 메인 UI (헤더·탭·청해톡·시장실·청해일보·설정·지도 카드·토스트) */
+/* 청해특별시 v1.1 — 메인 UI (헤더·탭·청해톡·시장실·청해일보·설정·3D 지도 카드·토스트) */
 (function (CH) {
   'use strict';
   var D = CH.DB;
@@ -51,7 +51,7 @@
     App.buildSettingsPane();
     App.subscribe();
     App.renderAll();
-    if (!loaded) App.toast('🏛️', '청해특별시장님, 환영합니다! 지도를 눌러 구역을 둘러보세요.');
+    if (!loaded) App.toast('🏛️', '청해특별시장님, 환영합니다! 3D 지도를 드래그해 회전하고 구역을 눌러 둘러보세요.');
     /* 메인 루프 */
     var last = performance.now();
     function loop(now) {
@@ -124,7 +124,7 @@
     var pane = $('tab-sns');
     pane.innerHTML =
       '<div class="composer" id="composer">' +
-      '<div class="comp-head"><span class="avatar mayor-av">🏛️</span><div><div class="comp-name">청해특별시장 공식 계정 <span class="off-badge">공식</span></div><div class="comp-sub">청해톡 공지 · 청해일보 인터뷰 · 청튜브 대국민 담화</div></div></div>' +
+      '<div class="comp-head"><span class="avatar mayor-av">🏛️</span><div><div class="comp-name">청해특별시장 공식 계정 <span class="off-badge">공식</span></div><div class="comp-sub">청해톡 공지 · 청해일보 인터뷰</div></div></div>' +
       '<div class="comp-modes" id="compModes">' + D.MAYOR_MODES.map(function (m) { return '<button type="button" class="comp-mode' + (m.key === App.composerMode ? ' active' : '') + '" data-mode="' + m.key + '">' + m.icon + ' ' + m.label + '</button>'; }).join('') + '</div>' +
       '<textarea id="composeText" rows="2" maxlength="220" placeholder="' + esc(D.MAYOR_MODES[0].ph) + '"></textarea>' +
       '<div class="comp-foot"><span class="comp-hint" id="compHint">청해 시민 모두에게 보이는 공식 발언입니다</span><button type="button" class="comp-send" id="composeSend">' + D.MAYOR_MODES[0].btn + '</button></div>' +
@@ -151,7 +151,7 @@
     var ta = $('composeText'); if (ta) ta.placeholder = m.ph;
     var sb = $('composeSend'); if (sb) sb.textContent = m.btn;
     var hint = $('compHint');
-    if (hint) hint.textContent = mode === 'talk' ? '청해 시민 모두에게 보이는 공식 발표입니다' : mode === 'interview' ? '청해일보 속보 기사로 인터뷰가 송고됩니다' : '청튜브에 담화 영상이 올라가고 시민 댓글이 달립니다';
+    if (hint) hint.textContent = mode === 'talk' ? '청해 시민 모두에게 보이는 공식 발표입니다' : '청해일보 속보 기사로 인터뷰가 송고됩니다';
     App.switchTab('sns');
     if (ta) ta.focus();
   };
@@ -179,7 +179,7 @@
       '<div class="tax-row"><div class="tax-head"><span>💰 세율</span><b class="num" id="taxVal">15%</b></div><input type="range" id="taxRange" min="5" max="30" step="1" value="15" aria-label="세율"><div class="tax-scale"><span>5%</span><span>15% 기본</span><span>30%</span></div></div>' +
       '<div id="policyList">' + togHTML + '</div>' +
       '<div class="sec-title">시장 공식 발표</div>' +
-      '<div class="mayor-quick"><button type="button" data-mq="talk">💬 청해톡 공지</button><button type="button" data-mq="interview">📰 청해일보 인터뷰</button><button type="button" data-mq="video">▶️ 유튜브 대국민 담화</button></div>' +
+      '<div class="mayor-quick"><button type="button" data-mq="talk">💬 청해톡 공지</button><button type="button" data-mq="interview">📰 청해일보 인터뷰</button></div>' +
       '<div class="sec-title">돌발 이벤트</div>' +
       '<div class="event-grid" id="eventGrid">' + D.EVENT_ORDER.map(function (id) {
         var e = D.EVENTS[id];
@@ -282,8 +282,8 @@
       '<div class="set-row"><button type="button" class="set-btn" id="btnSave">💾 지금 저장</button><button type="button" class="set-btn danger" id="btnReset">🔄 초기화</button></div>' +
       '<div class="set-note">자동 저장됩니다 (이 브라우저 localStorage에 보관). 초기화하면 저장된 도시가 처음 상태로 돌아갑니다.</div></div>' +
       '<div class="set-block about"><div class="sec-title">ℹ️ 청해특별시란?</div>' +
-      '<div class="about-tx">옛 청해군이 공업도시를 거쳐 계획도시로 커난 해안 대도시. 송포구·해금구·청해구·해천구·청람구 5개 구역에서 23명의 AI 주민이 살아가며, 해성그룹과 청해제철, 청해역·해금역 철도, 청해 지하철 1호선, 청해항이 도시를 움직입니다.<br><br>당신은 <b>청해특별시장</b>입니다. 세율·조례·교통·안전·의료 정책을 결정하고, 돌발 이벤트에 대응하며, 청해톡·청해일보·청튜브로 시민과 소통하세요.</div>' +
-      '<div class="about-credit">청해특별시 v1.0 · 제작 <b>드카게임즈 (Draka Games)</b><br>가상의 도시·인물·기업이며 실제 인물·단체와 무관합니다.</div></div>';
+      '<div class="about-tx">옛 청해군이 공업도시를 거쳐 계획도시로 커난 3D 해안 대도시. 송포구·해금구·청해구·해천구·청람구 5개 구역에서 ' + (CH.DB.RESIDENTS.length) + '명의 AI 주민이 살아가며, 해성그룹과 청해제철, 청해역·해금역 철도, 청해 지하철 1호선, 청해항이 도시를 움직입니다.<br><br>당신은 <b>청해특별시장</b>입니다. 세율·조례·교통·안전·의료 정책을 결정하고, 돌발 이벤트에 대응하며, 청해톡·청해일보로 시민과 소통하세요. 3D 지도는 드래그로 회전, 휠로 확대, 건물·시민 클릭으로 상세 정보를 볼 수 있습니다.</div>' +
+      '<div class="about-credit">청해특별시 v1.1 · 제작 <b>드카게임즈 (Draka Games)</b><br>가상의 도시·인물·기업이며 실제 인물·단체와 무관합니다.</div></div>';
 
     $('sloganBtn').addEventListener('click', function () {
       if (!CH.Sim.setSlogan($('sloganInput').value)) App.toast('✏️', '슬로건을 입력해 주세요.');

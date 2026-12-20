@@ -1,4 +1,4 @@
-/* 청해특별시 v1.0 — AI 주민 23인 + 커스텀 주민 기본값 */
+/* 청해특별시 v1.1 — AI 주민 48인 + 커스텀 주민 기본값 */
 (function (CH) {
   'use strict';
   var D = CH.DB;
@@ -237,6 +237,238 @@
       routine: [R('08:30', 'home', '기상', '☀️'), R('09:30', 'plaza', '시청 광장 홍보·상담', '📣'),
         R('12:00', 'plaza', '점심·시민 상담', '🍱'), R('14:00', 'plaza', '시청 광장 집회', '📣'),
         R('18:00', 'plaza', '집회 정리', '📢'), R('19:30', 'home', '귀가·글쓰기', '🏠')]
+    },
+
+    /* ===== v1.1 신규 주민 25인 (총 48명) ===== */
+    /* 송포구 */
+    {
+      id: 'cha', name: '차만복', emoji: '🎣', color: '#3f7f9c', arch: 'fisher', role: '송포구 어선 선장',
+      district: 'songpo', root: '토박이', age: 49, transport: 'walk',
+      bio: '새벽 조업을 이끄는 어선 선장. 어시장 경매와 관광객 바가지 논란을 가까이서 지켜본다.',
+      home: { x: 70, y: 346 },
+      routine: [R('04:40', 'songpo_light', '선착장 출항 준비', '⛵'), R('08:30', 'songpo_market', '어시장 경매', '🐟'),
+        R('12:00', 'songpo_hoegol', '점심', '🍽️'), R('14:00', 'songpo_pine', '그물 정비·휴식', '🪢'), R('18:30', 'home', '귀가', '🏠')]
+    },
+    {
+      id: 'hanm', name: '한말순', emoji: '🦐', color: '#c4733e', arch: 'merchant', role: '송포어시장 건어물 상인',
+      district: 'songpo', root: '토박이', age: 57, transport: 'walk',
+      bio: '송포어시장 건어물 가게 20년 차. 가격표 의무화 조례를 두고 상인들과 매일 이야기를 나눈다.',
+      home: { x: 110, y: 320 },
+      routine: [R('05:30', 'songpo_market', '새벽 시장 장사', '🧺'), R('12:30', 'home', '점심·휴식', '🍚'),
+        R('15:00', 'songpo_market', '오후 손님 응대', '🦐'), R('19:00', 'songpo_hoegol', '저녁', '🍽️'), R('20:30', 'home', '귀가', '🏠')]
+    },
+    {
+      id: 'seoo', name: '서재호', emoji: '🍽️', color: '#c05a3a', arch: 'owner', role: '송포 횟집 골목 식당 사장',
+      district: 'songpo', root: '신도시', age: 43, transport: 'walk',
+      bio: '해천구에서 내려와 횟집 골목에 가게를 낸 사장. 관광객도 단골도 모두 잡겠다는 목표다.',
+      home: { x: 300, y: 350 },
+      routine: [R('08:30', 'home', '기상', '☀️'), R('09:30', 'songpo_market', '재료 구매', '🐟'),
+        R('11:30', 'songpo_hoegol', '횟집 오픈', '🍽️'), R('17:00', 'songpo_hoegol', '저녁 손님 대응', '🦑'), R('22:30', 'home', '귀가', '🏠')]
+    },
+    {
+      id: 'baekh', name: '백수빈', emoji: '🍦', color: '#b06a8b', arch: 'parttime', role: '송포등대 카페 아르바이트생',
+      district: 'songpo', root: '외지', age: 21, transport: 'bus',
+      bio: '청람구에서 버스를 타고 출근하는 대학생 아르바이트생. 등대 노을을 매일 보며 산다.',
+      home: { x: 120, y: 215 },
+      routine: [R('09:30', 'home', '기상·등교 준비', '☀️'), R('11:00', 'songpo_hoegol', '카페 근무', '🍦'),
+        R('15:00', 'songpo_light', '등대 앞 산책', '📸'), R('17:00', 'songpo_hoegol', '저녁 영업', '☕'), R('21:30', 'home', '귀가', '🏠')]
+    },
+    {
+      id: 'sim', name: '심경호', emoji: '🚓', color: '#3c66ad', arch: 'officer', role: '송포지구대 순경',
+      district: 'songpo', root: '토박이', age: 31, transport: 'subway',
+      bio: '관광 성수기 바가지 신고와 야간 순찰을 담당하는 송포지구대 순경.',
+      home: { x: 60, y: 322 },
+      routine: [R('07:00', 'home', '기상', '☀️'), R('08:00', 'songpo_police', '지구대 근무', '🚓'),
+        R('12:00', 'songpo_hoegol', '점심', '🍱'), R('13:00', 'songpo_market', '시장 순찰', '🚔'),
+        R('18:30', 'songpo_pine', '해안길 순찰', '🚓'), R('21:30', 'home', '귀가', '🏠')]
+    },
+
+    /* 해금구 */
+    {
+      id: 'mad', name: '마동혁', emoji: '⚙️', color: '#57708f', arch: 'factory', role: '해금공단 용접공',
+      district: 'haegeum', root: '토박이', age: 39, transport: 'bus',
+      bio: '해금공업단지 10년 차 용접공. 조선소와 공단을 오가며 매일 불꽃과 씨름한다.',
+      home: { x: 344, y: 346 },
+      routine: [R('06:30', 'home', '기상', '☀️'), R('07:30', 'factory', '공단 용접 작업', '⚙️'),
+        R('12:00', 'geum_diner', '점심', '🍚'), R('13:00', 'shipyard', '조선소 협력 작업', '🔧'),
+        R('18:00', 'geum_diner', '저녁', '🍢'), R('20:30', 'home', '귀가', '🏠')]
+    },
+    {
+      id: 'koh', name: '고한수', emoji: '🏗️', color: '#2f6a86', arch: 'portworker', role: '청해항 갠트리 크레인 조종사',
+      district: 'haegeum', root: '토박이', age: 45, transport: 'bus',
+      bio: '청해항 갠트리 크레인의 30m 높이 운전석을 지키는 베테랑 조종사.',
+      home: { x: 600, y: 344 },
+      routine: [R('06:00', 'home', '기상', '☀️'), R('07:00', 'port', '갠트리 크레인 조종', '🏗️'),
+        R('12:00', 'geum_diner', '점심', '🍚'), R('13:00', 'port', '컨테이너 하역', '📦'),
+        R('18:00', 'geum_diner', '저녁', '🍢'), R('21:00', 'home', '귀가', '🏠')]
+    },
+    {
+      id: 'sunw', name: '선우진', emoji: '🔥', color: '#b85c34', arch: 'steelworker', role: '청해제철 고로 주조공',
+      district: 'haegeum', root: '토박이', age: 36, transport: 'subway',
+      bio: '청해제철 종합제철소 고로에서 쇳물을 다루는 주조공. 밤에도 꺼지지 않는 불빛 속에서 산다.',
+      home: { x: 660, y: 346 },
+      routine: [R('06:00', 'home', '기상', '☀️'), R('07:00', 'steel', '고로 주조 교대', '🔥'),
+        R('12:00', 'geum_diner', '점심', '🍚'), R('13:00', 'steel', '제강동 작업', '🏭'),
+        R('18:30', 'haegeum_station', '해금역 화차 확인', '🚆'), R('20:30', 'home', '귀가', '🏠')]
+    },
+    {
+      id: 'bangj', name: '방재웅', emoji: '✊', color: '#9c5238', arch: 'steelunion', role: '청해제철 노조 집행부',
+      district: 'haegeum', root: '토박이', age: 42, transport: 'bus',
+      bio: '청해제철 노조 집행부 간부. 임금 협상과 원료 화차 운행 문제를 챙긴다.',
+      home: { x: 360, y: 294 },
+      routine: [R('07:00', 'home', '기상', '☀️'), R('08:00', 'steel', '노조 사무실', '✊'),
+        R('12:00', 'geum_diner', '점심', '🍚'), R('13:00', 'steel', '현장 순회', '📢'),
+        R('18:30', 'haegeum_station', '화차 점검', '🚆'), R('20:00', 'geum_diner', '저녁', '🍺'), R('21:30', 'home', '귀가', '🏠')]
+    },
+    {
+      id: 'hah', name: '하수민', emoji: '🚑', color: '#c0392b', arch: 'paramedic', role: '해금 공단 특수소방대 구급대원',
+      district: 'haegeum', root: '토박이', age: 30, transport: 'car',
+      bio: '공단 화재와 산업재해 현장에 가장 먼저 달려가는 특수소방대 구급대원.',
+      home: { x: 480, y: 300 },
+      routine: [R('07:00', 'home', '기상', '☀️'), R('08:00', 'haegeum_fire', '구급대 출동 대기', '🚑'),
+        R('12:00', 'geum_diner', '점심', '🍱'), R('13:00', 'haegeum_fire', '장비 점검·훈련', '🚒'),
+        R('18:30', 'geum_diner', '저녁', '🍜'), R('21:00', 'home', '귀가', '🏠')]
+    },
+
+    /* 청해구 */
+    {
+      id: 'yunt', name: '윤태건', emoji: '🚒', color: '#c0392b', arch: 'firefighter', role: '청해소방서 소방관',
+      district: 'cheonghae', root: '토박이', age: 35, transport: 'subway',
+      bio: '청해소방서 소방관. 해금 공단 특수소방대와 함께 전역 화재에 출동한다.',
+      home: { x: 880, y: 322 },
+      routine: [R('07:00', 'home', '기상', '☀️'), R('08:00', 'cheonghae_fire', '소방서 근무', '🚒'),
+        R('12:00', 'plaza', '점심', '🍱'), R('13:00', 'cheonghae_fire', '훈련·장비 점검', '🚒'),
+        R('18:30', 'plaza', '저녁 산책', '🌇'), R('20:30', 'home', '귀가', '🏠')]
+    },
+    {
+      id: 'chob', name: '조은결', emoji: '🚓', color: '#3c66ad', arch: 'officer', role: '청해경찰청 교통경찰',
+      district: 'cheonghae', root: '토박이', age: 33, transport: 'subway',
+      bio: '해안대로와 청해대로 러시아워 교통을 관리하는 교통경찰.',
+      home: { x: 950, y: 322 },
+      routine: [R('07:00', 'home', '기상', '☀️'), R('07:40', 'police', '교통 단속 출근', '🚓'),
+        R('12:00', 'plaza', '점심', '🍱'), R('13:00', 'police', '순찰·신고 대응', '🚔'),
+        R('18:30', 'plaza', '퇴근길 정리', '🌇'), R('20:30', 'home', '귀가', '🏠')]
+    },
+    {
+      id: 'seog', name: '서가람', emoji: '🗂️', color: '#2c5aa0', arch: 'civil', role: '청해특별시청 세무 담당',
+      district: 'cheonghae', root: '신도시', age: 29, transport: 'subway',
+      bio: '시청 세무 부서 주무관. 세율이 바뀔 때마다 문의 전화를 가장 많이 받는다.',
+      home: { x: 800, y: 308 },
+      routine: [R('07:40', 'home', '기상', '☀️'), R('08:30', 'cityhall', '세무 담당 근무', '🗂️'),
+        R('12:00', 'plaza', '시청 광장 점심', '🍱'), R('13:00', 'cityhall', '세율·민원 실무', '📑'),
+        R('18:30', 'plaza', '퇴근 산책', '🌇'), R('19:30', 'home', '귀가', '🏠')]
+    },
+    {
+      id: 'jin', name: '진소율', emoji: '⚖️', color: '#4d6d8f', arch: 'office', role: '청해지방법원 사무관',
+      district: 'cheonghae', root: '토박이', age: 38, transport: 'subway',
+      bio: '청해지방법원 사무관. 시민 소송과 민원 기록을 정리하다 보면 도시의 갈등이 다 보인다.',
+      home: { x: 740, y: 320 },
+      routine: [R('07:20', 'home', '기상', '☀️'), R('08:10', 'court', '법원 출근', '⚖️'),
+        R('12:00', 'plaza', '점심', '🍱'), R('13:00', 'court', '재판 기록·민원', '📋'),
+        R('18:30', 'plaza', '퇴근길 산책', '🌇'), R('20:00', 'home', '귀가', '🏠')]
+    },
+    {
+      id: 'mun', name: '문지오', emoji: '🏥', color: '#c04a7a', arch: 'paramedic', role: '청해의료원 응급실 간호사',
+      district: 'cheonghae', root: '신도시', age: 28, transport: 'bus',
+      bio: '청해의료원 응급실 간호사. 태풍과 재난 이벤트 때 가장 바빠지는 사람이다.',
+      home: { x: 970, y: 330 },
+      routine: [R('07:00', 'home', '기상', '☀️'), R('08:00', 'cheonghae_hospital', '응급실 근무', '🏥'),
+        R('12:00', 'plaza', '점심', '🍱'), R('13:00', 'cheonghae_hospital', '응급 대응', '🚑'),
+        R('18:30', 'plaza', '저녁 산책', '🌇'), R('21:00', 'home', '귀가', '🏠')]
+    },
+    {
+      id: 'nad', name: '나대호', emoji: '🚔', color: '#1f3b73', arch: 'officer', role: '청해경찰청 형사',
+      district: 'cheonghae', root: '토박이', age: 44, transport: 'car',
+      bio: '20년 경력 청해경찰청 형사. 관광지 바가지 신고와 공단 사고 조사를 도맡는다.',
+      home: { x: 1000, y: 310 },
+      routine: [R('07:00', 'home', '기상', '☀️'), R('08:00', 'police', '형사팀 출근', '🚔'),
+        R('12:00', 'plaza', '점심', '🍱'), R('13:00', 'police', '수사·현장 확인', '🔎'),
+        R('18:30', 'plaza', '저녁', '🍜'), R('21:00', 'home', '귀가', '🏠')]
+    },
+
+    /* 해천구 */
+    {
+      id: 'cheon', name: '천도윤', emoji: '🏙️', color: '#6558c7', arch: 'office', role: '해성그룹 본사 전략기획실',
+      district: 'haecheon', root: '신도시', age: 31, transport: 'subway',
+      bio: '해성그룹 본사 전략기획실 대리. 신사업 보고서를 쓰며 해금구 신공장 투자안을 준비했다.',
+      home: { x: 1150, y: 320 },
+      routine: [R('07:00', 'home', '기상', '☀️'), R('07:50', 'hq', '해성그룹 본사 출근', '🏢'),
+        R('12:00', 'haecheon_mall', '점심', '🍱'), R('13:00', 'hq', '전략기획 회의', '💼'),
+        R('18:30', 'hq', '야근', '🌙'), R('21:00', 'haecheon_mall', '저녁', '🍜'), R('22:00', 'home', '귀가', '🏠')]
+    },
+    {
+      id: 'ohs', name: '오세라', emoji: '💳', color: '#675ac0', arch: 'office', role: '해천 금융타워 펀드매니저',
+      district: 'haecheon', root: '신도시', age: 35, transport: 'subway',
+      bio: '해천 금융타워 증권사 펀드매니저. 도시 경제 지표와 해성그룹 주가를 매일 추적한다.',
+      home: { x: 1090, y: 300 },
+      routine: [R('07:10', 'home', '기상', '☀️'), R('08:00', 'finance', '금융타워 출근', '💳'),
+        R('12:00', 'haecheon_mall', '점심 미팅', '🍱'), R('13:00', 'finance', '펀드 운용', '📈'),
+        R('18:30', 'finance', '시장 마감 점검', '💻'), R('21:00', 'home', '귀가', '🏠')]
+    },
+    {
+      id: 'gong', name: '공은채', emoji: '🌷', color: '#8a63c9', arch: 'homemaker', role: '해천 신도시 아파트 주민',
+      district: 'haecheon', root: '신도시', age: 37, transport: 'car',
+      bio: '해천 신도시 아파트 주민. 중앙공원과 도서관, 상가를 오가며 동네 소식을 챙긴다.',
+      home: { x: 1320, y: 306 },
+      routine: [R('07:30', 'home', '가족 아침 준비', '☀️'), R('09:30', 'centralpark', '중앙공원 산책', '🌳'),
+        R('11:30', 'haecheon_mall', '장보기', '🛒'), R('13:00', 'home', '집안일·점심', '🍚'),
+        R('15:00', 'haecheon_library', '시립도서관', '📚'), R('17:30', 'haecheon_mall', '저녁거리', '🛒'), R('19:00', 'home', '저녁·휴식', '🏠')]
+    },
+    {
+      id: 'ryu', name: '류지안', emoji: '🎓', color: '#2e9077', arch: 'student', role: '해천고등학교 3학년',
+      district: 'haecheon', root: '신도시', age: 18, transport: 'bus',
+      bio: '해천고등학교 3학년 수험생. 시립도서관과 카페거리 스터디 카페를 전전한다.',
+      home: { x: 1260, y: 300 },
+      routine: [R('07:30', 'home', '기상·등교', '☀️'), R('08:20', 'haecheon_school', '해천고 수업', '🎓'),
+        R('13:00', 'haecheon_mall', '점심', '🍱'), R('14:30', 'haecheon_library', '도서관 공부', '📚'),
+        R('18:30', 'haecheon_mall', '저녁', '🍜'), R('20:00', 'haecheon_library', '야간 자습', '📖'), R('22:00', 'home', '귀가', '🏠')]
+    },
+    {
+      id: 'hwang', name: '황미르', emoji: '☕', color: '#1f8f73', arch: 'barista', role: '해천 상가 카페 매니저',
+      district: 'haecheon', root: '신도시', age: 27, transport: 'subway',
+      bio: '해천 상가 카페 매니저. 직장인 손님들의 출근길 커피를 책임진다.',
+      home: { x: 1340, y: 300 },
+      routine: [R('07:00', 'home', '기상', '☀️'), R('07:50', 'haecheon_mall', '카페 오픈', '☕'),
+        R('12:00', 'haecheon_mall', '런치타임', '🥪'), R('16:00', 'centralpark', '휴식 산책', '🌳'),
+        R('17:30', 'haecheon_mall', '저녁 영업', '☕'), R('21:30', 'home', '귀가', '🏠')]
+    },
+
+    /* 청람구 */
+    {
+      id: 'jeon', name: '전하람', emoji: '🧪', color: '#2e9077', arch: 'student', role: '청해대 화학과 대학원생',
+      district: 'cheongram', root: '신도시', age: 25, transport: 'subway',
+      bio: '청해대 화학과 대학원생. 연구실과 카페거리를 오가며 밤늦게까지 실험한다.',
+      home: { x: 1520, y: 310 },
+      routine: [R('08:30', 'home', '기상', '☀️'), R('09:00', 'uni', '청해대 연구실', '🧪'),
+        R('12:30', 'cafe', '카페거리 점심', '☕'), R('13:30', 'uni', '실험·논문', '🔬'),
+        R('18:30', 'cafe', '저녁·스터디', '📖'), R('21:30', 'uni', '야간 실험', '🧪'), R('23:00', 'home', '귀가', '🏠')]
+    },
+    {
+      id: 'sung', name: '성시우', emoji: '🚀', color: '#219a80', arch: 'founder', role: '스타트업 밸리 앱 개발자',
+      district: 'cheongram', root: '신도시', age: 32, transport: 'car',
+      bio: '스타트업 밸리에서 해양 관광 앱을 만드는 창업가. 송포구 상인들과 협업 중이다.',
+      home: { x: 1660, y: 310 },
+      routine: [R('08:30', 'home', '기상', '☀️'), R('09:30', 'startup', '스타트업 밸리 개발', '🚀'),
+        R('12:30', 'cafe', '점심 미팅', '☕'), R('13:30', 'startup', '앱 개발·투자 미팅', '💻'),
+        R('19:30', 'cafe', '팀 저녁·네트워킹', '🍻'), R('22:00', 'home', '귀가', '🏠')]
+    },
+    {
+      id: 'limc', name: '임초아', emoji: '🥐', color: '#1f8f73', arch: 'barista', role: '청년 카페거리 베이커 카페 직원',
+      district: 'cheongram', root: '토박이', age: 24, transport: 'bus',
+      bio: '청람구 카페거리 베이커 카페 직원. 바다 뷰 창가 자리를 놓고 손님들이 줄을 선다.',
+      home: { x: 1600, y: 340 },
+      routine: [R('07:30', 'home', '기상', '☀️'), R('08:30', 'cafe', '베이커 카페 오픈', '🥐'),
+        R('12:00', 'cafe', '점심 손님 응대', '☕'), R('16:00', 'cliff', '해안 전망대 산책', '🌊'),
+        R('18:00', 'cafe', '저녁 영업', '☕'), R('21:30', 'home', '귀가', '🏠')]
+    },
+    {
+      id: 'namg', name: '남기석', emoji: '📚', color: '#3c66ad', arch: 'office', role: '청해대 교수',
+      district: 'cheongram', root: '신도시', age: 47, transport: 'subway',
+      bio: '청해대 도시공학과 교수. 해천 신도시와 송포구 개발 갈등을 연구 주제로 삼고 있다.',
+      home: { x: 1490, y: 340 },
+      routine: [R('07:00', 'home', '기상', '☀️'), R('08:00', 'uni', '청해대 강의', '📚'),
+        R('12:00', 'cafe', '카페거리 점심', '☕'), R('13:00', 'uni', '연구·학생 상담', '🏫'),
+        R('18:00', 'cliff', '해안 전망대 산책', '🌊'), R('20:00', 'home', '귀가·집필', '🏠')]
     }
   ];
 
@@ -296,9 +528,38 @@
       return [R('05:30', 'home', '기상', '☀️'), R('06:30', 'songpo_market', label + ' 활동', '🐟'),
         R('12:00', 'songpo_hoegol', '점심·이동', '🍽️'), R('14:00', 'songpo_market', label + ' 활동', '🧺'), R('19:00', 'home', '귀가', '🏠')];
     }
+    if (arch === 'officer') {
+      var pol = districtId === 'songpo' ? 'songpo_police' : 'police';
+      return [R('07:00', 'home', '기상', '☀️'), R('08:00', pol, '순찰·근무', '🚓'), R('12:00', subPlace, '점심', '🍱'),
+        R('13:00', pol, '치안·교통 단속', '🚔'), R('18:30', subPlace, '저녁', '🍜'), R('21:00', 'home', '귀가', '🏠')];
+    }
+    if (arch === 'firefighter') {
+      var fst = districtId === 'haegeum' ? 'haegeum_fire' : 'cheonghae_fire';
+      return [R('07:00', 'home', '기상', '☀️'), R('08:00', fst, '화재·재난 대기', '🚒'), R('12:00', subPlace, '점심', '🍱'),
+        R('13:00', fst, '장비 점검·훈련', '🚒'), R('18:30', subPlace, '저녁', '🍜'), R('21:00', 'home', '귀가', '🏠')];
+    }
+    if (arch === 'paramedic') {
+      var hst = districtId === 'cheongram' ? 'cheongram_hospital' : 'cheonghae_hospital';
+      return [R('07:00', 'home', '기상', '☀️'), R('08:00', hst, '응급실·구급 근무', '🚑'), R('12:00', subPlace, '점심', '🍱'),
+        R('13:00', hst, '환자 이송·응급 대응', '🏥'), R('18:30', subPlace, '저녁', '🍜'), R('21:00', 'home', '귀가', '🏠')];
+    }
+    if (arch === 'barista') {
+      return [R('07:30', 'home', '기상', '☀️'), R('08:30', 'cafe', '카페 오픈 준비', '☕'), R('12:00', 'cafe', '음료 제조', '☕'),
+        R('17:00', 'cafe', '오후 손님 응대', '☕'), R('20:30', subPlace, '저녁·정리', '🌆'), R('21:30', 'home', '귀가', '🏠')];
+    }
     return [R('07:00', 'home', '기상', '☀️'), R('08:30', mainPlace, label + ' 활동', '🏢'),
       R('12:00', subPlace, '점심', '🍱'), R('13:30', mainPlace, label + ' 활동', '📋'),
       R('18:30', subPlace, '저녁·이동', '🌆'), R('20:30', 'home', '귀가', '🏠')];
   };
+
+  /* v1.1 신규 주민: 일과·성향 기본값 자동 채움 */
+  D.RESIDENTS.forEach(function (r) {
+    if (!r.routine) r.routine = D.buildCustomRoutine(r.district, r.arch);
+    if (!r.support) {
+      var b = D.ARCH_DEFAULT[r.arch] || D.ARCH_DEFAULT.citizen;
+      r.support = JSON.parse(JSON.stringify(b[1]));
+      if (r.taxHate == null) r.taxHate = b[0];
+    }
+  });
 
 })(window.CH);

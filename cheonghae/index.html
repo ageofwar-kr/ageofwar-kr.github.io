@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#10243d">
-<title>청해특별시 v1.0 — AI 가상도시 시뮬레이션 | CHEONGHAE SPECIAL CITY</title>
-<meta name="description" content="청해특별시 v1.0 — 바다와 산업이 공존하는 가상의 해안 대도시. 23명의 AI 주민, 실시간 청해톡·청해일보·청튜브·청스타·청해구글과 함께 청해특별시장이 되어 도시를 운영하세요.">
+<title>청해특별시 v1.1 — 3D 해안 도시 시뮬레이션 | CHEONGHAE SPECIAL CITY</title>
+<meta name="description" content="청해특별시 v1.1 — 바다와 산업이 공존하는 3D 입체 해안 대도시. 48명의 AI 주민, 실시간 청해톡·청해일보·청해검색과 함께 청해특별시장이 되어 도시를 운영하세요.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
@@ -26,7 +26,7 @@ window.addEventListener('unhandledrejection', function (e) { window.__DK_ERRORS.
     <div class="brand">
       <div class="logo" aria-hidden="true">청</div>
       <div class="brand-txt">
-        <div class="brand-name">청해특별시 <span class="ver">v1.0</span></div>
+        <div class="brand-name">청해특별시 <span class="ver">v1.1</span></div>
         <div class="brand-sub" id="sloganTxt">바다와 산업, 시민이 함께 뛰는 도시</div>
       </div>
     </div>
@@ -54,8 +54,8 @@ window.addEventListener('unhandledrejection', function (e) { window.__DK_ERRORS.
 
   <main class="layout">
 
-    <!-- 지도 -->
-    <section class="map-card" id="mapCard" aria-label="청해특별시 가로 해안 지도">
+    <!-- 3D 지도 -->
+    <section class="map-card" id="mapCard" aria-label="청해특별시 3D 해안 도시">
       <div class="map-toolbar">
         <div class="map-chips" id="mapChips" role="group" aria-label="구역 선택">
           <button type="button" class="map-chip active" data-dist="all">🧭 전체</button>
@@ -73,6 +73,7 @@ window.addEventListener('unhandledrejection', function (e) { window.__DK_ERRORS.
       </div>
       <div class="map-stage" id="mapStage">
         <div class="map-legend" id="mapLegend" aria-label="지도 범례">
+          <span>🖱 드래그 회전 · 휠 확대</span>
           <span><i class="lg lg-sub"></i>지하철 1호선</span>
           <span><i class="lg lg-rail"></i>철도(KTX·화물)</span>
           <span>🚌 시내버스</span><span>🚕 택시</span><span>🚗 자가용</span>
@@ -86,37 +87,30 @@ window.addEventListener('unhandledrejection', function (e) { window.__DK_ERRORS.
     <section class="panel" aria-label="청해특별시 운영 패널">
       <nav class="tabs" id="tabs" role="tablist" aria-label="패널 탭">
         <button type="button" class="tab active" data-tab="sns" role="tab" aria-selected="true">💬 청해톡</button>
-        <button type="button" class="tab" data-tab="office" role="tab" aria-selected="false">🏛️ 시장실</button>
         <button type="button" class="tab" data-tab="news" role="tab" aria-selected="false">📰 청해일보</button>
-        <button type="button" class="tab" data-tab="internet" role="tab" aria-selected="false">🌐 인터넷</button>
+        <button type="button" class="tab" data-tab="office" role="tab" aria-selected="false">🏛️ 시장실</button>
+        <button type="button" class="tab" data-tab="internet" role="tab" aria-selected="false">🔍 청해검색</button>
         <button type="button" class="tab" data-tab="settings" role="tab" aria-selected="false">⚙️ 설정</button>
       </nav>
       <div class="panel-body" id="panelBody">
         <section class="tab-pane active" id="tab-sns" role="tabpanel" aria-label="청해톡"></section>
-        <section class="tab-pane" id="tab-office" role="tabpanel" aria-label="시장실"></section>
         <section class="tab-pane" id="tab-news" role="tabpanel" aria-label="청해일보"></section>
-        <section class="tab-pane" id="tab-internet" role="tabpanel" aria-label="도시 인터넷">
+        <section class="tab-pane" id="tab-office" role="tabpanel" aria-label="시장실"></section>
+        <section class="tab-pane" id="tab-internet" role="tabpanel" aria-label="청해검색">
           <div class="browser">
             <div class="brw-bar">
               <div class="brw-nav">
                 <button type="button" id="brwBack" title="뒤로" aria-label="뒤로">←</button>
                 <button type="button" id="brwRefresh" title="새로고침" aria-label="새로고침">↻</button>
               </div>
-              <div class="brw-url"><span id="brwLock">🔒</span><input id="brwUrl" type="text" spellcheck="false" aria-label="주소창(사이트 주소 또는 검색어)" autocomplete="off"></div>
-            </div>
-            <div class="brw-tabs" role="tablist" aria-label="가상 사이트 전환">
-              <button type="button" class="brw-tab active" data-site="google">🔍 청해구글</button>
-              <button type="button" class="brw-tab" data-site="youtube">▶️ 청해유튜브</button>
-              <button type="button" class="brw-tab" data-site="insta">📸 청해인스타</button>
-              <button type="button" class="brw-tab" data-site="news">📰 청해일보</button>
-              <button type="button" class="brw-tab" data-site="talk">💬 청해톡</button>
+              <div class="brw-url"><span id="brwLock">🔒</span><input id="brwUrl" type="text" spellcheck="false" aria-label="주소창(검색어)" autocomplete="off"></div>
             </div>
             <div class="brw-view" id="brwView"></div>
           </div>
         </section>
         <section class="tab-pane" id="tab-settings" role="tabpanel" aria-label="설정"></section>
       </div>
-      <footer class="panel-footer">청해특별시 <b>v1.0</b> · <b>드카게임즈 (Draka Games)</b> · 가상의 도시 시뮬레이션</footer>
+      <footer class="panel-footer">청해특별시 <b>v1.1</b> · <b>드카게임즈 (Draka Games)</b> · 가상의 도시 시뮬레이션</footer>
     </section>
   </main>
 </div>
@@ -130,6 +124,7 @@ window.addEventListener('unhandledrejection', function (e) { window.__DK_ERRORS.
 <!-- 확인 모달 -->
 <div id="modal" class="modal" aria-hidden="true"></div>
 
+<script src="js/three.min.js"></script>
 <script src="js/data.js"></script>
 <script src="js/residents.js"></script>
 <script src="js/content.js"></script>
