@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>💥 연쇄 폭발 — 도파민 파괴 v1.0 | 드카게임즈 (Draka Games)</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#0d0f14;
+    font-family:'Pretendard','Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif;color:#fff;user-select:none}
+  #app{position:fixed;inset:0}
+  canvas#gl{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+
+  .glass{background:rgba(14,17,24,.72);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+    border:1px solid rgba(255,255,255,.13);border-radius:14px;box-shadow:0 6px 22px rgba(0,0,0,.35)}
+
+  #topLeft{position:absolute;top:10px;left:10px;padding:8px 12px;z-index:5;max-width:min(64vw,470px)}
+  #title{font-size:16px;font-weight:800;letter-spacing:-.3px;display:flex;align-items:center;gap:6px;white-space:nowrap}
+  #title .ver{font-size:11px;font-weight:800;background:linear-gradient(90deg,#ff5722,#ffc107);color:#1a0c00;
+    padding:2px 7px;border-radius:99px}
+  #maker{font-size:10.5px;color:#9aa4b8;margin-top:2px}
+  #stats{display:flex;gap:6px;margin-top:7px}
+  .stat{flex:1;min-width:0;background:rgba(255,255,255,.07);border-radius:10px;padding:5px 8px;text-align:center}
+  .stat .k{font-size:10px;color:#9aa4b8;display:block;line-height:1.2;white-space:nowrap}
+  .stat .v{font-size:15px;font-weight:900;line-height:1.25;font-variant-numeric:tabular-nums;white-space:nowrap}
+  #stRate{color:#ffb300}#stDmg{color:#ff6b4a}#stCombo{color:#ff4757}
+
+  #topRight{position:absolute;top:10px;right:10px;z-index:5;display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+  .btnRow{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end}
+  .btn{font:inherit;font-size:12px;font-weight:700;color:#e9edf5;background:rgba(14,17,24,.72);
+    border:1px solid rgba(255,255,255,.15);border-radius:10px;padding:7px 10px;cursor:pointer;
+    backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);white-space:nowrap;transition:transform .08s,background .15s}
+  .btn:active{transform:scale(.95)}
+  .btn.on{background:linear-gradient(135deg,#ff5722,#ff8f00);border-color:#ffb74d;color:#fff;box-shadow:0 0 14px rgba(255,87,34,.55)}
+  .btn.ghost.on{background:rgba(80,160,255,.3);border-color:#64b5f6;box-shadow:0 0 10px rgba(100,181,246,.4)}
+
+  #bottom{position:absolute;left:0;right:0;bottom:0;z-index:5;padding:8px 10px calc(8px + env(safe-area-inset-bottom));
+    display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none}
+  #bottom>*{pointer-events:auto}
+  #stages,#weapons{display:flex;gap:5px;flex-wrap:wrap;justify-content:center;max-width:100%}
+  .stageBtn,.wpBtn{font:inherit;font-size:12.5px;font-weight:800;color:#dfe6f3;background:rgba(14,17,24,.78);
+    border:1px solid rgba(255,255,255,.15);border-radius:11px;padding:8px 11px;cursor:pointer;
+    backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);white-space:nowrap;transition:transform .08s}
+  .stageBtn:active,.wpBtn:active{transform:scale(.94)}
+  .stageBtn.on{background:rgba(255,193,7,.22);border-color:#ffc107;color:#ffe082}
+  .wpBtn.on{background:linear-gradient(135deg,#e53935,#ff7043);border-color:#ffab91;color:#fff;
+    box-shadow:0 0 16px rgba(229,57,53,.6)}
+  #blastBtn{display:none;font:inherit;font-size:14px;font-weight:900;color:#fff;padding:11px 22px;border-radius:14px;
+    border:1px solid #ff8a65;background:linear-gradient(135deg,#d32f2f,#ff6d00);cursor:pointer;
+    box-shadow:0 0 22px rgba(255,61,0,.75);animation:pulseB .6s infinite alternate}
+  #blastBtn.show{display:block}
+  @keyframes pulseB{from{box-shadow:0 0 12px rgba(255,61,0,.55)}to{box-shadow:0 0 34px rgba(255,120,0,1)}}
+
+  #combo{position:absolute;left:50%;top:19%;transform:translate(-50%,-50%) scale(.6);z-index:4;pointer-events:none;
+    font-size:clamp(26px,6vw,54px);font-weight:900;font-style:italic;letter-spacing:-1px;opacity:0;
+    color:#fff;text-shadow:0 0 18px #ff5722,0 0 42px #ff1744,0 3px 0 #b71c1c;transition:opacity .2s}
+  #combo.show{opacity:1;animation:comboPop .32s cubic-bezier(.2,1.6,.4,1) both}
+  @keyframes comboPop{from{transform:translate(-50%,-50%) scale(.5) rotate(-6deg)}to{transform:translate(-50%,-50%) scale(1) rotate(-4deg)}}
+
+  #hint{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3;pointer-events:none;
+    text-align:center;font-size:14px;font-weight:700;color:#fff;background:rgba(0,0,0,.45);padding:10px 16px;
+    border-radius:14px;opacity:1;transition:opacity .5s;max-width:86vw}
+  #hint.hide{opacity:0}
+  #hint small{display:block;font-weight:500;font-size:11.5px;color:#c5ccda;margin-top:4px}
+
+  @media (max-height:500px){
+    #topLeft{top:6px;left:6px;padding:5px 8px;max-width:46vw}
+    #title{font-size:12.5px}#maker{display:none}
+    #stats{margin-top:4px;gap:4px}.stat{padding:2px 5px}.stat .k{font-size:8.5px}.stat .v{font-size:12px}
+    #topRight{top:6px;right:6px;gap:4px;max-width:50vw}
+    .btn{font-size:10.5px;padding:4px 7px;border-radius:8px}
+    #bottom{padding:4px 6px calc(4px + env(safe-area-inset-bottom));gap:4px}
+    .stageBtn,.wpBtn{font-size:10.5px;padding:5px 7px;border-radius:9px}
+    #blastBtn{font-size:11.5px;padding:6px 14px}
+    #combo{top:22%}
+  }
+  @media (max-width:560px){
+    #topLeft{left:6px;right:6px;top:6px;max-width:none;padding:6px 9px}
+    #title{font-size:14px}
+    #maker{display:none}
+    #stats{margin-top:4px;gap:4px}
+    .stat{padding:3px 4px}.stat .v{font-size:13.5px}
+    #topRight{top:88px;right:6px;gap:4px}
+    .btn{font-size:11px;padding:5px 8px;border-radius:9px}
+    .stageBtn,.wpBtn{font-size:11px;padding:6px 7px;border-radius:9px}
+    #weapons{gap:4px}#stages{gap:4px}
+    #combo{top:31%}
+    #hint{top:48%;font-size:12.5px}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="gl"></canvas>
+
+  <div id="topLeft" class="glass">
+    <div id="title">💥 연쇄 폭발 <span class="ver">v1.0</span></div>
+    <div id="maker">드카게임즈 (Draka Games) · 3D 실시간 강체 물리</div>
+    <div id="stats">
+      <div class="stat"><span class="k">파괴율</span><span class="v" id="stRate">0%</span></div>
+      <div class="stat"><span class="k">피해액</span><span class="v" id="stDmg">0.0억 원</span></div>
+      <div class="stat"><span class="k">최대 콤보</span><span class="v" id="stCombo">x0</span></div>
+    </div>
+  </div>
+
+  <div id="topRight">
+    <div class="btnRow">
+      <button class="btn" id="btnReset">🔄 리셋</button>
+      <button class="btn ghost" id="btnSlow">⏱️ 슬로우</button>
+      <button class="btn" id="btnMute">🔊 소리</button>
+    </div>
+    <div class="btnRow">
+      <button class="btn ghost viewBtn on" data-view="front">정면</button>
+      <button class="btn ghost viewBtn" data-view="side">측면</button>
+      <button class="btn ghost viewBtn" data-view="aerial">항공</button>
+    </div>
+  </div>
+
+  <div id="combo">🔥 x2 CHAIN!</div>
+  <div id="hint">화면을 탭/클릭해서 발사!<small>드래그 = 카메라 회전 · 휠 = 줌</small></div>
+
+  <div id="bottom">
+    <button id="blastBtn">🔥 일괄 폭파 (0)</button>
+    <div id="weapons">
+      <button class="wpBtn on" data-wp="cannon">🎯 대포</button>
+      <button class="wpBtn" data-wp="c4">💣 C4</button>
+      <button class="wpBtn" data-wp="cluster">🚀 클러스터</button>
+      <button class="wpBtn" data-wp="meteor">☄️ 메테오</button>
+      <button class="wpBtn" data-wp="blackhole">🌪️ 블랙홀</button>
+    </div>
+    <div id="stages">
+      <button class="stageBtn on" data-stage="tower">🏗️ 드럼통 타워</button>
+      <button class="stageBtn" data-stage="city">🏢 도심 빌딩가</button>
+      <button class="stageBtn" data-stage="bridge">🌉 대형 교량</button>
+      <button class="stageBtn" data-stage="castle">🏰 화약 성채</button>
+    </div>
+  </div>
+</div>
+
+<script src="js/three.min.js"></script>
+<script src="js/cannon.min.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>
