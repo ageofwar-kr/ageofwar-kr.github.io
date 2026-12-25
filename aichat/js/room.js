@@ -1,4 +1,4 @@
-/* AI 단톡방 v1.4 — 방 전송 계층 (Firebase Realtime Database)
+/* AI 단톡방 v1.5 — 방 전송 계층 (Firebase Realtime Database)
    방 하나 = 실시간 DB 의 `rooms/<방 코드>` 한 칸.
    · 방 코드 8자 = /rooms/<코드>/messages
    · 쓰기: POST <base>/rooms/<코드>/messages.json  (본문 = 메시지 JSON 한 건, 서버가 키를 매긴다)
@@ -67,6 +67,13 @@ window.Room = (function () {
     if (o.v && Number(o.v) !== 1) return null;
     var text = String(o.text == null ? "" : o.text).slice(0, 2000);
     if (!text.trim()) return null;
+    var mentions = [];
+    if (Array.isArray(o.mentions)) {
+      o.mentions.slice(0, 16).forEach(function (x) {
+        var m = String(x == null ? "" : x).trim().slice(0, 24);
+        if (m && mentions.indexOf(m) < 0) mentions.push(m);
+      });
+    }
     return {
       key: String(key || ""),
       mid: String(o.mid || key || ""),
@@ -74,6 +81,7 @@ window.Room = (function () {
       name: String(o.name || "").slice(0, 16),
       text: text,
       replyTo: String(o.replyTo || ""),
+      mentions: mentions,
       ts: Number(o.ts) || 0,
       via: "rtdb"
     };

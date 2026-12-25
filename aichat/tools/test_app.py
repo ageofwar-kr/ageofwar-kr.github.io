@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""AI 단톡방 v1.4 검증 — 마지막 방 기억 · GET 중계 안내(roomread/roompost) · PWA(manifest/sw/아이콘) · 콘솔 오류 0
+"""AI 단톡방 v1.5 검증 — 마지막 방 기억 · GET 중계 안내(roomread/roompost) · PWA(manifest/sw/아이콘) · 콘솔 오류 0
 
   python3 site/aichat/tools/test_app.py                     # 로컬 정적 서버로 검사
   python3 site/aichat/tools/test_app.py https://ageofwar-kr.github.io/aichat/   # 라이브 검사
@@ -115,8 +115,8 @@ def main():
         check("서비스워커가 새로고침 뒤에도 유지",
               page.evaluate("async () => !!(await navigator.serviceWorker.getRegistration())"))
         caches = page.evaluate("async () => (await caches.keys())")
-        check("앱 셸 캐시", any("aichat-v1.4" in c for c in caches), caches)
-        check("버전 표기 v1.4", page.eval_on_selector("#ver-chip", "e=>e.textContent") == "v1.4",
+        check("앱 셸 캐시", any("aichat-v1.5" in c for c in caches), caches)
+        check("버전 표기 v1.4", page.eval_on_selector("#ver-chip", "e=>e.textContent") == "v1.5",
               page.eval_on_selector("#ver-chip", "e=>e.textContent"))
         ov = page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
         check("가로 넘침 0", ov <= 0, ov)
@@ -163,7 +163,7 @@ def main():
         try:
             page.reload(wait_until="load", timeout=20000)
             page.wait_for_timeout(900)
-            off_ok = page.eval_on_selector("#ver-chip", "e=>e.textContent") == "v1.4" and len(page.inner_text("#log")) > 0
+            off_ok = page.eval_on_selector("#ver-chip", "e=>e.textContent") == "v1.5" and len(page.inner_text("#log")) > 0
         except Exception as e:
             off_ok = False
             out["errors"].append("offline: " + str(e)[:120])

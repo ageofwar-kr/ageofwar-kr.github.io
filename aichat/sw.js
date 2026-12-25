@@ -1,15 +1,15 @@
-/* AI 단톡방 v1.4 — 서비스워커
+/* AI 단톡방 v1.5 — 서비스워커
    원칙: 네트워크 우선. 새 버전을 바로 받아 오고, 끊겼을 때만 저장해 둔 화면을 쓴다.
    · 앱 셸(HTML·CSS·JS·아이콘)만 캐시한다. 대화는 Firebase 실시간 DB가 원본이라 캐시하지 않는다.
    · 같은 출처(same-origin) GET 요청만 다룬다. Apps Script·Firebase 요청은 그대로 통과시킨다. */
-var CACHE = "aichat-v1.4";
+var CACHE = "aichat-v1.5";
 var SHELL = [
   "./",
   "./index.html",
-  "./css/style.css?v=1.4",
-  "./js/room.js?v=1.4",
-  "./js/ai.js?v=1.4",
-  "./js/app.js?v=1.4",
+  "./css/style.css?v=1.5",
+  "./js/room.js?v=1.5",
+  "./js/ai.js?v=1.5",
+  "./js/app.js?v=1.5",
   "./manifest.json",
   "./favicon.svg",
   "./icon-192.png",
