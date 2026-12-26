@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#0b0d10">
-<meta name="description" content="DRAKA DJ v1.1 — 2덱 턴테이블 + 크로스페이더 + 조그 스크래치 + 4×4 단음 런치패드 &amp; 루프 보드 + 마스터 리미터 리믹스 녹음. 내 MP3를 올려서 바로 리믹스하고 녹음까지. 드카게임즈(Draka Games).">
-<title>🎛️ DRAKA DJ v1.1 — 드카게임즈</title>
+<meta name="description" content="DRAKA DJ v1.2 — 2덱 턴테이블 + 크로스페이더 + 조그 스크래치 + 4×4 단음 런치패드 &amp; 루프 보드 + 마스터 리미터 리믹스 녹음. 내 MP3를 올려서 바로 리믹스하고 녹음까지. 드카게임즈(Draka Games).">
+<title>🎛️ DRAKA DJ v1.2 — 드카게임즈</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2312151a'/%3E%3Ccircle cx='32' cy='32' r='21' fill='none' stroke='%2335d6f0' stroke-width='4'/%3E%3Ccircle cx='32' cy='32' r='7' fill='%23ffb224'/%3E%3Cpath d='M32 15v9' stroke='%2335d6f0' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="css/style.css">
 </head>
@@ -13,10 +13,10 @@
 <div id="app" class="app" data-tab="A">
 
   <header class="topbar">
-    <div class="brand" aria-label="DRAKA DJ v1.1">
+    <div class="brand" aria-label="DRAKA DJ v1.2">
       <span class="brand-mark" aria-hidden="true"><i></i></span>
       <span class="brand-name">DRAKA DJ</span>
-      <span class="ver">v1.1</span>
+      <span class="ver">v1.2</span>
     </div>
     <div class="head-actions">
       <button class="hbtn" id="btnEq" type="button" title="EQ · 필터 · 마스터 볼륨"><span class="ico">⚙️</span><span class="lbl">믹서·FX</span></button>
@@ -226,7 +226,7 @@
 <div class="modal" id="modalHelp" aria-hidden="true">
   <div class="modal-back" data-close="modalHelp"></div>
   <div class="modal-card help-card" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
-    <div class="modal-head"><h2 id="helpTitle">🎛️ DRAKA DJ v1.1 — 조작 안내</h2><button class="modal-x" data-close="modalHelp" type="button" aria-label="닫기">✕</button></div>
+    <div class="modal-head"><h2 id="helpTitle">🎛️ DRAKA DJ v1.2 — 조작 안내</h2><button class="modal-x" data-close="modalHelp" type="button" aria-label="닫기">✕</button></div>
     <div class="modal-body help-body">
       <h3>터치 · 마우스</h3>
       <ul>
@@ -236,7 +236,7 @@
         <li><b>CUE</b>: 재생 중엔 큐 포인트로 되돌아가 멈춤 · 정지 중엔 누르고 있는 동안 큐 포인트부터 재생</li>
         <li><b>SYNC</b> = 상대 덱 템포에 피치를 맞추고(최대 ±16%) 재생 중이면 박자 위상까지 정렬</li>
         <li><b>LOOP</b> = OFF → 4박 → 8박 순환. 지금 위치의 가장 가까운 박자부터 루프</li>
-        <li><b>런치패드 — 단음 패드(4×4)</b>: 16칸 모두 누르는 즉시 울리는 원샷(드럼·퍼커션·헤이!(여/남)·스크래치·에어혼·라이저 등)</li>
+        <li><b>런치패드 — 단음 패드(4×4)</b>: 16칸 모두 <b>누르는 즉시</b>(pointerdown·앞부분 무음 건너뛰기) 울리는 원샷(드럼·퍼커션·헤이!(여/남)·스크래치·에어혼·라이저 등)</li>
         <li><b>런치패드 — 루프</b>: 상단 <b>단음 패드 / 루프</b> 전환 탭(세로 폰은 하단 <b>루프</b> 탭)에서 120 BPM 루프 12종. 누르면 다음 마디에 맞춰 돌고, 다시 누르면 꺼져요. 재생 중인 덱 템포에 자동 싱크(♾)</li>
         <li><b>● 패턴 녹음</b>: 16스텝(1마디) 동안 누른 단음 패드를 기억해 그대로 반복 재생 (녹음이 끝나면 자동으로 돌아가요)</li>
         <li><b>● 녹음</b>(상단) = 지금 섞고 있는 전체 믹스를 녹음 → <b>WAV / WebM</b>으로 미리듣기·다운로드. 마스터 리미터를 통과한 소리라 겹쳐도 찢어지지 않아요</li>
@@ -256,7 +256,7 @@
         <li>합성 오실레이터 '삥삥' 비프음 없이 <b>전부 실제 녹음 음원</b>으로만 구성했어요. 자세한 출처는 <code>SOURCES.md</code>에 정리.</li>
         <li>내 음악 파일(MP3·WAV·OGG·M4A)은 이 브라우저 안에서만 처리되고 어디에도 업로드되지 않아요.</li>
       </ul>
-      <p class="help-foot">드카게임즈 <b>Draka Games</b> · DRAKA DJ <b>v1.1</b></p>
+      <p class="help-foot">드카게임즈 <b>Draka Games</b> · DRAKA DJ <b>v1.2</b></p>
     </div>
   </div>
 </div>

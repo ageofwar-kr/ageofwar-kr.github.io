@@ -1,4 +1,4 @@
-# DRAKA DJ v1.1 — 음원 출처 · 라이선스 (SOURCES)
+# DRAKA DJ v1.2 — 음원 출처 · 라이선스 (SOURCES)
 
 DRAKA DJ의 모든 내장 음원은 **합성 오실레이터 비프음 없이 실제 녹음된 음원**만 사용했고,
 전부 **CC0 1.0 (Creative Commons Zero · 퍼블릭 도메인 헌정)** 또는 이에 준하는 자유 라이선스입니다.
@@ -8,6 +8,7 @@ CC0는 표시 의무가 없지만, 원작자에게 예우를 표하기 위해 �
 - 내 음악 파일 업로드(MP3/WAV/OGG/M4A)는 브라우저 안에서만 디코딩되며 어디에도 업로드/전송되지 않습니다.
 - 라이선스 링크: CC0 1.0 — https://creativecommons.org/publicdomain/zero/1.0/
 - **v1.1 변경**: 새 원샷 4종(스냅 · 탬버린 · 단체박수 · **헤이!(여)**) 추가, `스크래치` 원샷을 더 깔끔한 턴테이블 스크래치로 교체, 루프 8종 추가(총 12종). 기존 파일은 손대지 않았습니다.
+- **v1.2 변경**: **`헤이!(여)`(`pad-hey-f.mp3`)만 교체** — Reitanna `japanese - hey2.wav`(235020) 폐기 → Legnalegna55 `hey hey you`(537816)의 첫 번째 영어 "Hey!"(CC0). 1행 `클랩`(`pad-clap.mp3`)·`단체박수`(`pad-gclap.mp3`)를 포함한 다른 원샷 15개·루프 12개·트랙 4곡은 v1.1/v1.0 파일 그대로(바이트 동일)입니다.
 
 ---
 
@@ -41,7 +42,7 @@ CC0는 표시 의무가 없지만, 원작자에게 예우를 표하기 위해 �
 | **3행 · 스냅 (신규)** | `pad-snap.mp3` | Clear Finger Snap | Unicornaphobist | https://freesound.org/people/Unicornaphobist/sounds/272174/ | CC0 |
 | **3행 · 탬버린 (신규)** | `pad-tamb.mp3` | Headless tambourine 05 | cabled_mess | https://freesound.org/people/cabled_mess/sounds/352295/ | CC0 |
 | **3행 · 단체박수 (신규)** | `pad-gclap.mp3` | clapping group unisono (0.795–1.235초, 0.83초 부근의 "짝" 한 박자) | Yuval | https://freesound.org/people/Yuval/sounds/197435/ | CC0 |
-| **3행 · 헤이!(여) (신규)** | `pad-hey-f.mp3` | japanese - hey2.wav (여성 보이스 "헤이!" 테이크) | Reitanna | https://freesound.org/people/Reitanna/sounds/235020/ | CC0 |
+| **3행 · 헤이!(여) (v1.2 교체)** | `pad-hey-f.mp3` | hey hey you (첫 번째 영어 "Hey!" 0.074–0.594초 구간) | Legnalegna55 | https://freesound.org/people/Legnalegna55/sounds/537816/ | CC0 |
 | 4행 · 에어혼 | `pad-airhorn.mp3` | Industrial Air Horn | mcpable | https://freesound.org/people/mcpable/sounds/131930/ | CC0 |
 | 4행 · 스크래치 (**교체** v1.1) | `pad-scratch.mp3` | Scratch 4x.wav (턴테이블 스크래치 스트로크 2개를 이어 붙임) | LiftPizzas | https://freesound.org/people/LiftPizzas/sounds/610676/ | CC0 |
 | 4행 · 헤이!(남) | `pad-hey.mp3` | HEY VERY LOW 4 | metrostock99 | https://freesound.org/people/metrostock99/sounds/345083/ | CC0 |
@@ -55,6 +56,25 @@ CC0는 표시 의무가 없지만, 원작자에게 예우를 표하기 위해 �
   - `탬버린` — Headless tambourine 05(352295) 0.28초, 끝 70ms 페이드아웃.
   - `단체박수` — Yuval의 여러 명이 함께 치는 clapping group unisono(197435)에서 0.795–1.235초의 한 박자 구간, 90Hz 고역통과, 끝 160ms 페이드아웃, 피크 −1 dBFS.
   - 기존 `헤이!`는 `헤이!(남)`으로 라벨을 바꿔 구분했습니다(파일은 그대로).
+- **v1.2 `헤이!(여)` 교체 내역** (`pad-hey-f.mp3`, 0.520초 · 9238B · 피크 −1.3 dBFS):
+  - **폐기** — Reitanna `japanese - hey2.wav`(235020): 원래 일본어 인사 녹음("i'm american and very much not fluent in japanese")이라 실제로는 일본어 "네(ね)"에 가까운 **상승 억양**이었습니다. 실측 F0 276→374 Hz(+5반음 상승, 0.18초)라 "으↗에?!"로 들렸고, Whisper STT도 `ja: 'ね!'`로 인식했습니다.
+  - **새 샘플** — Legnalegna55 `hey hey you`(537816, CC0): "Hey! Hey, you!" 중 **첫 번째 "Hey!"**(원본 0.074–0.594초)만 잘라 0.52초로 만들었습니다. 앞 2ms 페이드인, 끝 45ms 페이드아웃, 피크 −1.0 dBFS 목표(MP3 인코딩 후 −1.3 dBFS)로 정규화.
+  - **검증** — 실측 F0 286→329→290 Hz(여성 음역, 최고점 뒤 하강하는 외침 억양), 앞부분 −60 dBFS 도달 1.3 ms(자연스러운 'h' 어택 포함), 정숙 구간 대비 SNR ≈ 48 dB, Whisper STT `en (0.94): 'Hey!' (p=0.73)`.
+  - **검토 후 탈락한 CC0 후보** (다음에 또 취향과 다르면 바로 바꿀 수 있게 기록):
+    - owstu 639864 `Female Voc txt_ Hey 2.wav` — 0.68초 롱톤 + 비브라토의 **노래 톤**, F0 290–368 Hz 유지(외침 아닌 가창).
+    - pinko2021 568608 `hey.mp3` — 부드러운 속삭임 톤, F0 223→350 Hz **상승 억양**(같은 "으↗에?" 문제).
+    - bectec 351611 `Female greetings.wav` — 알토 여성 인사 모음(고립된 "Hey." 2개 포함)이지만 녹음 레벨이 낮고 배경 잡음이 있어 SNR 17–27 dB, 첫 Hey도 253→368 Hz 상승.
+    - BlueSiren 377740 `"Hey Eric"` — 0.6초 롱 "Hey" + 리버브, 배경 잡음.
+    - lil-lugger 593436 `Hey Sample` — 피치 업 + 디스토션 + 딜레이 가공, STT가 `'GO!'`로 오인.
+    - michellelindemann1 685742 `hey mate.wav` — 문장("Hey mate, what ya want from me"), 448705 ellenmentor `hey hey hey yeah` — 리버블 여성 보컬 구호, 349969 GrowingUp `HEY MON_Vocals` — STT `'I know'`, 390533 SVProducties `Trap_Hey` — 남성·중국어 "嘿".
+- **v1.2 클랩 롤백 확인 (파일 변경 없음)**:
+  - 1행 `클랩` `pad-clap.mp3` 은 v1.0 커밋 `2edd224`·`ab79e50` 과 현재 v1.1/v1.2 파일이 **완전히 동일**합니다 — md5 `240d54e3120ebe458eaf2668740cf244` · 9238바이트. v1.0→v1.1 사이 이 파일의 패드 정의(`trim: 1.18`)·`playPad()` 재생 코드도 동일하므로 롤백할 변경 자체가 없어 **파일을 건드리지 않았습니다**.
+  - 3행 `단체박수` `pad-gclap.mp3`(Yuval 197435, md5 `93f11696d6511250dc50059d539b2d71`) 역시 v1.1 그대로 유지합니다.
+- **v1.2 단음 패드 입력 지연 최소화 (파일 수정 없이 재생 오프셋)**:
+  - 앞부분 무음 실측(PCM 피크 대비 −40 dB 도달 시간): `pad-gclap` 17.2 ms → offset 0.014초, `pad-airhorn` 40.8 ms(그중 −60 dBFS 무음 19.6 ms) → offset 0.020초, `pad-basshit` 8.0 ms → 0.007초, `pad-snap` 2.4 ms → 0.004초, `pad-scratch` 13.6 ms(무음 6.1 ms) → 0.004초. 나머지 11개(클랩 포함)는 0–0.1 ms로 offset 없음.
+  - 재생 시 `source.start(when, offset)` 로만 건너뛰므로 MP3 파일은 v1.1과 바이트 동일합니다(새 `pad-hey-f.mp3`만 교체).
+  - Chromium AudioWorklet 입력→마스터 출력 실측(pointerdown → −42 dBFS 첫 파형, 3회 중앙값, ms): `heyf` 50.1 → 25.4(−24.7), `airhorn` 52.2 → 32.2(−20.0), `scratch` 31.4 → 27.4(−4.0), `gclap` 26.1 → 12.1(−14.0), `basshit` 17.0 → 10.0(−7.0), `snap` 12.0 → 8.9(−3.1), 나머지 10개(킥·스네어·클랩·하이햇·오픈햇·크래시·신스찹·탬버린·헤이!(남)·라이저)는 8.9–10.1 ms 그대로(리미터·안전단 경유, 무음 없음). 같은 방식으로 v1.1 vs v1.2 비교 측정.
+  - 페이지 첫 터치(pointerdown·touchstart·keydown 캡처)에서 AudioContext 를 미리 resume 해 두어, 첫 패드 탭이 suspend 상태의 resume() 늦춤을 기다리지 않게 했습니다.
 
 ## 3. 루프 보드 12개 (`audio/loop-*.ogg`)
 
@@ -94,8 +114,9 @@ CC0는 표시 의무가 없지만, 원작자에게 예우를 표하기 위해 �
 - 오디오 엔진: 브라우저 내장 **Web Audio API** (외부 라이브러리 0개).
 - **덱 체인**: `AudioBufferSourceNode → 3밴드 EQ(Low/Mid/High) → HP/LP 필터 → 채널 볼륨 → AnalyserNode → 등파워 크로스페이더 → 마스터`.
 - **마스터 체인 (v1.1)**: `마스터 게인 → DynamicsCompressor 리미터(threshold −2dB · knee 6 · ratio 12 · attack 3ms · release 100ms) → 소프트클립 안전단(WaveShaper 2x oversample, |x|≤0.68 통과·최대 0.88) → AnalyserNode → destination / MediaRecorder / WAV PCM 탭`. 리미터와 안전단은 destination 뿐 아니라 녹음 탭(WebM·WAV) 직전에도 같은 출력을 흘려보내므로, 덱 2개 + 루프 12개 + 패드 연타를 동시에 터뜨려도 0dB 클리핑이 생기지 않습니다(실측: 스트레스 WAV 피크 약 −0.8 dBFS, 클리핑 샘플 0개).
+- **단음 패드 입력 지연 실측 (v1.2, Chromium AudioWorklet)**: v1.1 마스터 경로는 `DynamicsCompressor` 룩어헤드 6.00 ms + `WaveShaper` 2x 오버샘플 2.92 ms = 8.91 ms 였습니다. 패드만 리미터를 우회해 안전단으로 직결하면 6 ms(≈2.92 ms)를 줄일 수 있어 시험 제작까지 했지만, 풀 스트레스(덱 2 + 루프 12 + 패드 연타, 마스터 100%)에서 리미터를 안 거친 패드 합이 소프트클립 안전단을 과포화시켜 2x 오버샘플 링잉으로 0dB 클리핑 샘플(71~83개)이 생겼습니다. 안전이 우선이라 이 우회는 **되돌리고 v1.1 마스터 라우팅(패드도 리미터 경유, 0dB 클리핑 0 유지)을 그대로 두었습니다**. v1.2 의 지연 단축은 (1) 새 `헤이!(여)` 샘플의 앞부분 정리, (2) 5개 패드의 재생 offset(무음 4~20 ms 스킵), (3) `pointerdown` 즉시 `start(0, offset)`(마디 quantize 없음·`latencyHint: 'interactive'` 유지), (4) 페이지 첫 터치에서 AudioContext 워밍업(첫 탭의 resume 대기 제거)로 이뤘습니다.
 - **조그 휠 스크래치 엔진 (v1.1)**: 트랙 로드 직후 **역재생 버퍼**를 미리 만들어 두고, 스크래치 중 손가락 각도 변화(`atan2` delta, 중심 30% 데드존)로 속도를 구한 뒤 **1차 저역통과(관성)**로 부드럽게 따라가게 합니다. 정/역방향이 바뀔 때는 정방향 버퍼 소스와 역방향 버퍼 소스를 12ms 크로스페이드로 교체해 딸깍임이 없고, 놓으면 놓은 순간의 속도에서 원래 재생 속도로 지수(e⁻) 복귀합니다. 소리는 스크래치 전용 버스(28Hz HP → 2.8kHz presence +2.5dB → 6.5kHz air +1.5dB)를 거쳐 덱 EQ 체인으로 들어갑니다. 테두리 22% 바깥은 **피치 벤드**로, 벤드 값은 목표값으로 스프링 보간되고 놓으면 0으로 되돌아옵니다.
 - 레벨 미터는 `AnalyserNode.getFloatTimeDomainData()` 의 실제 RMS 실측값(난수 아님).
 - 믹스 녹음: `MediaRecorder`(WebM/Opus) + `ScriptProcessorNode`로 받은 원음 PCM을 16비트 WAV로 직접 인코딩. (둘 다 브라우저 안에서 로컬 처리)
 - 내장 음원 총 용량: 약 **5.0 MB / 32개 파일** (트랙 4곡 + 원샷 16개 + 루프 12개).
-- 전체 파일 검증: `file`/`ffprobe` + Chromium `decodeAudioData` 디코딩 성공 확인 완료(v1.1 신규 원샷 5개 · 신규 루프 8개 포함).
+- 전체 파일 검증: `file`/`ffprobe` + Chromium `decodeAudioData` 디코딩 성공 확인 완료(v1.2 교체 `pad-hey-f.mp3` 포함 원샷 16개 · 루프 12개 · 트랙 4곡).

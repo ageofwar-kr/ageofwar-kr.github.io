@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════════════════
-   DRAKA DJ v1.1 — 드카게임즈 (Draka Games)
+   DRAKA DJ v1.2 — 드카게임즈 (Draka Games)
    Matte titanium / charcoal club hardware · restrained A(cyan) / B(amber)
    ═══════════════════════════════════════════════════════════════════ */
 *, *::before, *::after { box-sizing: border-box; }
@@ -358,7 +358,7 @@ canvas.jog.dragging{ cursor:grabbing; }
   border:1px solid #2c353f; background:linear-gradient(160deg,#20262e,#12161b);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.07), 0 2px 0 #05070a, 0 6px 14px -6px rgba(0,0,0,.7);
   display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px;
-  touch-action:none; overflow:hidden; transition:border-color .15s, box-shadow .2s, background .2s;
+  touch-action:none; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; overflow:hidden; transition:border-color .15s, box-shadow .2s, background .2s;
 }
 .pad.tone-1{ --tone:#35d6f0; --tone-rgb:53,214,240; }
 .pad.tone-2{ --tone:#4fc9a5; --tone-rgb:79,201,165; }
