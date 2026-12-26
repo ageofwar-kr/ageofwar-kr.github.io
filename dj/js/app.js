@@ -1,6 +1,8 @@
 /* ═══════════════════════════════════════════════════════════════════
-   DRAKA DJ v1.0 — 드카게임즈 (Draka Games)
-   2덱 터미널 + 믹서 + 런치패드 + 리믹스 녹음. 외부 라이브러리 없음.
+   DRAKA DJ v1.1 — 드카게임즈 (Draka Games)
+   2덱 터미널 + 믹서 + 단음 런치패드 4×4 + 루프 보드 12 + 마스터 리미터 + 리믹스 녹음.
+   v1.1: 조그 스크래치/벤드 엔진 개선(역재생 버퍼·크로스페이드·관성), 헤이!(여) 등 원샷 추가,
+         루프 전용 창 분리, 마스터 DynamicsCompressor 리미터. 외부 라이브러리 없음.
    ═══════════════════════════════════════════════════════════════════ */
 (() => {
 'use strict';
@@ -28,7 +30,7 @@ const TRACKS = [
 const DEFAULT_TRACK_A = 'funky-house';
 const DEFAULT_TRACK_B = 'oldskool';
 
-/* 런치패드 4×4 — 원샷 12 + 루프 4 (루프는 120 BPM 기준, 전부 CC0 실녹음) */
+/* 런치패드 단음 패드 4×4 — 16칸 전부 원샷 (전부 CC0 실녹음, 출처: SOURCES.md) */
 const PADS = [
   { id: 'kick',       label: '킥',        sub: 'KICK',     file: 'audio/pad-kick.mp3',       type: 'oneshot', tone: 1, trim: 1.00 },
   { id: 'snare',      label: '스네어',    sub: 'SNARE',    file: 'audio/pad-snare.mp3',      type: 'oneshot', tone: 1, trim: 0.92 },
@@ -38,22 +40,53 @@ const PADS = [
   { id: 'crash',      label: '크래시',    sub: 'CRASH',    file: 'audio/pad-crash.mp3',      type: 'oneshot', tone: 2, trim: 0.85 },
   { id: 'basshit',    label: '베이스',    sub: 'BASS HIT', file: 'audio/pad-basshit.mp3',    type: 'oneshot', tone: 2, trim: 1.00 },
   { id: 'stab',       label: '신스찹',    sub: 'STAB',     file: 'audio/pad-stab.mp3',       type: 'oneshot', tone: 2, trim: 1.00 },
-  { id: 'loopdrums',  label: '드럼 루프', sub: '4마디',    file: 'audio/loop-drums.ogg',     type: 'loop',    tone: 3, trim: 1.00, bars: 4 },
-  { id: 'loopkick',   label: '킥 루프',   sub: '4마디',    file: 'audio/loop-kick.ogg',      type: 'loop',    tone: 3, trim: 0.95, bars: 4 },
-  { id: 'loopbass',   label: '베이스 루프', sub: '2마디',  file: 'audio/loop-bass.ogg',      type: 'loop',    tone: 3, trim: 1.00, bars: 2 },
-  { id: 'loopguitar', label: '펑크 기타', sub: '4마디',    file: 'audio/loop-guitar.ogg',    type: 'loop',    tone: 3, trim: 1.05, bars: 4 },
+  { id: 'snap',       label: '스냅',      sub: 'SNAP',     file: 'audio/pad-snap.mp3',    type: 'oneshot', tone: 3, trim: 1.00 },
+  { id: 'tamb',       label: '탬버린',    sub: 'TAMB',     file: 'audio/pad-tamb.mp3',    type: 'oneshot', tone: 3, trim: 1.00 },
+  { id: 'gclap',      label: '단체박수',  sub: 'GROUP',    file: 'audio/pad-gclap.mp3',   type: 'oneshot', tone: 3, trim: 1.00 },
+  { id: 'heyf',       label: '헤이!(여)', sub: 'HEY! F',   file: 'audio/pad-hey-f.mp3',   type: 'oneshot', tone: 4, trim: 1.00 },
   { id: 'airhorn',    label: '에어혼',    sub: 'AIRHORN',  file: 'audio/pad-airhorn.mp3',    type: 'oneshot', tone: 4, trim: 0.95 },
   { id: 'scratch',    label: '스크래치',  sub: 'SCRATCH',  file: 'audio/pad-scratch.mp3',    type: 'oneshot', tone: 4, trim: 1.00 },
-  { id: 'hey',        label: '헤이!',     sub: 'VOCAL',    file: 'audio/pad-hey.mp3',        type: 'oneshot', tone: 4, trim: 1.00 },
+  { id: 'hey',        label: '헤이!(남)', sub: 'HEY! M',   file: 'audio/pad-hey.mp3',       type: 'oneshot', tone: 4, trim: 1.00 },
   { id: 'riser',      label: '라이저',    sub: 'RISER',    file: 'audio/pad-riser.mp3',      type: 'oneshot', tone: 4, trim: 0.90 },
 ];
 const PAD_MAP = Object.fromEntries(PADS.map(p => [p.id, p]));
 const PAD_KEYS = ['1', '2', '3', '4', 'q', 'w', 'e', 'r', 'a', 's', 'd', 'f', 'z', 'x', 'c', 'v'];
+
+/* 루프 보드 — 120 BPM 정확한 마디 길이(2/4/8마디) CC0 실녹음 루프 12종 */
+const LOOPS = [
+  { id: 'loopdrums',  label: '드럼 루프',    sub: '4마디', file: 'audio/loop-drums.ogg',  trim: 1.00, bars: 4, tone: 3 },
+  { id: 'loopkick',   label: '킥 루프',      sub: '4마디', file: 'audio/loop-kick.ogg',   trim: 0.95, bars: 4, tone: 3 },
+  { id: 'loopbass',   label: '베이스 루프',  sub: '2마디', file: 'audio/loop-bass.ogg',   trim: 1.00, bars: 2, tone: 3 },
+  { id: 'loopguitar', label: '펑크 기타',    sub: '4마디', file: 'audio/loop-guitar.ogg', trim: 1.05, bars: 4, tone: 3 },
+  { id: 'looptamb',   label: '탬버린',       sub: '4마디', file: 'audio/loop-tamb.ogg',   trim: 1.00, bars: 4, tone: 3 },
+  { id: 'loopperc',   label: '퍼커션',       sub: '4마디', file: 'audio/loop-perc.ogg',   trim: 1.00, bars: 4, tone: 3 },
+  { id: 'loopclap',   label: '클랩 루프',    sub: '2마디', file: 'audio/loop-clap.ogg',   trim: 1.00, bars: 2, tone: 3 },
+  { id: 'loopbreak',  label: '브레이크',     sub: '4마디', file: 'audio/loop-break.ogg',  trim: 1.00, bars: 4, tone: 3 },
+  { id: 'looppiano',  label: '디스코 피아노', sub: '8마디', file: 'audio/loop-piano.ogg',  trim: 1.00, bars: 8, tone: 3 },
+  { id: 'loopbrass',  label: '브라스 리프',  sub: '4마디', file: 'audio/loop-brass.ogg',  trim: 1.00, bars: 4, tone: 3 },
+  { id: 'loopsynth',  label: '신스 아르프',  sub: '8마디', file: 'audio/loop-synth.ogg',  trim: 1.00, bars: 8, tone: 3 },
+  { id: 'loopvox',    label: '보컬 루프',    sub: '4마디', file: 'audio/loop-vox.ogg',    trim: 1.00, bars: 4, tone: 3 },
+];
+const LOOP_MAP = Object.fromEntries(LOOPS.map(p => [p.id, p]));
 const LP_BASE_BPM = 120; // 루프 샘플 원본 템포
 
+/* 마스터 리미터 설정 — 여러 트랙·루프·패드가 겹쳐도 0dB 클리핑 방지 */
+const LIMITER = { threshold: -2, knee: 6, ratio: 12, attack: 0.003, release: 0.1 };
+/* 리미터(DynamicsCompressor) 뒤에 붙는 소프트 클립 안전단: |x|≤0.68 은 그대로, 그 이상은 0.88 으로 부드럽게 조여 0dB 클리핑을 보장 차단 */
+function makeSafetyCurve(n = 8193) {
+  const c = new Float32Array(n); const a = 0.68, b = 0.88, p = (1 - a) / (b - a);
+  for (let i = 0; i < n; i++) {
+    const x = (i / (n - 1)) * 2 - 1, ax = Math.abs(x), sg = x < 0 ? -1 : 1;
+    let y;
+    if (ax <= a) y = ax;
+    else { const t = Math.min(1, (ax - a) / (1 - a)); y = a + (b - a) * (1 - Math.pow(1 - t, p)); }
+    c[i] = sg * y;
+  }
+  return c;
+}
 /* ───────────────────────── audio core ───────────────────────── */
 const A = {
-  ctx: null, master: null, masterAnalyser: null, masterBuf: null, recDest: null, padVol: null,
+  ctx: null, master: null, limiter: null, safety: null, masterAnalyser: null, masterBuf: null, recDest: null, padVol: null,
   buffers: new Map(), loading: new Map(), pads: new Map(),
 };
 const state = { volA: 0.82, volB: 0.82, xf: 0.5, padVol: 0.85, masterVol: 0.9 };
@@ -64,11 +97,21 @@ function ensureCtx() {
   const ctx = new AC({ latencyHint: 'interactive' });
   A.ctx = ctx;
   A.master = ctx.createGain(); A.master.gain.value = state.masterVol;
+  // 마스터 체인 최종단: master → DynamicsCompressor 리미터 → 소프트클립 안전단 → (masterAnalyser → destination / 녹음·WAV 탭)
+  const lim = ctx.createDynamicsCompressor();
+  lim.threshold.value = LIMITER.threshold; lim.knee.value = LIMITER.knee; lim.ratio.value = LIMITER.ratio;
+  lim.attack.value = LIMITER.attack; lim.release.value = LIMITER.release;
+  A.limiter = lim;
+  A.master.connect(lim);
+  const shp = ctx.createWaveShaper();
+  shp.curve = makeSafetyCurve(); shp.oversample = '2x';
+  A.safety = shp;
+  lim.connect(shp);
   A.masterAnalyser = ctx.createAnalyser(); A.masterAnalyser.fftSize = 1024; A.masterAnalyser.smoothingTimeConstant = 0.5;
   A.masterBuf = new Float32Array(A.masterAnalyser.fftSize);
-  A.master.connect(A.masterAnalyser);
+  shp.connect(A.masterAnalyser);
   A.masterAnalyser.connect(ctx.destination);
-  try { A.recDest = ctx.createMediaStreamDestination(); A.master.connect(A.recDest); } catch (e) { A.recDest = null; }
+  try { A.recDest = ctx.createMediaStreamDestination(); shp.connect(A.recDest); } catch (e) { A.recDest = null; }
   A.padVol = ctx.createGain(); A.padVol.gain.value = state.padVol; A.padVol.connect(A.master);
   return ctx;
 }
@@ -88,6 +131,18 @@ function loadBuffer(url) {
   A.loading.set(url, p);
   return p;
 }
+/* 스크래치 역재생용 리버스 버퍼 만들기 (원본 길이·채널 그대로 뒤집기) */
+function makeReverseBuffer(ctx, buf) {
+  if (!buf) return null;
+  try {
+    const rev = ctx.createBuffer(buf.numberOfChannels, buf.length, buf.sampleRate);
+    for (let c = 0; c < buf.numberOfChannels; c++) {
+      const src = buf.getChannelData(c), dst = rev.getChannelData(c), L = src.length;
+      for (let i = 0; i < L; i++) dst[i] = src[L - 1 - i];
+    }
+    return rev;
+  } catch (e) { console.warn('[dj] reverse buffer failed', e); return null; }
+}
 
 /* ───────────────────────── deck ───────────────────────── */
 class Deck {
@@ -97,17 +152,18 @@ class Deck {
     this.els = {
       sel: $('#trackSel' + letter), btnUpload: $('#btnUpload' + letter), file: $('#file' + letter),
       wave: $('#wave' + letter), waveLoad: $('#waveLoad' + letter),
-      jog: $('#jog' + letter), timeNow: $('#time' + letter), timeTot: $('#dur' + letter), beat: $('#beat' + letter),
+      jog: $('#jog' + letter), jogWrap: $('#jogWrap' + letter), jogHint: $('#jogHint' + letter), timeNow: $('#time' + letter), timeTot: $('#dur' + letter), beat: $('#beat' + letter),
       play: $('#play' + letter), playIco: $('#playIco' + letter), cue: $('#cue' + letter), cueSet: $('#cueSet' + letter), cueLbl: $('#cueLbl' + letter),
       sync: $('#sync' + letter), syncLamp: $('#syncLamp' + letter), loop: $('#loop' + letter), loopLbl: $('#loopLbl' + letter),
       pitch: $('#pitch' + letter), pitchVal: $('#pitchVal' + letter), pitchReset: $('#pitchReset' + letter),
       bpmEff: $('#bpmEff' + letter), bpmInput: $('#bpmInput' + letter), trackGenre: $('#trackGenre' + letter),
       meter: $('#meter' + letter),
     };
-    this.buffer = null; this.track = null; this.bpm = 120; this.pitch = 0; this.bend = 0;
+    this.buffer = null; this.track = null; this.bpm = 120; this.pitch = 0; this.bend = 0; this.bendTarget = 0;
     this.cuePoint = 0; this.loopBeats = 0; this.loopStart = 0; this.loopEnd = 0;
-    this.playing = false; this.basePos = 0; this.baseTime = 0; this.playRate = 1; this.source = null;
-    this.scratching = false; this.scratchSource = null; this.scratchPos = 0; this.scratchWasPlaying = false;
+    this.playing = false; this.basePos = 0; this.baseTime = 0; this.playRate = 1; this.source = null; this.sourceGain = null;
+    this.scratching = false; this.scratch = null; this.scratchPos = 0; this.scratchWasPlaying = false; this.revBuffer = null;
+    this.settle = null;
     this.cueHold = false; this.synced = false;
     this.wavePeaks = null; this.waveCache = null; this.waveDrag = false; this.waveWasPlaying = false;
     this.jogDrag = null; this.meterLevel = 0; this.meterSegs = [];
@@ -126,6 +182,12 @@ class Deck {
     n.xf = ctx.createGain(); n.xf.gain.value = 0;
     n.low.connect(n.mid); n.mid.connect(n.high); n.high.connect(n.hp); n.hp.connect(n.lp); n.lp.connect(n.vol);
     n.vol.connect(n.analyser); n.analyser.connect(n.xf); n.xf.connect(A.master);
+    // 스크래치 전용 버스: 턴테이블 느낌의 정돈된 톤(러블 컷 + 2.8kHz presence + 에어) 후 덱 EQ 체인으로
+    n.scrHP = ctx.createBiquadFilter();  n.scrHP.type = 'highpass';  n.scrHP.frequency.value = 28;   n.scrHP.Q.value = 0.7;
+    n.scrTone = ctx.createBiquadFilter(); n.scrTone.type = 'peaking'; n.scrTone.frequency.value = 2800; n.scrTone.Q.value = 0.9; n.scrTone.gain.value = 2.5;
+    n.scrAir = ctx.createBiquadFilter(); n.scrAir.type = 'highshelf'; n.scrAir.frequency.value = 6500; n.scrAir.gain.value = 1.5;
+    n.scrBus = ctx.createGain(); n.scrBus.gain.value = 0;
+    n.scrHP.connect(n.scrTone); n.scrTone.connect(n.scrAir); n.scrAir.connect(n.scrBus); n.scrBus.connect(n.low);
     this.meterBuf = new Float32Array(n.analyser.fftSize);
     this.eq = { high: 0, mid: 0, low: 0, filter: 0 };
   }
@@ -145,36 +207,51 @@ class Deck {
     }
     return clamp(raw, 0, dur);
   }
-  _killSource() {
-    if (this.source) { const s = this.source; this.source = null; s.onended = null; try { s.stop(); } catch (e) {} try { s.disconnect(); } catch (e) {} }
+  _killSource(fade = 0) {
+    const s = this.source; if (!s) return;
+    const g = this.sourceGain;
+    this.source = null; this.sourceGain = null; s.onended = null;
+    if (fade > 0 && A.ctx) {
+      try {
+        const now = A.ctx.currentTime;
+        if (g) { g.gain.cancelScheduledValues(now); g.gain.setValueAtTime(g.gain.value, now); g.gain.linearRampToValueAtTime(0.0001, now + fade); }
+        s.stop(now + fade + 0.006);
+        s.onended = () => { try { s.disconnect(); } catch (e) {} if (g) { try { g.disconnect(); } catch (e) {} } };
+        return;
+      } catch (e) { /* fall through to hard stop */ }
+    }
+    try { s.stop(); } catch (e) {} try { s.disconnect(); } catch (e) {} if (g) { try { g.disconnect(); } catch (e) {} }
   }
-  _startSourceAt(pos) {
-    const ctx = A.ctx; this._killSource();
+  _startSourceAt(pos, opts) {
+    const ctx = A.ctx, o = opts || {};
+    if (this.source) this._killSource(o.fadeIn ? 0.009 : 0);
     if (!this.buffer) return;
     const s = ctx.createBufferSource(); s.buffer = this.buffer;
-    s.playbackRate.value = this.normalRate();
+    s.playbackRate.value = o.rate != null ? o.rate : this.normalRate();
     if (this.loopBeats > 0 && this.loopEnd > this.loopStart) { s.loop = true; s.loopStart = this.loopStart; s.loopEnd = this.loopEnd; }
-    s.connect(this.n.low);
-    s.onended = () => { if (this.source === s) { this.source = null; if (this.playing && !this.scratching) this._onNaturalEnd(); } };
+    const g = ctx.createGain();
+    if (o.fadeIn) { const now = ctx.currentTime; g.gain.setValueAtTime(0.0001, now); g.gain.linearRampToValueAtTime(1, now + o.fadeIn); }
+    s.connect(g); g.connect(this.n.low);
+    s.onended = () => { try { g.disconnect(); } catch (e) {} if (this.source === s) { this.source = null; this.sourceGain = null; if (this.playing && !this.scratching) this._onNaturalEnd(); } };
     s.start(0, clamp(pos, 0, Math.max(0, this.duration - 0.002)));
-    this.source = s;
+    this.source = s; this.sourceGain = g;
   }
   _onNaturalEnd() { this.playing = false; this.basePos = this.duration; this.updateTransportUI(); }
   play() {
     if (!this.buffer) { toast('트랙을 아직 불러오는 중이에요'); return; }
-    if (this.playing) return;
+    if (this.playing || this.scratching) return;
     resumeCtx();
     let pos = this.basePos;
     if (pos >= this.duration - 0.05 || pos < 0) pos = 0;
-    this.basePos = pos; this.baseTime = A.ctx.currentTime; this.playing = true;
-    this._startSourceAt(pos);
+    this.basePos = pos; this.baseTime = A.ctx.currentTime; this.playing = true; this.settle = null;
+    this._startSourceAt(pos, { fadeIn: 0.008 });
     this.updateTransportUI();
   }
   pause() {
     if (!this.playing) return;
     const pos = this.posNow();
-    this.playing = false; this.basePos = pos;
-    this._killSource();
+    this.playing = false; this.basePos = pos; this.settle = null;
+    this._killSource(0.008);
     this.updateTransportUI();
   }
   togglePlay() { this.playing ? this.pause() : this.play(); }
@@ -183,7 +260,7 @@ class Deck {
     pos = clamp(pos, 0, Math.max(0, this.duration - 0.01));
     if (this.loopBeats > 0 && (pos < this.loopStart - 0.001 || pos >= this.loopEnd - 0.001)) this.setLoop(0, true);
     if (this.scratching) { this.scratchPos = pos; return; }
-    if (this.playing) { this.basePos = pos; this.baseTime = A.ctx.currentTime; this._startSourceAt(pos); }
+    if (this.playing) { this.basePos = pos; this.baseTime = A.ctx.currentTime; this.settle = null; this._startSourceAt(pos, { fadeIn: 0.006 }); }
     else { this.basePos = pos; }
   }
   _setRate(newRate) {
@@ -191,7 +268,7 @@ class Deck {
     if (this.playing && !this.scratching) {
       const now = ctx.currentTime; const pos = this.posNow();
       this.basePos = pos; this.baseTime = now; this.playRate = newRate;
-      if (this.source) this.source.playbackRate.setTargetAtTime(newRate, now, 0.012);
+      if (this.source) this.source.playbackRate.setTargetAtTime(newRate, now, 0.014);
     } else { this.playRate = newRate; }
   }
   _syncRate() {
@@ -229,13 +306,13 @@ class Deck {
       let s = sBeat * bd, e = s + beats * bd;
       if (e > this.duration - 0.02) { e = this.duration - 0.02; s = Math.max(0, e - beats * bd); }
       this.loopBeats = beats; this.loopStart = s; this.loopEnd = e;
-      if (this.playing) { const p = clamp(cur, s, e - 0.001); this.basePos = p; this.baseTime = A.ctx.currentTime; this._startSourceAt(p); }
+      if (this.playing) { const p = clamp(cur, s, e - 0.001); this.basePos = p; this.baseTime = A.ctx.currentTime; this._startSourceAt(p, { fadeIn: 0.006 }); }
       else if (cur < s || cur >= e) this.basePos = s;
     } else {
       const wasLoop = this.loopBeats > 0;
       let cur = wasLoop ? this.posNow() : this.basePos;
       this.loopBeats = 0; this.loopStart = 0; this.loopEnd = 0;
-      if (this.playing) { this.basePos = cur; this.baseTime = A.ctx.currentTime; this._startSourceAt(cur); }
+      if (this.playing) { this.basePos = cur; this.baseTime = A.ctx.currentTime; this._startSourceAt(cur, { fadeIn: 0.006 }); }
     }
     this.updateTransportUI();
     if (!silent) toast(beats > 0 ? `LOOP ${beats}박 켜짐` : 'LOOP OFF');
@@ -276,7 +353,7 @@ class Deck {
       this.cueHold = true;
       this.els.cue.classList.add('holding');
       this.basePos = this.cuePoint; this.baseTime = A.ctx.currentTime; this.playing = true;
-      this._startSourceAt(this.cuePoint);
+      this._startSourceAt(this.cuePoint, { fadeIn: 0.006 });
       this.updateTransportUI();
     }
   }
@@ -285,7 +362,7 @@ class Deck {
     this.cueHold = false;
     this.els.cue.classList.remove('holding');
     this.playing = false; this.basePos = this.cuePoint;
-    this._killSource();
+    this._killSource(0.006);
     this.updateTransportUI();
   }
   setCuePoint(pos) {
@@ -294,43 +371,128 @@ class Deck {
     this.els.cueLbl.textContent = fmtTime(this.cuePoint);
     toast(`⚑ 큐 포인트 저장: ${fmtTime(this.cuePoint)}`);
   }
-  /* ── scratch / jog ── */
+  /* ── scratch / jog (v1.1: 역재생 버퍼 + 크로스페이드 + 관성 스무딩) ── */
   _scratchBegin() {
-    const ctx = A.ctx; if (!this.buffer) return;
+    const ctx = A.ctx; if (!this.buffer || !ctx || this.scratching) return;
+    const now = ctx.currentTime;
     this.scratchWasPlaying = this.playing;
     this.scratchPos = clamp(this.posNow(), 0, this.duration);
-    this.scratching = true;
-    this._killSource();
-    const s = ctx.createBufferSource(); s.buffer = this.buffer; s.playbackRate.value = 0.0001;
-    s.connect(this.n.low);
-    s.start(0, clamp(this.scratchPos, 0, Math.max(0, this.duration - 0.002)));
-    this.scratchSource = s;
+    this.scratching = true; this.settle = null;
+    this.bend = 0; this.bendTarget = 0;
+    this._killSource(0.007);   // 재생 중이던 원음은 짧게 페이드아웃 → 딸깍임 없이 '판 잡는' 느낌
+    if (!this.revBuffer || this.revBuffer.length !== this.buffer.length) this.revBuffer = makeReverseBuffer(ctx, this.buffer);
+    this.scratch = { vel: 0, target: 0, dir: 0, active: null, fading: [], flips: 0, starts: 0, maxVel: 0 };
+    const bus = this.n.scrBus.gain;
+    try { bus.cancelScheduledValues(now); bus.setValueAtTime(0.0001, now); bus.linearRampToValueAtTime(1, now + 0.008); } catch (e) {}
     this.updateTransportUI();
   }
-  _scratchSet(rate) {
-    const s = this.scratchSource; if (!s) return;
-    try { s.playbackRate.setValueAtTime(rate, A.ctx.currentTime); } catch (e) {}
+  _scratchStartSource(dir, now) {
+    const ctx = A.ctx, n = this.n, s0 = this.scratch; if (!s0) return null;
+    const buf = dir > 0 ? this.buffer : (this.revBuffer || this.buffer);
+    const offset = dir > 0 ? this.scratchPos : Math.max(0, this.duration - this.scratchPos);
+    const src = ctx.createBufferSource(); src.buffer = buf; src.playbackRate.value = 0.0001;
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, now); g.gain.linearRampToValueAtTime(1, now + 0.012);
+    src.connect(g); g.connect(n.scrHP);
+    try { src.start(now, clamp(offset, 0, Math.max(0, buf.duration - 0.002))); } catch (e) {}
+    return { dir, src, gain: g };
   }
-  _scratchMove(desiredRate, dt) {
-    const r = clamp(desiredRate, -3.5, 3.5);
-    let np = this.scratchPos + r * dt;
-    let applied = r;
-    if (np < 0) { np = 0; applied = 0; }
-    if (np > this.duration) { np = this.duration; applied = 0; }
-    this.scratchPos = np;
-    this._scratchSet(Math.abs(applied) < 0.06 ? 0 : applied);
+  _scratchEnsureDir(dir, now) {
+    const s = this.scratch; if (!s) return;
+    if (s.active && s.active.dir === dir) return;
+    if (s.active) {
+      const old = s.active;
+      try { old.gain.gain.cancelScheduledValues(now); old.gain.gain.setValueAtTime(old.gain.gain.value, now); old.gain.gain.linearRampToValueAtTime(0.0001, now + 0.014); } catch (e) {}
+      try { old.src.stop(now + 0.03); } catch (e) {}
+      old.src.onended = () => { try { old.src.disconnect(); old.gain.disconnect(); } catch (e) {} };
+      s.fading.push(old);
+      s.flips++;
+    }
+    const next = this._scratchStartSource(dir, now);
+    if (next) { s.active = next; s.dir = dir; s.starts++; }
   }
   _scratchEnd() {
-    if (!this.scratching) return;
-    if (this.scratchSource) { const s = this.scratchSource; this.scratchSource = null; try { s.stop(); } catch (e) {} try { s.disconnect(); } catch (e) {} }
+    const s = this.scratch; if (!s || !this.scratching) return;
+    const ctx = A.ctx, now = ctx.currentTime;
     this.scratching = false;
+    const releaseVel = clamp(s.vel, -3.0, 3.0);
+    const bus = this.n.scrBus.gain;
+    try { bus.cancelScheduledValues(now); bus.setValueAtTime(Math.max(0.0001, bus.value), now); bus.linearRampToValueAtTime(0.0001, now + 0.014); } catch (e) {}
+    const stopAt = now + 0.035;
+    const all = [s.active, ...s.fading].filter(Boolean);
+    for (const o of all) {
+      try { o.gain.gain.cancelScheduledValues(now); o.gain.gain.setValueAtTime(o.gain.gain.value, now); o.gain.gain.linearRampToValueAtTime(0.0001, now + 0.014); } catch (e) {}
+      try { o.src.stop(stopAt); } catch (e) {}
+      o.src.onended = () => { try { o.src.disconnect(); o.gain.disconnect(); } catch (e) {} };
+    }
+    this.scratch = null;
     const pos = clamp(this.scratchPos, 0, Math.max(0, this.duration - 0.01));
     this.basePos = pos;
     if (this.scratchWasPlaying) {
-      this.baseTime = A.ctx.currentTime; this.playing = true; this._startSourceAt(pos);
-    } else { this.playing = false; }
+      const nr = this.normalRate();
+      // 손을 떼면 관성(놓은 순간의 속도) → 스프링처럼 원래 재생 속도로 복귀
+      let launch;
+      if (releaseVel > 0.35) launch = clamp(releaseVel, 0.35, 2.6);
+      else if (releaseVel < -0.35) launch = 0.05;      // 뒤로 감다 놓으면 모터가 다시 앞으로 감아 올림
+      else launch = Math.min(nr, 0.55);                 // 멈춰 있다 놓으면 살짝 튀어나가듯
+      launch = Math.max(0.05, launch);
+      this.playing = true; this.baseTime = now; this.playRate = launch;
+      this._startSourceAt(pos, { fadeIn: 0.012, rate: launch });
+      this.settle = { rate0: launch, t0: now, tau: Math.abs(launch - nr) > 0.25 ? 0.16 : 0.11 };
+    } else {
+      this.playing = false;
+    }
     this.scratchWasPlaying = false;
     this.updateTransportUI();
+  }
+  /* 매 프레임 호출: 스크래치 관성·벤드 스프링·손 뗀 뒤 속도 복귀 적분 */
+  _tickMotion(dt) {
+    const ctx = A.ctx, now = ctx.currentTime;
+    const j = this.jogDrag;
+    // 1) 스크래치: 속도 저역통과(관성) → 위치 적분 → 정/역 소스 크로스페이드
+    const s = this.scratch;
+    if (s && this.scratching) {
+      const target = (j && j.mode === 'scratch' && (performance.now() - j.lastMoveT) < 70) ? s.target : 0;
+      const tau = Math.abs(target) > 0.05 ? 0.05 : 0.085;   // 움직일 땐 빠르게, 멈출 땐 살짝 미끄러지게
+      s.vel += (target - s.vel) * (1 - Math.exp(-dt / tau));
+      if (Math.abs(s.vel) < 0.004) s.vel = 0;
+      let v = clamp(s.vel, -4.4, 4.4);
+      let np = this.scratchPos + v * dt;
+      if (np <= 0) { np = 0; if (v < 0) { v = 0; s.vel *= 0.2; } }
+      if (np >= this.duration) { np = this.duration; if (v > 0) { v = 0; s.vel *= 0.2; } }
+      this.scratchPos = np;
+      s.maxVel = Math.max(s.maxVel, Math.abs(v));
+      if (Math.abs(v) > 0.04) {
+        const dir = v > 0 ? 1 : -1;
+        this._scratchEnsureDir(dir, now);
+        if (s.active) s.active.src.playbackRate.setTargetAtTime(Math.max(0.0001, Math.abs(v)), now, 0.012);
+      } else if (s.active) {
+        try { s.active.src.playbackRate.setTargetAtTime(0.0001, now, 0.02); } catch (e) {}
+      }
+    }
+    // 2) 피치 벤드: 목표값으로 부드럽게(놓으면 spring-back)
+    const bending = j && j.mode === 'bend';
+    if (this.bend !== this.bendTarget) {
+      const tau = bending ? 0.035 : 0.11;
+      let nb = this.bend + (this.bendTarget - this.bend) * (1 - Math.exp(-dt / tau));
+      if (Math.abs(nb) < 0.0004 && this.bendTarget === 0) nb = 0;
+      this.bend = nb;
+      this._setRate(this.normalRate());
+    }
+    // 3) 손을 뗀 뒤: launch 속도 → 원래 재생 속도로 지수 복귀 (위치 적분 포함)
+    if (this.settle && this.playing && !this.scratching) {
+      const t = now - this.settle.t0;
+      const nr = this.normalRate();
+      const r = nr + (this.settle.rate0 - nr) * Math.exp(-t / this.settle.tau);
+      if (Math.abs(r - this.playRate) > 1e-5) {
+        const p = this.posNow(); this.basePos = p; this.baseTime = now; this.playRate = r;
+        if (this.source) this.source.playbackRate.setTargetAtTime(r, now, 0.02);
+      }
+      if (t > this.settle.tau * 5) {
+        const p = this.posNow(); this.basePos = p; this.baseTime = now; this.playRate = nr;
+        if (this.source) this.source.playbackRate.setTargetAtTime(nr, now, 0.02);
+        this.settle = null;
+      }
+    }
   }
   /* ── track loading ── */
   async loadTrack(trackId) {
@@ -339,10 +501,19 @@ class Deck {
     this.els.waveLoad.hidden = false;
     try {
       const buf = t.buffer || await loadBuffer(t.file);
-      this._killSource();
-      this.scratching = false; if (this.scratchSource) { try { this.scratchSource.stop(); } catch (e) {} this.scratchSource = null; }
-      this.playing = false; this.loopBeats = 0; this.loopStart = this.loopEnd = 0; this.cuePoint = 0; this.bend = 0;
+      this._killSource(0.01);
+      if (this.scratch) {
+        const all = [this.scratch.active, ...this.scratch.fading].filter(Boolean);
+        for (const o of all) { try { o.src.stop(); } catch (e) {} try { o.src.disconnect(); o.gain.disconnect(); } catch (e) {} }
+        this.scratch = null;
+      }
+      this.scratching = false; this.settle = null;
+      this.playing = false; this.loopBeats = 0; this.loopStart = this.loopEnd = 0; this.cuePoint = 0; this.bend = 0; this.bendTarget = 0;
       this.buffer = buf; this.track = t; this.bpm = t.bpm;
+      this.revBuffer = null;
+      try { this.n.scrBus.gain.cancelScheduledValues(A.ctx.currentTime); } catch (e) {}
+      const myBuf = buf;
+      setTimeout(() => { if (this.buffer === myBuf && A.ctx) this.revBuffer = makeReverseBuffer(A.ctx, myBuf); }, 40);
       this.basePos = 0; this.baseTime = A.ctx.currentTime; this.playRate = this.normalRate();
       this.wavePeaks = computePeaks(buf, 1800);
       this.waveCache = null;
@@ -540,7 +711,31 @@ function drawJog(d) {
     g.beginPath(); g.arc(cx, cy, R - 1.2, 0, Math.PI * 2);
     g.strokeStyle = `rgba(${accentRgb},${0.5 + 0.28 * Math.sin(performance.now() / 280)})`; g.lineWidth = 2.4; g.stroke();
   }
-  if (d.scratching) {
+  // 잡은 모드 표시: 테두리(벤드)=앰버 림 글로우 · 안쪽(스크래치)=밝은 링 글로우 + 속도 아크
+  const jm = d.jogDrag && d.jogDrag.mode;
+  if (jm === 'bend') {
+    g.save();
+    g.beginPath(); g.arc(cx, cy, R - 1.6, 0, Math.PI * 2);
+    g.strokeStyle = accent; g.lineWidth = 5; g.globalAlpha = 0.95;
+    g.shadowColor = accent; g.shadowBlur = 18; g.stroke(); g.restore();
+    g.beginPath(); g.arc(cx, cy, R - 9, 0, Math.PI * 2);
+    g.strokeStyle = `rgba(${accentRgb},0.55)`; g.lineWidth = 2; g.stroke();
+  } else if (jm === 'scratch' || (d.scratching && d.scratch)) {
+    const vel = d.scratch ? d.scratch.vel : 0;
+    g.save();
+    g.beginPath(); g.arc(cx, cy, R * 0.80 - 2, 0, Math.PI * 2);
+    g.strokeStyle = '#ffffff'; g.lineWidth = 3; g.globalAlpha = 0.9;
+    g.shadowColor = accent; g.shadowBlur = 20; g.stroke(); g.restore();
+    // 속도 아크 (정방향 오른쪽 반원 · 역방향 왼쪽 반원)
+    const mag = Math.min(1, Math.abs(vel) / 4);
+    if (mag > 0.01) {
+      const rA = (R * 0.80 - 2) * 0.58, span = Math.PI * mag;
+      g.beginPath();
+      if (vel > 0) g.arc(cx, cy, rA, -Math.PI / 2, -Math.PI / 2 + span);
+      else g.arc(cx, cy, rA, Math.PI / 2, Math.PI / 2 - span, true);
+      g.strokeStyle = d.letter === 'A' ? '#7be7f7' : '#ffd27a'; g.lineWidth = 4; g.lineCap = 'round'; g.stroke();
+    }
+  } else if (d.scratching) {
     g.beginPath(); g.arc(cx, cy, R - 3.4, 0, Math.PI * 2);
     g.strokeStyle = 'rgba(255,255,255,0.55)'; g.lineWidth = 2; g.stroke();
   }
@@ -613,13 +808,27 @@ function buildPads() {
   const grid = $('#padGrid'); grid.innerHTML = '';
   PADS.forEach((p, i) => {
     const b = document.createElement('button');
-    b.type = 'button'; b.className = `pad tone-${p.tone}`; b.id = 'pad-' + p.id; b.dataset.pad = p.id;
-    b.setAttribute('aria-label', `${p.label} (${p.sub}) — ${p.type === 'loop' ? '토글 루프' : '원샷'}`);
+    b.type = 'button'; b.className = `pad tone-${p.tone}` + (p.label.length >= 4 ? ' long' : ''); b.id = 'pad-' + p.id; b.dataset.pad = p.id;
+    b.setAttribute('aria-label', `${p.label} (${p.sub}) — 원샷`);
     b.setAttribute('aria-pressed', 'false');
-    b.innerHTML = `<span class="pad-led"></span><span class="pad-label">${p.label}</span><span class="pad-sub">${p.sub}</span><span class="pad-key">${PAD_KEYS[i].toUpperCase()}</span><span class="pad-state">${p.type === 'loop' ? '' : ''}</span>`;
+    b.innerHTML = `<span class="pad-led"></span><span class="pad-label">${p.label}</span><span class="pad-sub">${p.sub}</span><span class="pad-key">${PAD_KEYS[i].toUpperCase()}</span><span class="pad-state"></span>`;
     grid.appendChild(b);
     LP.padEls[p.id] = b;
     b.addEventListener('pointerdown', (e) => { e.preventDefault(); padTrigger(p.id); });
+    b.addEventListener('contextmenu', (e) => e.preventDefault());
+  });
+}
+function buildLoops() {
+  const grid = $('#loopGrid'); grid.innerHTML = '';
+  LOOPS.forEach((p) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = `pad loop-pad tone-${p.tone}` + (p.label.length >= 6 ? ' long' : ''); b.id = 'loop-' + p.id; b.dataset.loop = p.id;
+    b.setAttribute('aria-label', `${p.label} (${p.sub} · 120 BPM 루프) — 누르면 다음 마디에 맞춰 돌고 다시 누르면 꺼짐`);
+    b.setAttribute('aria-pressed', 'false');
+    b.innerHTML = `<span class="pad-led"></span><span class="pad-label">${p.label}</span><span class="pad-sub">${p.sub}</span><span class="pad-state"></span>`;
+    grid.appendChild(b);
+    LP.padEls[p.id] = b;
+    b.addEventListener('pointerdown', (e) => { e.preventDefault(); resumeCtx(); lpEnsureClock(); toggleLoopPad(p.id); });
     b.addEventListener('contextmenu', (e) => e.preventDefault());
   });
 }
@@ -636,7 +845,7 @@ function playPad(id, when = 0, fromPattern = false) {
   if (fromPattern) s.onended = () => { try { g.disconnect(); } catch (e) {} };
   return s;
 }
-function PAD_TRIM_(id) { return (PAD_MAP[id] && PAD_MAP[id].trim) || 1; }
+function PAD_TRIM_(id) { return (PAD_MAP[id] && PAD_MAP[id].trim) || (LOOP_MAP[id] && LOOP_MAP[id].trim) || 1; }
 
 function padTrigger(id) {
   const p = PAD_MAP[id]; if (!p) return;
@@ -789,7 +998,7 @@ function setupPcmTap() {
   try {
     const sp = ctx.createScriptProcessor(4096, 2, 2);
     A.pcmZero = ctx.createGain(); A.pcmZero.gain.value = 0;
-    A.master.connect(sp); sp.connect(A.pcmZero); A.pcmZero.connect(ctx.destination);
+    (A.safety || A.limiter || A.master).connect(sp); sp.connect(A.pcmZero); A.pcmZero.connect(ctx.destination);
     sp.onaudioprocess = (ev) => {
       if (!REC.active || !REC.pcm) return;
       const ib = ev.inputBuffer;
@@ -862,7 +1071,7 @@ function stopRec() {
   if (!REC.active || !REC.mr) return;
   REC.active = false; updateRecUI();
   REC.tEnd = performance.now();
-  if (A.pcmTap) { try { A.master.disconnect(A.pcmTap); } catch (e) {} try { A.pcmTap.disconnect(); } catch (e) {} A.pcmTap.onaudioprocess = null; A.pcmTap = null; }
+  if (A.pcmTap) { try { (A.safety || A.limiter || A.master).disconnect(A.pcmTap); } catch (e) {} try { A.pcmTap.disconnect(); } catch (e) {} A.pcmTap.onaudioprocess = null; A.pcmTap = null; }
   try { REC.mr.stop(); } catch (e) { console.warn('[dj] mr.stop failed', e); }
 }
 function updateRecUI() {
@@ -917,10 +1126,10 @@ function showRecModal(take) {
   const num = take.id.replace('take', '');
   $('#recInfo').innerHTML = `테이크 ${num} · 길이 <b>${fmtDur(take.dur)}</b> · ${take.wav ? 'WAV <b>' + (take.wav.size / 1048576).toFixed(1) + 'MB</b> · ' : ''}원본 <b>${Math.max(1, Math.round(take.blob.size / 1024))}KB</b>`;
   const dlW = $('#dlWav'), dlM = $('#dlWebm'); const stamp = tsStamp(take.date);
-  if (take.wav) { dlW.href = take.wavUrl; dlW.download = `draka-dj-v1.0-${stamp}.wav`; dlW.classList.remove('disabled'); dlW.setAttribute('download', `draka-dj-v1.0-${stamp}.wav`); }
+  if (take.wav) { dlW.href = take.wavUrl; dlW.download = `draka-dj-v1.1-${stamp}.wav`; dlW.classList.remove('disabled'); dlW.setAttribute('download', `draka-dj-v1.1-${stamp}.wav`); }
   else { dlW.removeAttribute('href'); dlW.classList.add('disabled'); }
   const ext = /webm/.test(take.mime) ? 'webm' : (/ogg/.test(take.mime) ? 'ogg' : (/mp4/.test(take.mime) ? 'm4a' : 'webm'));
-  dlM.href = take.url; dlM.download = `draka-dj-v1.0-${stamp}.${ext}`; dlM.textContent = `⬇ 원본(${ext.toUpperCase()}) 다운로드`;
+  dlM.href = take.url; dlM.download = `draka-dj-v1.1-${stamp}.${ext}`; dlM.textContent = `⬇ 원본(${ext.toUpperCase()}) 다운로드`;
   $('#recNote').textContent = take.wav
     ? 'WAV는 어디서나 바로 재생돼서 친구한테 공유하기 좋고, WebM 원본은 용량이 더 작아요.'
     : '이 브라우저에서는 WAV 변환이 안 돼서 원본 파일로 저장해요 (Chrome·삼성인터넷에서는 WAV도 가능).';
@@ -1175,39 +1384,68 @@ function wireDeck(d) {
   };
   e.wave.addEventListener('pointerup', waveUp); e.wave.addEventListener('pointercancel', waveUp);
 
-  /* jog wheel: inner = scratch, rim = pitch bend */
+  /* jog wheel (v1.1): 안쪽 = 각도 기반 스크래치(중심 데드존 + 관성·역재생 크로스페이드), 테두리 = 피치 벤드 */
+  const JOG_BEND_ZONE = 0.78;    // 중심에서 78% 넘게 바깥 = 테두리(벤드)
+  const JOG_DEAD_R = 0.30;       // 중심 30% 이내는 각도 급변 방지 데드존
+  const JOG_BEATS_PER_REV = 3.5; // 한 바퀴(2π) 돌리면 곡의 3.5박
+  const jogHintDefault = '안쪽 스크래치 · 테두리 벤드';
+  const jogGeom = (el, ev) => {
+    const r = el.getBoundingClientRect();
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    const R = Math.min(r.width, r.height) / 2;
+    const dx = ev.clientX - cx, dy = ev.clientY - cy;
+    return { dx, dy, R, dist: Math.hypot(dx, dy) / R, ang: Math.atan2(dy, dx) };
+  };
   e.jog.addEventListener('pointerdown', (ev) => {
     if (!d.buffer) return;
     ev.preventDefault(); resumeCtx();
     try { e.jog.setPointerCapture(ev.pointerId); } catch (err) {}
-    const r = e.jog.getBoundingClientRect(); const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-    const dist = Math.hypot(ev.clientX - cx, ev.clientY - cy) / (Math.min(r.width, r.height) / 2);
-    const mode = dist > 0.74 ? 'bend' : 'scratch';
-    d.jogDrag = { mode, x: ev.clientX, id: ev.pointerId, lastT: performance.now() };
+    const g = jogGeom(e.jog, ev);
+    const mode = g.dist > JOG_BEND_ZONE ? 'bend' : 'scratch';
+    d.jogDrag = { mode, id: ev.pointerId, x: ev.clientX, ang: g.ang, dist: g.dist, lastMoveT: performance.now() };
     e.jog.classList.add('dragging');
+    e.jogWrap.classList.toggle('scr', mode === 'scratch');
+    e.jogWrap.classList.toggle('bnd', mode === 'bend');
+    e.jogHint.textContent = mode === 'scratch' ? '✋ 스크래치 중 · 놓으면 복귀' : '↻ 피치 벤드 중 · 놓으면 복귀';
     if (mode === 'scratch') d._scratchBegin();
-    else d.bend = 0;
+    else { d.settle = null; d.bendTarget = d.bend; }
   });
   e.jog.addEventListener('pointermove', (ev) => {
     const j = d.jogDrag; if (!j || ev.pointerId !== j.id) return;
-    const nowMs = performance.now(); const dt = Math.max(0.004, (nowMs - j.lastT) / 1000);
-    const dx = ev.clientX - j.x; j.x = ev.clientX; j.lastT = nowMs;
-    const w = e.jog.getBoundingClientRect().width || 120;
+    ev.preventDefault();
+    const nowMs = performance.now();
+    const dt = clamp((nowMs - j.lastMoveT) / 1000, 0.004, 0.06);
+    j.lastMoveT = nowMs;
+    const g = jogGeom(e.jog, ev);
+    j.dist = g.dist;
     if (j.mode === 'scratch') {
-      const secPerPx = (d.beatDur * 2) / w; // 조그 폭 전체 드래그 ≈ 2박
-      d._scratchMove((dx * secPerPx) / dt, dt);
+      const s = d.scratch; if (!s) return;
+      if (g.dist < JOG_DEAD_R) { j.ang = g.ang; s.target = 0; return; }   // 중심 데드존: 각도 급변 무시
+      let dAng = g.ang - j.ang;
+      while (dAng > Math.PI) dAng -= Math.PI * 2;
+      while (dAng < -Math.PI) dAng += Math.PI * 2;
+      j.ang = g.ang;
+      if (Math.abs(dAng) > Math.PI * 0.9) return;  // 프레임 끊김 점프 방지
+      const secPerRad = (d.beatDur * JOG_BEATS_PER_REV) / (Math.PI * 2);
+      const inst = (dAng * secPerRad) / dt;         // 1.0 = 곡 원래 속도
+      s.target = clamp(inst, -4.2, 4.2);
     } else {
-      d.bend = clamp(d.bend + (dx / w) * 0.28, -0.08, 0.08);
-      d._syncRate();
+      const w = e.jog.getBoundingClientRect().width || 120;
+      const dxp = ev.clientX - j.x; j.x = ev.clientX;
+      d.bendTarget = clamp(d.bendTarget + (dxp / w) * 0.30, -0.08, 0.08);
     }
   });
   const jogUp = (ev) => {
     const j = d.jogDrag; if (!j) return;
+    if (ev && ev.pointerId != null && ev.pointerId !== j.id) return;
     d.jogDrag = null; e.jog.classList.remove('dragging');
+    e.jogWrap.classList.remove('scr', 'bnd');
+    e.jogHint.textContent = jogHintDefault;
     if (j.mode === 'scratch') d._scratchEnd();
-    else { d.bend = 0; d._syncRate(); }
+    else { d.bendTarget = 0; }   // 스프링 복귀는 프레임(_tickMotion)이 부드럽게 처리
   };
   e.jog.addEventListener('pointerup', jogUp); e.jog.addEventListener('pointercancel', jogUp);
+  e.jog.addEventListener('lostpointercapture', () => { if (d.jogDrag) jogUp(null); });
 }
 
 /* ───────────────────────── modals / toast / tabs ───────────────────────── */
@@ -1229,11 +1467,27 @@ function setupModals() {
 function setupTabs() {
   const app = $('#app');
   $$('#mtabs button').forEach(b => b.addEventListener('click', () => {
-    app.dataset.tab = b.dataset.tab;
+    const tab = b.dataset.tab;
+    app.dataset.tab = tab;
+    if (tab === 'L') setLpMode('pads');
+    else if (tab === 'P') setLpMode('loops');
     $$('#mtabs button').forEach(x => { const on = x === b; x.classList.toggle('active', on); x.setAttribute('aria-pressed', String(on)); });
   }));
 }
+let LP_MODE = 'pads';
+function setLpMode(mode) {
+  LP_MODE = mode === 'loops' ? 'loops' : 'pads';
+  $$('#lpMode .lp-mode-btn').forEach(b => { const on = b.dataset.lpmode === LP_MODE; b.classList.toggle('active', on); b.setAttribute('aria-selected', String(on)); });
+  $('#lpViewPads').classList.toggle('active', LP_MODE === 'pads');
+  $('#lpViewLoops').classList.toggle('active', LP_MODE === 'loops');
+  const app = $('#app');
+  if (app.dataset.tab === 'L' || app.dataset.tab === 'P') {
+    app.dataset.tab = LP_MODE === 'loops' ? 'P' : 'L';
+    $$('#mtabs button').forEach(x => { const on = x.dataset.tab === app.dataset.tab; x.classList.toggle('active', on); x.setAttribute('aria-pressed', String(on)); });
+  }
+}
 function setupLauncher() {
+  $$('#lpMode .lp-mode-btn').forEach(b => b.addEventListener('click', () => setLpMode(b.dataset.lpmode)));
   $('#lpSync').addEventListener('click', () => {
     LP.sync = !LP.sync; resumeCtx(); lpEnsureClock();
     if (!LP.sync) setLpBpm(LP_BASE_BPM);
@@ -1285,13 +1539,13 @@ let DJ_READY = false;
 $('#btnRec').addEventListener('click', () => { if (REC.active) stopRec(); else startRec(); });
 
 wireDeck(decks.A); wireDeck(decks.B);
-buildPads(); buildKnobs(); setupMixer(); setupLauncher(); setupModals(); setupTabs(); setupKeys();
+buildPads(); buildLoops(); buildKnobs(); setupMixer(); setupLauncher(); setupModals(); setupTabs(); setupKeys();
 rebuildSelects();
 decks.A.updateTransportUI(); decks.B.updateTransportUI();
 decks.A.updateBpmUI(); decks.B.updateBpmUI();
 
 const preload = (async () => {
-  const padJobs = PADS.map(p => loadBuffer(p.file).then(buf => { A.pads.set(p.id, buf); }).catch(err => console.warn('[dj] pad load failed', p.id, err)));
+  const padJobs = [...PADS, ...LOOPS].map(p => loadBuffer(p.file).then(buf => { A.pads.set(p.id, buf); }).catch(err => console.warn('[dj] pad load failed', p.id, err)));
   await Promise.allSettled(padJobs);
   await Promise.allSettled([decks.A.loadTrack(DEFAULT_TRACK_A), decks.B.loadTrack(DEFAULT_TRACK_B)]);
   const rest = TRACKS.filter(t => t.id !== DEFAULT_TRACK_A && t.id !== DEFAULT_TRACK_B).map(t => loadBuffer(t.file).catch(err => console.warn('[dj] bg load failed', t.id, err)));
@@ -1300,14 +1554,17 @@ const preload = (async () => {
 })();
 
 /* ───────────────────────── main loop ───────────────────────── */
-let masterLevel = 0;
+let masterLevel = 0, _lastFrameMs = 0;
 function frame() {
   requestAnimationFrame(frame);
   const ctx = A.ctx; if (!ctx) return;
   const nowMs = performance.now();
+  const dt = _lastFrameMs ? clamp((nowMs - _lastFrameMs) / 1000, 0.001, 0.05) : 0.016;
+  _lastFrameMs = nowMs;
 
   for (const k of ['A', 'B']) {
     const d = decks[k];
+    d._tickMotion(dt);
     const pos = d.posNow();
     const ts = fmtTime(pos);
     if (ts !== d._lastTimeTxt) { d._lastTimeTxt = ts; d.els.timeNow.textContent = ts; }
@@ -1328,9 +1585,6 @@ function frame() {
     d.meterLevel = Math.max(lvl, d.meterLevel - 0.022);
     if (d.meterLevel < 0.004) d.meterLevel = 0;
     paintMeter(d.meterSegs, d.meterLevel);
-
-    // scratch hold → silence when pointer stops
-    if (d.scratching && d.jogDrag && nowMs - d.jogDrag.lastT > 45 && d.scratchSource) { try { d.scratchSource.playbackRate.setValueAtTime(0, ctx.currentTime); } catch (e) {} }
 
     drawWave(d); drawJog(d);
   }
@@ -1393,16 +1647,26 @@ setInterval(schedulerTick, 25);
 
 /* ───────────────────────── test / debug API ───────────────────────── */
 window.__DJ = {
-  version: '1.0',
+  version: '1.1',
   get ready() { return DJ_READY; },
   deck: (l) => decks[l],
+  limiter: () => (A.limiter ? { threshold: A.limiter.threshold.value, knee: A.limiter.knee.value, ratio: A.limiter.ratio.value, attack: A.limiter.attack.value, release: A.limiter.release.value, reduction: A.limiter.reduction } : null),
+  nodes: () => ({ ctx: A.ctx, master: A.master, limiter: A.limiter, safety: A.safety, analyser: A.masterAnalyser, recDest: A.recDest, destination: A.ctx ? A.ctx.destination : null }),
+  setLpMode: (m) => setLpMode(m),
+  get lpMode() { return LP_MODE; },
+  loops: () => LOOPS.map(p => ({ id: p.id, label: p.label, bars: p.bars, dur: A.pads.get(p.id) ? A.pads.get(p.id).duration : 0 })),
+  pads: () => PADS.map(p => ({ id: p.id, label: p.label, sub: p.sub, dur: A.pads.get(p.id) ? A.pads.get(p.id).duration : 0 })),
   get state() {
     const snap = (d) => ({
-      playing: d.playing, scratching: d.scratching, pos: d.posNow(), dur: d.duration, bpm: d.bpm, effBpm: d.effBpm, pitch: d.pitch, bend: d.bend,
+      playing: d.playing, scratching: d.scratching, sourceActive: !!d.source, pos: d.posNow(), dur: d.duration, bpm: d.bpm, effBpm: d.effBpm, pitch: d.pitch, bend: d.bend, bendTarget: d.bendTarget,
       track: d.track ? d.track.title : null, trackId: d.track ? d.track.id : null, genre: d.track ? d.track.genre : null,
       hasBuffer: !!d.buffer, peaks: d.wavePeaks ? d.wavePeaks.length : 0, loopBeats: d.loopBeats, loopStart: d.loopStart, loopEnd: d.loopEnd,
       cuePoint: d.cuePoint, meter: d.meterLevel, synced: d.synced,
       volGain: d.n.vol.gain.value, xfGain: d.n.xf.gain.value,
+      scrBusGain: d.n.scrBus.gain.value, revReady: !!d.revBuffer,
+      scratch: d.scratch ? { vel: d.scratch.vel, target: d.scratch.target, dir: d.scratch.dir, flips: d.scratch.flips, starts: d.scratch.starts, maxVel: d.scratch.maxVel } : null,
+      settle: d.settle ? { rate0: d.settle.rate0, tau: d.settle.tau, t: A.ctx ? (A.ctx.currentTime - d.settle.t0) : 0 } : null,
+      playRate: d.playRate,
       eq: { low: d.n.low.gain.value, mid: d.n.mid.gain.value, high: d.n.high.gain.value, hp: d.n.hp.frequency.value, lp: d.n.lp.frequency.value, filter: d.eq.filter },
     });
     return {
@@ -1410,7 +1674,8 @@ window.__DJ = {
       a: snap(decks.A), b: snap(decks.B),
       xf: state.xf, volA: state.volA, volB: state.volB, padVol: state.padVol, masterVol: state.masterVol,
       masterMeter: masterLevel,
-      lp: { bpm: LP.bpm, sync: LP.sync, clockOn: LP.clockOn, loops: Array.from(LP.loops.keys()), patEvents: LP.pat.events.length, patPlaying: LP.pat.playing, patRecording: LP.pat.recording, patPlays: LP.pat.plays, hits: LP.hits },
+      lp: { bpm: LP.bpm, sync: LP.sync, clockOn: LP.clockOn, loops: Array.from(LP.loops.keys()), patEvents: LP.pat.events.length, patPlaying: LP.pat.playing, patRecording: LP.pat.recording, patPlays: LP.pat.plays, hits: LP.hits, mode: LP_MODE,
+        loopInfo: Array.from(LP.loops.entries()).map(([id, l]) => ({ id, rel: Math.max(0, l.startTime - LP.start), barDur: lpBarDur(), stepDur: lpStepDur(), rate: l.source.playbackRate.value })) },
       rec: { active: REC.active, takes: REC.takes.length, mime: REC.mime, lastTake: REC.takes[0] ? { dur: REC.takes[0].dur, size: REC.takes[0].blob.size, wav: !!REC.takes[0].wav, wavSize: REC.takes[0].wav ? REC.takes[0].wav.size : 0 } : null },
       padsLoaded: A.pads.size, buffersLoaded: A.buffers.size,
       modalOpen: modalOpenCount,
