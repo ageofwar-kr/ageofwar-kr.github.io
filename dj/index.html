@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0b0d10">
+<meta name="description" content="DRAKA DJ v1.0 — 2덱 턴테이블 + 크로스페이더 + 스크래치 + 런치패드 비트 리믹스. 내 MP3를 올려서 바로 리믹스하고 녹음까지. 드카게임즈(Draka Games).">
+<title>🎛️ DRAKA DJ v1.0 — 드카게임즈</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2312151a'/%3E%3Ccircle cx='32' cy='32' r='21' fill='none' stroke='%2335d6f0' stroke-width='4'/%3E%3Ccircle cx='32' cy='32' r='7' fill='%23ffb224'/%3E%3Cpath d='M32 15v9' stroke='%2335d6f0' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app" class="app" data-tab="A">
+
+  <header class="topbar">
+    <div class="brand" aria-label="DRAKA DJ v1.0">
+      <span class="brand-mark" aria-hidden="true"><i></i></span>
+      <span class="brand-name">DRAKA DJ</span>
+      <span class="ver">v1.0</span>
+    </div>
+    <div class="head-actions">
+      <button class="hbtn" id="btnEq" type="button" title="EQ · 필터 · 마스터 볼륨"><span class="ico">⚙️</span><span class="lbl">믹서·FX</span></button>
+      <button class="hbtn rec-btn" id="btnRec" type="button" title="내 리믹스 녹음 시작/정지"><span class="recdot" aria-hidden="true"></span><span class="lbl" id="recLbl">녹음</span></button>
+      <button class="hbtn" id="btnHelp" type="button" title="조작법 · 단축키 · 라이선스"><span class="ico">?</span><span class="lbl">안내</span></button>
+    </div>
+  </header>
+
+  <main class="stage">
+
+    <!-- ══════════ DECK A ══════════ -->
+    <section class="deck deck-a" id="deckA" data-deck="A" aria-label="Deck A">
+      <div class="deck-head">
+        <div class="deck-title"><span class="deck-badge">A</span><span class="deck-name">DECK A</span><span class="track-genre" id="trackGenreA">하우스</span></div>
+        <div class="deck-meta"><span class="sync-lamp" id="syncLampA" title="싱크 잠김">SYNC</span><span class="bpm-tag"><b id="bpmEffA">128.0</b> BPM</span></div>
+      </div>
+      <div class="track-row">
+        <div class="sel-wrap"><select class="track-select" id="trackSelA" aria-label="Deck A 트랙 선택"></select></div>
+        <button class="mini-btn up" id="btnUploadA" type="button" title="내 MP3·WAV·OGG·M4A 파일 불러오기">📁 <span>내 파일</span></button>
+        <label class="bpm-box" title="BPM — 클릭해서 직접 수정">
+          <input id="bpmInputA" type="number" min="40" max="220" step="0.1" value="128" aria-label="Deck A BPM"><span>BPM</span>
+        </label>
+        <input type="file" id="fileA" accept="audio/*,.mp3,.wav,.ogg,.m4a,.flac,.aac" hidden>
+      </div>
+      <div class="wave-wrap" id="waveWrapA">
+        <canvas class="wave" id="waveA" aria-label="Deck A 파형 — 탭/드래그로 이동"></canvas>
+        <div class="wave-loading" id="waveLoadA">불러오는 중…</div>
+      </div>
+      <div class="deck-main">
+        <div class="jog-wrap">
+          <canvas class="jog" id="jogA" aria-label="Deck A 조그 휠 — 드래그 스크래치, 테두리 드래그 피치 벤드"></canvas>
+          <div class="jog-hint">드래그 스크래치 · 테두리 벤드</div>
+        </div>
+        <div class="deck-side">
+          <div class="time-row">
+            <span class="time-now" id="timeA">00:00.0</span><span class="time-tot" id="durA">/ 00:00.0</span>
+            <span class="beat-pos" id="beatA">BAR –</span>
+          </div>
+          <div class="btn-grid">
+            <button class="tbtn play" id="playA" type="button" aria-label="Deck A 재생/일시정지"><span class="ti" id="playIcoA">▶</span><span class="tl">PLAY</span></button>
+            <div class="cue-wrap">
+              <button class="tbtn cue" id="cueA" type="button" aria-label="Deck A 큐"><span class="ti">CUE</span><span class="tl" id="cueLblA">00:00.0</span></button>
+              <button class="cue-set" id="cueSetA" type="button" aria-label="현재 위치를 큐 포인트로 저장" title="현재 위치를 큐 포인트로 저장">SET</button>
+            </div>
+            <button class="tbtn sync" id="syncA" type="button" aria-label="Deck A 싱크"><span class="ti">SYNC</span><span class="tl">템포 맞춤</span></button>
+            <button class="tbtn loop" id="loopA" type="button" aria-label="Deck A 루프"><span class="ti">LOOP</span><span class="tl" id="loopLblA">OFF</span></button>
+          </div>
+          <div class="pitch-row">
+            <span class="pitch-lbl">PITCH</span>
+            <input type="range" class="pitch-slider" id="pitchA" min="-16" max="16" step="0.1" value="0" aria-label="Deck A 피치 ±16%">
+            <span class="pitch-val" id="pitchValA">+0.0%</span>
+            <button class="pitch-reset" id="pitchResetA" type="button" title="피치 0%로 리셋">0</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ══════════ MIXER ══════════ -->
+    <section class="mixer" id="mixer" aria-label="믹서">
+      <div class="mixer-title"><span>MIXER</span></div>
+      <div class="channels">
+        <div class="channel ch-a">
+          <div class="meter meter-a" id="meterA" aria-label="Deck A 레벨 미터"></div>
+          <div class="vfader" id="volA" role="slider" tabindex="0" aria-label="Deck A 볼륨" aria-valuemin="0" aria-valuemax="100" aria-valuenow="82" data-deck="A"><div class="vf-track"><div class="vf-fill"></div></div><div class="vf-thumb"></div></div>
+          <span class="ch-lbl">A</span>
+        </div>
+        <div class="channel ch-b">
+          <span class="ch-lbl">B</span>
+          <div class="vfader" id="volB" role="slider" tabindex="0" aria-label="Deck B 볼륨" aria-valuemin="0" aria-valuemax="100" aria-valuenow="82" data-deck="B"><div class="vf-track"><div class="vf-fill"></div></div><div class="vf-thumb"></div></div>
+          <div class="meter meter-b" id="meterB" aria-label="Deck B 레벨 미터"></div>
+        </div>
+      </div>
+      <div class="xfader">
+        <div class="xf-head"><span class="xf-a">A</span><span class="xf-title">CROSSFADER</span><span class="xf-b">B</span></div>
+        <input type="range" class="xrange" id="crossfader" min="0" max="1" step="0.01" value="0.5" aria-label="크로스페이더 A-B (등파워)">
+        <div class="xf-ticks" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+      </div>
+      <div class="master-row">
+        <span class="m-lbl">MASTER</span>
+        <div class="meter meter-master horizontal" id="meterM" aria-label="마스터 레벨 미터"></div>
+      </div>
+      <button class="btn-eq" id="btnEq2" type="button">⚙️ EQ · 필터 · FX</button>
+    </section>
+
+    <!-- ══════════ DECK B ══════════ -->
+    <section class="deck deck-b" id="deckB" data-deck="B" aria-label="Deck B">
+      <div class="deck-head">
+        <div class="deck-title"><span class="deck-badge">B</span><span class="deck-name">DECK B</span><span class="track-genre" id="trackGenreB">일렉트로</span></div>
+        <div class="deck-meta"><span class="sync-lamp" id="syncLampB" title="싱크 잠김">SYNC</span><span class="bpm-tag"><b id="bpmEffB">120.0</b> BPM</span></div>
+      </div>
+      <div class="track-row">
+        <div class="sel-wrap"><select class="track-select" id="trackSelB" aria-label="Deck B 트랙 선택"></select></div>
+        <button class="mini-btn up" id="btnUploadB" type="button" title="내 MP3·WAV·OGG·M4A 파일 불러오기">📁 <span>내 파일</span></button>
+        <label class="bpm-box" title="BPM — 클릭해서 직접 수정">
+          <input id="bpmInputB" type="number" min="40" max="220" step="0.1" value="120" aria-label="Deck B BPM"><span>BPM</span>
+        </label>
+        <input type="file" id="fileB" accept="audio/*,.mp3,.wav,.ogg,.m4a,.flac,.aac" hidden>
+      </div>
+      <div class="wave-wrap" id="waveWrapB">
+        <canvas class="wave" id="waveB" aria-label="Deck B 파형 — 탭/드래그로 이동"></canvas>
+        <div class="wave-loading" id="waveLoadB">불러오는 중…</div>
+      </div>
+      <div class="deck-main">
+        <div class="jog-wrap">
+          <canvas class="jog" id="jogB" aria-label="Deck B 조그 휠 — 드래그 스크래치, 테두리 드래그 피치 벤드"></canvas>
+          <div class="jog-hint">드래그 스크래치 · 테두리 벤드</div>
+        </div>
+        <div class="deck-side">
+          <div class="time-row">
+            <span class="time-now" id="timeB">00:00.0</span><span class="time-tot" id="durB">/ 00:00.0</span>
+            <span class="beat-pos" id="beatB">BAR –</span>
+          </div>
+          <div class="btn-grid">
+            <button class="tbtn play" id="playB" type="button" aria-label="Deck B 재생/일시정지"><span class="ti" id="playIcoB">▶</span><span class="tl">PLAY</span></button>
+            <div class="cue-wrap">
+              <button class="tbtn cue" id="cueB" type="button" aria-label="Deck B 큐"><span class="ti">CUE</span><span class="tl" id="cueLblB">00:00.0</span></button>
+              <button class="cue-set" id="cueSetB" type="button" aria-label="현재 위치를 큐 포인트로 저장" title="현재 위치를 큐 포인트로 저장">SET</button>
+            </div>
+            <button class="tbtn sync" id="syncB" type="button" aria-label="Deck B 싱크"><span class="ti">SYNC</span><span class="tl">템포 맞춤</span></button>
+            <button class="tbtn loop" id="loopB" type="button" aria-label="Deck B 루프"><span class="ti">LOOP</span><span class="tl" id="loopLblB">OFF</span></button>
+          </div>
+          <div class="pitch-row">
+            <span class="pitch-lbl">PITCH</span>
+            <input type="range" class="pitch-slider" id="pitchB" min="-16" max="16" step="0.1" value="0" aria-label="Deck B 피치 ±16%">
+            <span class="pitch-val" id="pitchValB">+0.0%</span>
+            <button class="pitch-reset" id="pitchResetB" type="button" title="피치 0%로 리셋">0</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ══════════ LAUNCHPAD ══════════ -->
+    <section class="launcher" id="launcher" aria-label="런치패드 비트 리믹스">
+      <div class="lp-head">
+        <div class="lp-title"><span class="lp-badge">LAUNCHPAD</span><span class="lp-sub" id="lpBpmTxt">120 BPM</span></div>
+        <div class="lp-beats" id="lpBeats" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      </div>
+      <div class="pad-grid" id="padGrid" role="group" aria-label="런치패드 4×4 패드"></div>
+      <div class="lp-controls">
+        <button class="lp-btn sync-on" id="lpSync" type="button" aria-pressed="true" title="던져둔 루프를 재생 중인 덱의 템포에 맞춥니다">♾ 템포 싱크 <b id="lpSyncTxt">자동</b></button>
+        <div class="lp-rec-row">
+          <button class="lp-btn rec" id="patRec" type="button" title="16스텝(1마디) 동안 패드를 두드리면 그대로 반복 재생됩니다">● 패턴 녹음</button>
+          <button class="lp-btn" id="patPlay" type="button" disabled>▶ 패턴</button>
+          <button class="lp-btn" id="patClear" type="button" disabled>✕ 지우기</button>
+        </div>
+        <div class="lp-vol-row">
+          <span>패드 볼륨</span>
+          <input type="range" id="padVol" min="0" max="1" step="0.01" value="0.85" aria-label="런치패드 볼륨">
+        </div>
+        <div class="lp-tip" id="lpTip">1~4행: 드럼 · 퍼커션 · 루프 · FX<br>노란 패드는 누르면 120 BPM 루프가 돌아가요</div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- 모바일 세로 탭 -->
+  <nav class="mtabs" id="mtabs" aria-label="화면 전환">
+    <button type="button" data-tab="A" class="active" aria-pressed="true"><i class="mt-ico">🎛️</i><span>Deck A</span></button>
+    <button type="button" data-tab="B" aria-pressed="false"><i class="mt-ico">🎛️</i><span>Deck B</span></button>
+    <button type="button" data-tab="L" aria-pressed="false"><i class="mt-ico">🎹</i><span>런치패드</span></button>
+    <button type="button" data-tab="M" aria-pressed="false"><i class="mt-ico">🎚️</i><span>믹서</span></button>
+  </nav>
+</div>
+
+<!-- ══════════ EQ / FILTER MODAL ══════════ -->
+<div class="modal" id="modalEq" aria-hidden="true">
+  <div class="modal-back" data-close="modalEq"></div>
+  <div class="modal-card eq-card" role="dialog" aria-modal="true" aria-labelledby="eqTitle">
+    <div class="modal-head"><h2 id="eqTitle">⚙️ 믹서 · EQ · 필터 · FX</h2><button class="modal-x" data-close="modalEq" type="button" aria-label="닫기">✕</button></div>
+    <div class="modal-body">
+      <div class="eq-decks">
+        <div class="eq-deck eq-deck-a" data-deck="A">
+          <div class="eq-deck-head"><span class="deck-badge">A</span><span>DECK A</span><span class="eq-meter"><i id="eqMeterA"></i></span></div>
+          <div class="knob-row" id="knobsA"></div>
+        </div>
+        <div class="eq-deck eq-deck-b" data-deck="B">
+          <div class="eq-deck-head"><span class="deck-badge">B</span><span>DECK B</span><span class="eq-meter"><i id="eqMeterB"></i></span></div>
+          <div class="knob-row" id="knobsB"></div>
+        </div>
+      </div>
+      <div class="eq-extra">
+        <label class="master-vol-lbl"><span>MASTER 볼륨</span><input type="range" id="masterVol" min="0" max="1" step="0.01" value="0.9" aria-label="마스터 볼륨"><b id="masterVolVal">90%</b></label>
+        <p class="eq-note">노브는 <b>위아래 드래그</b>(또는 포커스 후 ↑↓)로 조절하고 <b>더블클릭</b>하면 리셋돼요.<br>
+        LOW 120Hz · MID 1kHz · HIGH 4.5kHz (±12dB) / FILTER는 왼쪽=<b>로우패스(LP)</b>, 오른쪽=<b>하이패스(HP)</b>, 가운데=OFF.<br>
+        크로스페이더는 <b>등파워(Equal-Power)</b> 커브라서 가운데에서 양쪽이 −3dB씩 자연스럽게 섞여요.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════ HELP MODAL ══════════ -->
+<div class="modal" id="modalHelp" aria-hidden="true">
+  <div class="modal-back" data-close="modalHelp"></div>
+  <div class="modal-card help-card" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+    <div class="modal-head"><h2 id="helpTitle">🎛️ DRAKA DJ v1.0 — 조작 안내</h2><button class="modal-x" data-close="modalHelp" type="button" aria-label="닫기">✕</button></div>
+    <div class="modal-body help-body">
+      <h3>터치 · 마우스</h3>
+      <ul>
+        <li><b>조그 휠 안쪽 드래그</b> = 바이닐 스크래치 (앞뒤로 문지르면 소리가 따라와요)</li>
+        <li><b>조그 휠 테두리 드래그</b> = 피치 벤드 (놓으면 원래 속도로 스프링 복귀)</li>
+        <li><b>파형 탭/드래그</b> = 그 위치로 이동(시크), <b>CUE의 SET</b> = 현재 위치를 큐 포인트로 저장</li>
+        <li><b>CUE</b>: 재생 중엔 큐 포인트로 되돌아가 멈춤 · 정지 중엔 누르고 있는 동안 큐 포인트부터 재생</li>
+        <li><b>SYNC</b> = 상대 덱 템포에 피치를 맞추고(최대 ±16%) 재생 중이면 박자 위상까지 정렬</li>
+        <li><b>LOOP</b> = OFF → 4박 → 8박 순환. 지금 위치의 가장 가까운 박자부터 루프</li>
+        <li><b>런치패드</b>: 1~4행 원샷은 누르는 즉시, 3행 노란 루프 패드는 누르면 다음 마디에 맞춰 돌고 다시 누르면 꺼져요</li>
+        <li><b>● 패턴 녹음</b>: 16스텝(1마디) 동안 누른 원샷 패드를 기억해 그대로 반복 재생 (녹음이 끝나면 자동으로 돌아가요)</li>
+        <li><b>● 녹음</b>(상단) = 지금 섞고 있는 전체 믹스를 녹음 → <b>WAV / WebM</b>으로 미리듣기·다운로드</li>
+      </ul>
+      <h3>키보드 단축키</h3>
+      <div class="kbd-grid">
+        <div><span class="kbd">1 2 3 4</span><span class="kbd">Q W E R</span><span class="kbd">A S D F</span><span class="kbd">Z X C V</span> → 런치패드 16패드</div>
+        <div><span class="kbd">U</span> A 재생/정지 · <span class="kbd">I</span> A 큐 · <span class="kbd">O</span> A 싱크 · <span class="kbd">P</span> A 루프</div>
+        <div><span class="kbd">7</span> B 재생/정지 · <span class="kbd">8</span> B 큐 · <span class="kbd">9</span> B 싱크 · <span class="kbd">0</span> B 루프</div>
+        <div><span class="kbd">←</span> <span class="kbd">→</span> 크로스페이더 · <span class="kbd">Esc</span> 창 닫기</div>
+      </div>
+      <h3>내장 음원 · 라이선스</h3>
+      <ul class="credit-list">
+        <li><b>덱 트랙 4곡</b> (전부 CC0 · 퍼블릭 도메인 헌정): Funky House · Oldskool — <i>Of Far Different Nature</i> / Funky Disco — <i>Fupi</i> / Lofi Hip-Hop — <i>omfgdude</i></li>
+        <li><b>런치패드 원샷 12개</b>: Freesound CC0 실녹음 샘플 (909 킥·스네어, 클랩, 하이햇, 크래시, 에어혼, 스크래치, 보컬, 라이저 등)</li>
+        <li><b>런치패드 루프 4개</b>: Freesound CC0 · 120 BPM 하우스 드럼/킥/디스코 베이스/펑크 기타 루프</li>
+        <li>합성 오실레이터 '삥삥' 비프음 없이 <b>전부 실제 녹음 음원</b>으로만 구성했어요. 자세한 출처는 <code>SOURCES.md</code>에 정리.</li>
+        <li>내 음악 파일(MP3·WAV·OGG·M4A)은 이 브라우저 안에서만 처리되고 어디에도 업로드되지 않아요.</li>
+      </ul>
+      <p class="help-foot">드카게임즈 <b>Draka Games</b> · DRAKA DJ <b>v1.0</b></p>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════ RECORDING RESULT MODAL ══════════ -->
+<div class="modal" id="modalRec" aria-hidden="true">
+  <div class="modal-back" data-close="modalRec"></div>
+  <div class="modal-card rec-card" role="dialog" aria-modal="true" aria-labelledby="recTitle">
+    <div class="modal-head"><h2 id="recTitle">🎙️ 내 리믹스 저장</h2><button class="modal-x" data-close="modalRec" type="button" aria-label="닫기">✕</button></div>
+    <div class="modal-body">
+      <div class="rec-info" id="recInfo"></div>
+      <audio id="recAudio" controls preload="metadata"></audio>
+      <div class="rec-actions">
+        <a class="dl-btn wav" id="dlWav" download>⬇ WAV 다운로드</a>
+        <a class="dl-btn webm" id="dlWebm" download>⬇ 원본(WebM) 다운로드</a>
+        <button class="dl-btn ghost" id="recAgain" type="button">● 다시 녹음</button>
+      </div>
+      <div class="rec-note" id="recNote"></div>
+      <div class="rec-takes" id="recTakes"></div>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script src="js/app.js"></script>
+</body>
+</html>
