@@ -629,7 +629,8 @@ canvas.jog.dragging{ cursor:grabbing; }
   .tbtn{ height:56px; }
   .tbtn .ti{ font-size:13px; } .tbtn .tl{ font-size:10px; }
   .tbtn.play .ti{ font-size:16px; }
-  .cue-set{ height:17px; font-size:8.5px; padding:0 5px; top:4px; right:4px; }
+  .tbtn.cue{ padding-top:9px; }
+  .cue-set{ height:16px; font-size:8px; padding:0 5px; top:3px; right:3px; }
   .pitch-row{ gap:8px; } .pitch-slider{ height:30px; }
   .pitch-slider::-webkit-slider-thumb{ width:18px; height:26px; margin-top:-10px; }
   .pitch-lbl{ font-size:10px; } .pitch-val{ font-size:12.5px; width:54px; }
