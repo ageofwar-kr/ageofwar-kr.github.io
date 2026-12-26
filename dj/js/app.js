@@ -1,11 +1,14 @@
 /* ═══════════════════════════════════════════════════════════════════
-   DRAKA DJ v1.2 — 드카게임즈 (Draka Games)
+   DRAKA DJ v1.3 — 드카게임즈 (Draka Games)
    2덱 터미널 + 믹서 + 단음 런치패드 4×4 + 루프 보드 12 + 마스터 리미터 + 리믹스 녹음.
-   v1.2: 헤이!(여) 교체(영어 여성 "Hey!" — Reitanna 235020 'japanese - hey2' 폐기), 1행 클랩은 v1.0 원본 그대로(롤백 확인),
-         단음 패드 입력 지연 최소화 — 앞부분 무음 offset 스킵(5개 패드), pointerdown 즉시 start(0, offset) 발음,
-         페이지 첫 터치에서 AudioContext 워밍업. (리미터 룩어헤드 6ms 우회는 스트레스 클리핑 때문에 시험 후 되돌림)
-   v1.1: 조그 스크래치/벤드 엔진 개선(역재생 버퍼·크로스페이드·관성), 헤이!(여) 등 원샷 추가,
-         루프 전용 창 분리, 마스터 DynamicsCompressor 리미터. 외부 라이브러리 없음.
+   v1.3: 단음 패드 초저지연 직통 출력 — 패드만 전용 padBus 로 리미터(DynamicsCompressor 룩어헤드 6.0ms)와
+         2x 오버샘플 안전단(2.9ms)을 우회해 최종 합산(sum)에서 만나고, WaveShaper oversample:'none' 소프트 클리퍼
+         (룩어헤드 0.0ms, 천장 0.88 = −1.1dBFS)가 풀 스트레스에서도 0dB 클리핑 0샘플을 보장한다.
+         터치: 16개 원샷 패드에 touchstart({passive:false}) 직접 바인딩(마우스는 pointerType!=='touch' pointerdown),
+         playPad 는 패드별 캐시 Gain/Buffer 로 즉시 start(0, offset), 눌림 클래스는 같은 턴에 토글, 첫 제스처 워밍업.
+   v1.2: 헤이!(여) 교체(영어 여성 "Hey!"), 1행 클랩은 v1.0 원본 그대로, 앞부분 무음 offset 5종.
+   v1.1: 조그 스크래치/벤드 엔진 개선(역재생 버퍼·크로스페이드·관성), 루프 보드 분리, 마스터 리미터.
+   외부 라이브러리 없음.
    ═══════════════════════════════════════════════════════════════════ */
 (() => {
 'use strict';
@@ -34,8 +37,11 @@ const DEFAULT_TRACK_A = 'funky-house';
 const DEFAULT_TRACK_B = 'oldskool';
 
 /* 런치패드 단음 패드 4×4 — 16칸 전부 원샷 (전부 CC0 실녹음, 출처: SOURCES.md)
-   offset(v1.2): 파일 앞부분의 들리지 않는 무음/프리롤(초)을 재생 시 건너뛰어 누르는 즉시 어택이 나오게 함
-   (실측: pad-gclap 14ms, pad-airhorn 20ms, pad-basshit 7ms, pad-snap 4ms, pad-scratch 4ms / pad-clap은 0ms 라 offset 없음). */
+   offset: 파일 앞부분의 들리지 않는 무음/프리롤(초)을 재생 시 건너뛰어 누르는 즉시 어택이 나오게 함.
+   v1.3 실측 갱신(피크 대비 −41dB 이하 구간만 절단, 컷 지점 −48dB 이하·파형 단절 <0.002):
+     heyf 8ms(−54.8dB 구간), airhorn 36ms(−48.0dB), scratch 10ms(−44.5dB), hey 6ms(−50.2dB),
+     gclap 15ms(−55.7dB), basshit 8ms(−37.1dB, 타격 직전), snap 4ms(−33.5dB, 스냅 트랜지언트 직전) /
+     kick·snare·clap·hat·openhat·crash·stab·tamb·riser 는 앞부분 무음 0ms 라 offset 없음. */
 const PADS = [
   { id: 'kick',       label: '킥',        sub: 'KICK',     file: 'audio/pad-kick.mp3',       type: 'oneshot', tone: 1, trim: 1.00 },
   { id: 'snare',      label: '스네어',    sub: 'SNARE',    file: 'audio/pad-snare.mp3',      type: 'oneshot', tone: 1, trim: 0.92 },
@@ -43,15 +49,15 @@ const PADS = [
   { id: 'hat',        label: '하이햇',    sub: 'HI-HAT',   file: 'audio/pad-hat.mp3',        type: 'oneshot', tone: 1, trim: 1.00 },
   { id: 'openhat',    label: '오픈햇',    sub: 'OPEN HAT', file: 'audio/pad-openhat.mp3',    type: 'oneshot', tone: 2, trim: 0.95 },
   { id: 'crash',      label: '크래시',    sub: 'CRASH',    file: 'audio/pad-crash.mp3',      type: 'oneshot', tone: 2, trim: 0.85 },
-  { id: 'basshit',    label: '베이스',    sub: 'BASS HIT', file: 'audio/pad-basshit.mp3',    type: 'oneshot', tone: 2, trim: 1.00, offset: 0.007 },
+  { id: 'basshit',    label: '베이스',    sub: 'BASS HIT', file: 'audio/pad-basshit.mp3',    type: 'oneshot', tone: 2, trim: 1.00, offset: 0.008 },
   { id: 'stab',       label: '신스찹',    sub: 'STAB',     file: 'audio/pad-stab.mp3',       type: 'oneshot', tone: 2, trim: 1.00 },
   { id: 'snap',       label: '스냅',      sub: 'SNAP',     file: 'audio/pad-snap.mp3',    type: 'oneshot', tone: 3, trim: 1.00, offset: 0.004 },
   { id: 'tamb',       label: '탬버린',    sub: 'TAMB',     file: 'audio/pad-tamb.mp3',    type: 'oneshot', tone: 3, trim: 1.00 },
-  { id: 'gclap',      label: '단체박수',  sub: 'GROUP',    file: 'audio/pad-gclap.mp3',   type: 'oneshot', tone: 3, trim: 1.00, offset: 0.014 },
-  { id: 'heyf',       label: '헤이!(여)', sub: 'HEY! F',   file: 'audio/pad-hey-f.mp3',   type: 'oneshot', tone: 4, trim: 1.00 },
-  { id: 'airhorn',    label: '에어혼',    sub: 'AIRHORN',  file: 'audio/pad-airhorn.mp3',    type: 'oneshot', tone: 4, trim: 0.95, offset: 0.020 },
-  { id: 'scratch',    label: '스크래치',  sub: 'SCRATCH',  file: 'audio/pad-scratch.mp3',    type: 'oneshot', tone: 4, trim: 1.00, offset: 0.004 },
-  { id: 'hey',        label: '헤이!(남)', sub: 'HEY! M',   file: 'audio/pad-hey.mp3',       type: 'oneshot', tone: 4, trim: 1.00 },
+  { id: 'gclap',      label: '단체박수',  sub: 'GROUP',    file: 'audio/pad-gclap.mp3',   type: 'oneshot', tone: 3, trim: 1.00, offset: 0.015 },
+  { id: 'heyf',       label: '헤이!(여)', sub: 'HEY! F',   file: 'audio/pad-hey-f.mp3',   type: 'oneshot', tone: 4, trim: 1.00, offset: 0.008 },
+  { id: 'airhorn',    label: '에어혼',    sub: 'AIRHORN',  file: 'audio/pad-airhorn.mp3',    type: 'oneshot', tone: 4, trim: 0.95, offset: 0.036 },
+  { id: 'scratch',    label: '스크래치',  sub: 'SCRATCH',  file: 'audio/pad-scratch.mp3',    type: 'oneshot', tone: 4, trim: 1.00, offset: 0.010 },
+  { id: 'hey',        label: '헤이!(남)', sub: 'HEY! M',   file: 'audio/pad-hey.mp3',       type: 'oneshot', tone: 4, trim: 1.00, offset: 0.006 },
   { id: 'riser',      label: '라이저',    sub: 'RISER',    file: 'audio/pad-riser.mp3',      type: 'oneshot', tone: 4, trim: 0.90 },
 ];
 const PAD_MAP = Object.fromEntries(PADS.map(p => [p.id, p]));
@@ -75,11 +81,11 @@ const LOOPS = [
 const LOOP_MAP = Object.fromEntries(LOOPS.map(p => [p.id, p]));
 const LP_BASE_BPM = 120; // 루프 샘플 원본 템포
 
-/* 마스터 리미터 설정 — 여러 트랙·루프·패드가 겹쳐도 0dB 클리핑 방지 */
+/* 마스터 리미터 설정 — 덱·루프 버스가 겹쳐도 0dB 클리핑 방지 */
 const LIMITER = { threshold: -2, knee: 6, ratio: 12, attack: 0.003, release: 0.1 };
-/* 리미터(DynamicsCompressor) 뒤에 붙는 소프트 클립 안전단: |x|≤0.68 은 그대로, 그 이상은 0.88 으로 부드럽게 조여 0dB 클리핑을 보장 차단 */
-function makeSafetyCurve(n = 8193) {
-  const c = new Float32Array(n); const a = 0.68, b = 0.88, p = (1 - a) / (b - a);
+/* 소프트 클립 커브: |x|≤0.68 은 그대로(투명), 그 이상은 0.88(−1.1dBFS) 로 부드럽게 조여 |y| ≤ 0.88 을 보장 */
+function makeSoftClipCurve(n = 8193, a = 0.68, b = 0.88) {
+  const c = new Float32Array(n); const p = (1 - a) / (b - a);
   for (let i = 0; i < n; i++) {
     const x = (i / (n - 1)) * 2 - 1, ax = Math.abs(x), sg = x < 0 ? -1 : 1;
     let y;
@@ -89,14 +95,77 @@ function makeSafetyCurve(n = 8193) {
   }
   return c;
 }
+/* v1.3 최종단 0.0ms 제로 레이턴시 리미터(AudioWorklet) — 덱·루프(6ms 리미터 경유)와 단음 패드 직통(padBus)이 합쳐진
+   sum 을 룩어헤드 없이 샘플 단위로 조절한다. 소프트니 곡선(threshold −1dB · knee 4 · ratio 20 · attack 1ms · release 100ms)을
+   쓰되 룩어헤드가 없어 패드 경로에 0.0ms 를 더한다. 뒤의 finalClip(WaveShaper oversample:'none')이 남은 트랜지언트를
+   0.88 이하로 눌러 0dB 클리핑 0샘플을 보장한다. (AudioWorklet 미지원·로드 실패 시 sum→finalClip 직결로 자동 폴백) */
+const ZLIM_PARAMS = { thrDb: -1, knee: 4, ratio: 20, attMs: 1.0, relMs: 100 };
+const ZLIM_SRC = `
+class DrakaZeroLatLimiter extends AudioWorkletProcessor {
+  constructor(options) {
+    super();
+    const o = (options && options.processorOptions) || {};
+    this.thrDb = o.thrDb != null ? o.thrDb : -1;
+    this.knee = o.knee != null ? o.knee : 4;
+    this.ratio = o.ratio != null ? o.ratio : 20;
+    this.slope = 1 - 1 / this.ratio;
+    const sr = sampleRate;
+    this.ea = 1 - Math.exp(-1 / (sr * ((o.attMs != null ? o.attMs : 1.0) / 1000)));
+    this.er = 1 - Math.exp(-1 / (sr * ((o.relMs != null ? o.relMs : 100) / 1000)));
+    this.ga = this.ea; this.gr = this.er;
+    this.env = 0; this.g = 1;
+  }
+  process(inputs, outputs) {
+    const inp = inputs[0], out = outputs[0];
+    const in0 = inp && inp[0];
+    if (!in0 || in0.length === 0) return true;
+    const nCh = inp.length, outCh = out.length, n = in0.length;
+    const thr = this.thrDb, knee = this.knee, slope = this.slope, half = knee / 2;
+    for (let i = 0; i < n; i++) {
+      let a = 0;
+      for (let c = 0; c < nCh; c++) { const v = inp[c][i]; const av = v < 0 ? -v : v; if (av > a) a = av; }
+      this.env += (a > this.env ? this.ea : this.er) * (a - this.env);
+      const over = 20 * Math.log10(this.env > 1e-9 ? this.env : 1e-9) - thr;
+      let grDb;
+      if (over <= -half) grDb = 0;
+      else if (over >= half) grDb = -over * slope;
+      else grDb = -slope * (over + half) * (over + half) / (2 * knee);
+      const gt = over <= -half ? 1 : Math.pow(10, grDb / 20);
+      this.g += (gt < this.g ? this.ga : this.gr) * (gt - this.g);
+      const g = this.g;
+      for (let c = 0; c < outCh; c++) out[c][i] = inp[c < nCh ? c : nCh - 1][i] * g;
+    }
+    return true;
+  }
+}
+registerProcessor('draka-zlim', DrakaZeroLatLimiter);
+`;
+function setupZeroLatLimiter(ctx) {
+  if (!ctx.audioWorklet || !ctx.audioWorklet.addModule || typeof AudioWorkletNode !== 'function') return Promise.resolve(false);
+  try {
+    const url = URL.createObjectURL(new Blob([ZLIM_SRC], { type: 'application/javascript' }));
+    return ctx.audioWorklet.addModule(url).then(() => {
+      const node = new AudioWorkletNode(ctx, 'draka-zlim', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], processorOptions: ZLIM_PARAMS });
+      A.zlim = node;
+      try { A.sum.disconnect(A.finalClip); } catch (e) {}
+      A.sum.connect(node); node.connect(A.finalClip);
+      return true;
+    }).catch((e) => { console.warn('[dj] zero-latency limiter module failed — WaveShaper finalClip fallback', e && e.message || e); return false; });
+  } catch (e) { console.warn('[dj] zero-latency limiter setup failed', e && e.message || e); return Promise.resolve(false); }
+}
 /* ───────────────────────── audio core ───────────────────────── */
 const A = {
-  ctx: null, master: null, limiter: null, safety: null, masterAnalyser: null, masterBuf: null, recDest: null, padVol: null,
-  buffers: new Map(), loading: new Map(), pads: new Map(),
+  ctx: null, master: null, limiter: null, safety: null, sum: null, zlim: null, zlimPromise: null, finalClip: null, masterAnalyser: null, masterBuf: null, recDest: null, padVol: null, padBus: null,
+  buffers: new Map(), loading: new Map(), pads: new Map(), voices: new Map(), warm: false,
 };
-/* v1.2 지연 실험 기록: 패드만 리미터(DynamicsCompressor 룩어헤드 6ms)를 우회해 안전단에 직결하는 안을 시험했지만,
-   풀 스트레스(덱2+루프12+패드 연타, 마스터 100%)에서 제한되지 않은 패드 합이 안전단을 과포화시켜 2x 오버샘플 링잉으로
-   0dB 클리핑 샘플이 생겨(실측 71~83샘플) 안전하게 v1.1 라우팅(패드도 리미터 경유)을 유지한다. */
+/* v1.3 라우팅 (단음 패드 직통 출력):
+     덱 A/B ─xf→ master ─→ DynamicsCompressor 리미터(룩어헤드 6.0ms) ─→ WaveShaper 안전단(2x, 2.9ms) ─┐
+     루프 12 ─padVol→ master ─┘ (같은 리미터 경유 — 루프는 마디 정렬이라 지연 무관)                          ├→ sum → zlim(AudioWorklet 0.0ms 리미터) → finalClip(WaveShaper oversample:'none', 0.0ms) → masterAnalyser → destination / recDest / PCM tap
+     단음 패드 16 ─패드별 캐시 Gain→ padBus ─────────────────────────────────────────────────────────────┘
+   zlim 은 룩어헤드 없이 샘플 단위로 이득을 줄이고(스트레스 실측 RMS −8.6 dB · 크레스트 7.5 dB 로 v1.2 의 −7.7 dB · 6.8 dB 와 비슷), finalClip 은
+   oversample:'none'(룩어헤드 0샘플)이라 패드 경로에 지연을 전혀 더하지 않으면서 |x|≥1 입력까지 모두 0.88 이하로 눕혀
+   풀 스트레스(덱2+루프12+패드 연타)에서도 0dB 클리핑 0샘플을 보장한다.
+   (v1.2 실험: 패드를 2x 안전단에 직결하면 2x 오버샘플 링잉으로 0dB 클리핑 71~83샘플 → v1.3 은 0ms 'none' 커브 + 0ms zlim 로 해결) */
 const state = { volA: 0.82, volB: 0.82, xf: 0.5, padVol: 0.85, masterVol: 0.9 };
 
 function ensureCtx() {
@@ -105,28 +174,51 @@ function ensureCtx() {
   const ctx = new AC({ latencyHint: 'interactive' });
   A.ctx = ctx;
   A.master = ctx.createGain(); A.master.gain.value = state.masterVol;
-  // 마스터 체인 최종단: master → DynamicsCompressor 리미터 → 소프트클립 안전단 → (masterAnalyser → destination / 녹음·WAV 탭)
+  // 덱·루프 버스: master → DynamicsCompressor 리미터 → 소프트클립 안전단(2x)
   const lim = ctx.createDynamicsCompressor();
   lim.threshold.value = LIMITER.threshold; lim.knee.value = LIMITER.knee; lim.ratio.value = LIMITER.ratio;
   lim.attack.value = LIMITER.attack; lim.release.value = LIMITER.release;
   A.limiter = lim;
   A.master.connect(lim);
   const shp = ctx.createWaveShaper();
-  shp.curve = makeSafetyCurve(); shp.oversample = '2x';
+  shp.curve = makeSoftClipCurve(); shp.oversample = '2x';
   A.safety = shp;
   lim.connect(shp);
+  // v1.3 최종 합산 + 0.0ms 소프트 클리퍼: 덱·루프(리미터 경유)와 단음 패드 직통(padBus)이 여기서 합쳐진 뒤 최종 출력
+  A.sum = ctx.createGain(); A.sum.gain.value = 1;
+  A.finalClip = ctx.createWaveShaper();
+  A.finalClip.curve = makeSoftClipCurve(); A.finalClip.oversample = 'none';   // 0.0ms 룩어헤드
+  shp.connect(A.sum);
+  A.sum.connect(A.finalClip);
   A.masterAnalyser = ctx.createAnalyser(); A.masterAnalyser.fftSize = 1024; A.masterAnalyser.smoothingTimeConstant = 0.5;
   A.masterBuf = new Float32Array(A.masterAnalyser.fftSize);
-  shp.connect(A.masterAnalyser);
+  A.finalClip.connect(A.masterAnalyser);
   A.masterAnalyser.connect(ctx.destination);
-  try { A.recDest = ctx.createMediaStreamDestination(); shp.connect(A.recDest); } catch (e) { A.recDest = null; }
+  try { A.recDest = ctx.createMediaStreamDestination(); A.finalClip.connect(A.recDest); } catch (e) { A.recDest = null; }
+  // 루프 보드 버스: padVol → master → 리미터 → 안전단 (v1.2 그대로)
   A.padVol = ctx.createGain(); A.padVol.gain.value = state.padVol; A.padVol.connect(A.master);
+  // v1.3 단음 패드 직통 버스: 리미터·2x 안전단을 거치지 않고 sum 으로 직행 (마스터 볼륨·패드 볼륨은 여기서 곱해 반영)
+  A.padBus = ctx.createGain(); A.padBus.gain.value = state.padVol * state.masterVol; A.padBus.connect(A.sum);
+  // 최종단 0.0ms 리미터(AudioWorklet) 비동기 장착 — 준비되면 sum→zlim→finalClip 으로 재배선
+  A.zlimPromise = setupZeroLatLimiter(ctx);
+  ctx.addEventListener('statechange', () => { if (ctx.state === 'running') warmupAudio(); });
   return ctx;
 }
 function resumeCtx() {
   const ctx = ensureCtx();
   if (ctx.state === 'suspended') { ctx.resume().catch(() => {}); }
   return ctx;
+}
+/* v1.3: 첫 제스처에서 AudioContext resume + 1샘플 무음 버퍼를 패드·마스터 파이프라인 양쪽으로 재생해 첫 타 딜레이 제거 */
+function warmupAudio() {
+  resumeCtx();
+  if (A.warm || !A.ctx || A.ctx.state !== 'running') return;
+  A.warm = true;
+  try {
+    const z = A.ctx.createBuffer(1, 1, A.ctx.sampleRate);
+    const s1 = A.ctx.createBufferSource(); s1.buffer = z; s1.connect(A.padBus); s1.start(0);
+    const s2 = A.ctx.createBufferSource(); s2.buffer = z; s2.connect(A.master); s2.start(0);
+  } catch (e) { /* 워밍업 실패는 무시 */ }
 }
 function loadBuffer(url) {
   if (A.buffers.has(url)) return Promise.resolve(A.buffers.get(url));
@@ -822,7 +914,11 @@ function buildPads() {
     b.innerHTML = `<span class="pad-led"></span><span class="pad-label">${p.label}</span><span class="pad-sub">${p.sub}</span><span class="pad-key">${PAD_KEYS[i].toUpperCase()}</span><span class="pad-state"></span>`;
     grid.appendChild(b);
     LP.padEls[p.id] = b;
-    b.addEventListener('pointerdown', (e) => { e.preventDefault(); padTrigger(p.id); });
+    // v1.3 모바일 입력 지연 극한 단축: 터치는 touchstart 직접 바인딩(pointerdown 보다 먼저/가깝게 도달, passive:false 로 preventDefault 가능)
+    //  · touchstart → preventDefault() 로 후속 mousedown/click(호환 마우스 이벤트) 차단
+    //  · pointerdown 은 pointerType !== 'touch' (마우스·펜·합성 테스트)만 처리 → 터치 더블 트리거 0건
+    b.addEventListener('touchstart', (e) => { e.preventDefault(); padTrigger(p.id); }, { passive: false });
+    b.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') return; e.preventDefault(); padTrigger(p.id); });
     b.addEventListener('contextmenu', (e) => e.preventDefault());
   });
 }
@@ -843,31 +939,51 @@ function buildLoops() {
 function padSpring(el) {
   if (el.animate) el.animate([{ transform: 'scale(.93)' }, { transform: 'scale(1.045)', offset: 0.55 }, { transform: 'scale(1)' }], { duration: 240, easing: 'cubic-bezier(.34,1.56,.64,1)' });
 }
-function padHitVisual(id) { const el = LP.padEls[id]; if (el) padSpring(el); }
-function playPad(id, when = 0, fromPattern = false) {
-  const ctx = A.ctx; const buf = A.pads.get(id); if (!buf) return null;
-  const p = PAD_MAP[id]; const off = Math.min((p && p.offset) || 0, Math.max(0, buf.duration - 0.02));
-  const s = ctx.createBufferSource(); s.buffer = buf;
-  const g = ctx.createGain(); g.gain.value = PAD_TRIM_(id);
-  s.connect(g); g.connect(A.padVol);
-  // 원샷은 마디 경계(quantize)를 기다리지 않고 100% 즉시: start(0) (+ 앞부분 무음 offset 만큼 건너뜀)
-  s.start(Math.max(0, when || 0), off);
-  if (fromPattern) s.onended = () => { try { g.disconnect(); } catch (e) {} };
+/* v1.3: 오디오 start 직후 같은 턴에 눌림 클래스를 토글(rAF 대기 없음) + 스프링 스케일 */
+function padHitVisual(id) {
+  const el = LP.padEls[id]; if (!el) return;
+  el.classList.add('hit');
+  clearTimeout(el._hitT); el._hitT = setTimeout(() => el.classList.remove('hit'), 90);
+  padSpring(el);
+}
+/* v1.3 초경량 발음 경로: 패드별 GainNode(padBus 직결)·Buffer·offset 을 한 번만 만들어 캐시해 두고,
+   매 타는 BufferSource 하나만 생성 → 캐시 Gain 에 연결 → start(0, offset) 로 끝낸다. (노드/DOM 재조회·할당 최소화) */
+function padVoice(id) {
+  const buf = A.pads.get(id); if (!buf) return null;
+  let v = A.voices.get(id);
+  if (!v) {
+    const g = A.ctx.createGain(); g.gain.value = PAD_TRIM_(id); g.connect(A.padBus);
+    const p = PAD_MAP[id];
+    v = { buf, gain: g, offset: Math.min((p && p.offset) || 0, Math.max(0, buf.duration - 0.02)) };
+    A.voices.set(id, v);
+  }
+  return v;
+}
+function fireVoice(v, when) {
+  const s = A.ctx.createBufferSource(); s.buffer = v.buf;
+  s.connect(v.gain);
+  s.start(when > 0 ? when : 0, v.offset);
   return s;
+}
+function playPad(id, when = 0, fromPattern = false) {
+  const v = padVoice(id); if (!v) return null;
+  // 원샷은 마디 경계(quantize)를 기다리지 않고 즉시: start(0, offset)
+  return fireVoice(v, when || 0);
 }
 function PAD_TRIM_(id) { return (PAD_MAP[id] && PAD_MAP[id].trim) || (LOOP_MAP[id] && LOOP_MAP[id].trim) || 1; }
 
 function padTrigger(id) {
   const p = PAD_MAP[id]; if (!p) return;
-  resumeCtx(); lpEnsureClock();
-  if (p.type === 'oneshot') {
-    if (!A.pads.has(id)) { toast('샘플을 아직 불러오는 중이에요'); return; }
-    playPad(id, 0, false); LP.hits++;
-    padHitVisual(id);
-    if (LP.pat.recording) capturePatternHit(id);
-  } else {
-    toggleLoopPad(id);
-  }
+  const ctx = A.ctx;
+  if (ctx && ctx.state !== 'running') resumeCtx();
+  if (p.type !== 'oneshot') { lpEnsureClock(); toggleLoopPad(id); return; }
+  const v = A.voices.get(id) || padVoice(id);
+  if (!v) { toast('샘플을 아직 불러오는 중이에요'); return; }
+  if (!LP.clockOn && ctx) { LP.start = ctx.currentTime; LP.clockOn = true; }
+  fireVoice(v, 0);          // ① 소리 먼저 (0 샘플 지연)
+  LP.hits++;
+  padHitVisual(id);         // ② 같은 턴에 눌림 클래스 토글 (1프레임도 오디오를 밀지 않음)
+  if (LP.pat.recording) capturePatternHit(id);
 }
 function toggleLoopPad(id) {
   const ctx = A.ctx; const now = ctx.currentTime;
@@ -1008,7 +1124,7 @@ function setupPcmTap() {
   try {
     const sp = ctx.createScriptProcessor(4096, 2, 2);
     A.pcmZero = ctx.createGain(); A.pcmZero.gain.value = 0;
-    (A.safety || A.limiter || A.master).connect(sp); sp.connect(A.pcmZero); A.pcmZero.connect(ctx.destination);
+    (A.finalClip || A.safety || A.limiter || A.master).connect(sp); sp.connect(A.pcmZero); A.pcmZero.connect(ctx.destination);
     sp.onaudioprocess = (ev) => {
       if (!REC.active || !REC.pcm) return;
       const ib = ev.inputBuffer;
@@ -1081,7 +1197,7 @@ function stopRec() {
   if (!REC.active || !REC.mr) return;
   REC.active = false; updateRecUI();
   REC.tEnd = performance.now();
-  if (A.pcmTap) { try { (A.safety || A.limiter || A.master).disconnect(A.pcmTap); } catch (e) {} try { A.pcmTap.disconnect(); } catch (e) {} A.pcmTap.onaudioprocess = null; A.pcmTap = null; }
+  if (A.pcmTap) { try { (A.finalClip || A.safety || A.limiter || A.master).disconnect(A.pcmTap); } catch (e) {} try { A.pcmTap.disconnect(); } catch (e) {} A.pcmTap.onaudioprocess = null; A.pcmTap = null; }
   try { REC.mr.stop(); } catch (e) { console.warn('[dj] mr.stop failed', e); }
 }
 function updateRecUI() {
@@ -1136,10 +1252,10 @@ function showRecModal(take) {
   const num = take.id.replace('take', '');
   $('#recInfo').innerHTML = `테이크 ${num} · 길이 <b>${fmtDur(take.dur)}</b> · ${take.wav ? 'WAV <b>' + (take.wav.size / 1048576).toFixed(1) + 'MB</b> · ' : ''}원본 <b>${Math.max(1, Math.round(take.blob.size / 1024))}KB</b>`;
   const dlW = $('#dlWav'), dlM = $('#dlWebm'); const stamp = tsStamp(take.date);
-  if (take.wav) { dlW.href = take.wavUrl; dlW.download = `draka-dj-v1.2-${stamp}.wav`; dlW.classList.remove('disabled'); dlW.setAttribute('download', `draka-dj-v1.2-${stamp}.wav`); }
+  if (take.wav) { dlW.href = take.wavUrl; dlW.download = `draka-dj-v1.3-${stamp}.wav`; dlW.classList.remove('disabled'); dlW.setAttribute('download', `draka-dj-v1.3-${stamp}.wav`); }
   else { dlW.removeAttribute('href'); dlW.classList.add('disabled'); }
   const ext = /webm/.test(take.mime) ? 'webm' : (/ogg/.test(take.mime) ? 'ogg' : (/mp4/.test(take.mime) ? 'm4a' : 'webm'));
-  dlM.href = take.url; dlM.download = `draka-dj-v1.2-${stamp}.${ext}`; dlM.textContent = `⬇ 원본(${ext.toUpperCase()}) 다운로드`;
+  dlM.href = take.url; dlM.download = `draka-dj-v1.3-${stamp}.${ext}`; dlM.textContent = `⬇ 원본(${ext.toUpperCase()}) 다운로드`;
   $('#recNote').textContent = take.wav
     ? 'WAV는 어디서나 바로 재생돼서 친구한테 공유하기 좋고, WebM 원본은 용량이 더 작아요.'
     : '이 브라우저에서는 WAV 변환이 안 돼서 원본 파일로 저장해요 (Chrome·삼성인터넷에서는 WAV도 가능).';
@@ -1328,6 +1444,7 @@ function applyMixer() {
   decks.A.n.vol.gain.setTargetAtTime(Math.pow(state.volA, 1.35), now, 0.008);
   decks.B.n.vol.gain.setTargetAtTime(Math.pow(state.volB, 1.35), now, 0.008);
   A.padVol.gain.setTargetAtTime(state.padVol, now, 0.008);
+  A.padBus.gain.setTargetAtTime(state.padVol * state.masterVol, now, 0.008);
   A.master.gain.setTargetAtTime(state.masterVol, now, 0.008);
 }
 function setupMixer() {
@@ -1550,15 +1667,17 @@ $('#btnRec').addEventListener('click', () => { if (REC.active) stopRec(); else s
 
 wireDeck(decks.A); wireDeck(decks.B);
 buildPads(); buildLoops(); buildKnobs(); setupMixer(); setupLauncher(); setupModals(); setupTabs(); setupKeys();
-/* v1.2: 페이지의 첫 터치/키 입력(캡처 단계)에서 AudioContext 를 미리 깨워 둠 — 첫 패드 탭이 resume() 를 기다리지 않게 */
-['pointerdown', 'touchstart', 'keydown'].forEach((ev) => window.addEventListener(ev, () => resumeCtx(), { capture: true, passive: true }));
+/* v1.3: 페이지의 첫 제스처(캡처 단계)에서 AudioContext 를 resume + 1샘플 무음 버퍼로 파이프라인 워밍업 — 첫 패드 탭 딜레이 제거 */
+['pointerdown', 'touchstart', 'keydown'].forEach((ev) => window.addEventListener(ev, warmupAudio, { capture: true, passive: true }));
 rebuildSelects();
 decks.A.updateTransportUI(); decks.B.updateTransportUI();
 decks.A.updateBpmUI(); decks.B.updateBpmUI();
 
 const preload = (async () => {
   const padJobs = [...PADS, ...LOOPS].map(p => loadBuffer(p.file).then(buf => { A.pads.set(p.id, buf); }).catch(err => console.warn('[dj] pad load failed', p.id, err)));
-  await Promise.allSettled(padJobs);
+  await Promise.allSettled([A.zlimPromise || Promise.resolve(false), ...padJobs]);
+  // v1.3: 16개 단음 패드의 캐시 보이스(Gain→padBus)를 미리 만들어 둠 — 첫 타격도 노드 생성 비용 0
+  PADS.forEach(p => { if (A.pads.has(p.id)) padVoice(p.id); });
   await Promise.allSettled([decks.A.loadTrack(DEFAULT_TRACK_A), decks.B.loadTrack(DEFAULT_TRACK_B)]);
   const rest = TRACKS.filter(t => t.id !== DEFAULT_TRACK_A && t.id !== DEFAULT_TRACK_B).map(t => loadBuffer(t.file).catch(err => console.warn('[dj] bg load failed', t.id, err)));
   await Promise.allSettled(rest);
@@ -1667,16 +1786,16 @@ function _padLeadMs(buf) {
   return null;
 }
 window.__DJ = {
-  version: '1.2',
+  version: '1.3',
   get ready() { return DJ_READY; },
   deck: (l) => decks[l],
   limiter: () => (A.limiter ? { threshold: A.limiter.threshold.value, knee: A.limiter.knee.value, ratio: A.limiter.ratio.value, attack: A.limiter.attack.value, release: A.limiter.release.value, reduction: A.limiter.reduction } : null),
-  nodes: () => ({ ctx: A.ctx, master: A.master, limiter: A.limiter, safety: A.safety, padVol: A.padVol, analyser: A.masterAnalyser, recDest: A.recDest, destination: A.ctx ? A.ctx.destination : null }),
+  nodes: () => ({ ctx: A.ctx, master: A.master, limiter: A.limiter, safety: A.safety, sum: A.sum, zlim: A.zlim, finalClip: A.finalClip, padVol: A.padVol, padBus: A.padBus, analyser: A.masterAnalyser, recDest: A.recDest, destination: A.ctx ? A.ctx.destination : null }),
   setLpMode: (m) => setLpMode(m),
   get lpMode() { return LP_MODE; },
   loops: () => LOOPS.map(p => ({ id: p.id, label: p.label, bars: p.bars, dur: A.pads.get(p.id) ? A.pads.get(p.id).duration : 0 })),
   pads: () => PADS.map(p => { const b = A.pads.get(p.id); return { id: p.id, label: p.label, sub: p.sub, dur: b ? b.duration : 0, trim: p.trim, offset: p.offset || 0, leadMs: b ? _padLeadMs(b) : null, channels: b ? b.numberOfChannels : 0, sr: b ? b.sampleRate : 0 }; }),
-  latency: () => ({ ctxState: A.ctx ? A.ctx.state : 'none', sampleRate: A.ctx ? A.ctx.sampleRate : 0, baseLatencyMs: A.ctx ? +(A.ctx.baseLatency * 1000).toFixed(2) : null, outputLatencyMs: A.ctx ? +(A.ctx.outputLatency * 1000).toFixed(2) : null, padPath: 'padVol→master→limiter(DynamicsCompressor 6ms)→safety(WaveShaper 2.9ms)→masterAnalyser→destination (v1.1 유지: 스트레스 클리핑 방지)', limiterInPadPath: true, padOffsets: Object.fromEntries(PADS.map(p => [p.id, p.offset || 0])) }),
+  latency: () => ({ ctxState: A.ctx ? A.ctx.state : 'none', sampleRate: A.ctx ? A.ctx.sampleRate : 0, baseLatencyMs: A.ctx ? +(A.ctx.baseLatency * 1000).toFixed(2) : null, outputLatencyMs: A.ctx ? +(A.ctx.outputLatency * 1000).toFixed(2) : null, padPath: 'padBuffer→padVoiceGain(캐시)→padBus→sum→zlim(AudioWorklet 0.0ms 리미터)→finalClip(WaveShaper oversample:none 0.0ms)→masterAnalyser→destination (+recDest/PCM tap)', limiterInPadPath: false, padRouteMs: 0, bypassed: ['DynamicsCompressor 룩어헤드 6.0ms', 'WaveShaper 2x 2.9ms'], finalClipOversample: A.finalClip ? A.finalClip.oversample : null, finalLimiter: A.zlim ? 'AudioWorklet draka-zlim (0.0ms)' : 'fallback: finalClip WaveShaper만', finalLimiterParams: ZLIM_PARAMS, padBusGain: A.padBus ? +A.padBus.gain.value.toFixed(4) : null, padOffsets: Object.fromEntries(PADS.map(p => [p.id, p.offset || 0])) }),
   get state() {
     const snap = (d) => ({
       playing: d.playing, scratching: d.scratching, sourceActive: !!d.source, pos: d.posNow(), dur: d.duration, bpm: d.bpm, effBpm: d.effBpm, pitch: d.pitch, bend: d.bend, bendTarget: d.bendTarget,

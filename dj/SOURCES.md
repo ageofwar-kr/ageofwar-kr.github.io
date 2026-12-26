@@ -1,4 +1,4 @@
-# DRAKA DJ v1.2 — 음원 출처 · 라이선스 (SOURCES)
+# DRAKA DJ v1.3 — 음원 출처 · 라이선스 (SOURCES)
 
 DRAKA DJ의 모든 내장 음원은 **합성 오실레이터 비프음 없이 실제 녹음된 음원**만 사용했고,
 전부 **CC0 1.0 (Creative Commons Zero · 퍼블릭 도메인 헌정)** 또는 이에 준하는 자유 라이선스입니다.
@@ -9,6 +9,7 @@ CC0는 표시 의무가 없지만, 원작자에게 예우를 표하기 위해 �
 - 라이선스 링크: CC0 1.0 — https://creativecommons.org/publicdomain/zero/1.0/
 - **v1.1 변경**: 새 원샷 4종(스냅 · 탬버린 · 단체박수 · **헤이!(여)**) 추가, `스크래치` 원샷을 더 깔끔한 턴테이블 스크래치로 교체, 루프 8종 추가(총 12종). 기존 파일은 손대지 않았습니다.
 - **v1.2 변경**: **`헤이!(여)`(`pad-hey-f.mp3`)만 교체** — Reitanna `japanese - hey2.wav`(235020) 폐기 → Legnalegna55 `hey hey you`(537816)의 첫 번째 영어 "Hey!"(CC0). 1행 `클랩`(`pad-clap.mp3`)·`단체박수`(`pad-gclap.mp3`)를 포함한 다른 원샷 15개·루프 12개·트랙 4곡은 v1.1/v1.0 파일 그대로(바이트 동일)입니다.
+- **v1.3 변경**: **음원 파일 변경 없음**(32개 파일 모두 v1.2와 바이트 동일). 단음 패드 입력 지연을 줄이려 재생 시작 오프셋(offset)만 7개 패드로 조정했습니다(§2 끝, §4).
 
 ---
 
@@ -70,6 +71,7 @@ CC0는 표시 의무가 없지만, 원작자에게 예우를 표하기 위해 �
 - **v1.2 클랩 롤백 확인 (파일 변경 없음)**:
   - 1행 `클랩` `pad-clap.mp3` 은 v1.0 커밋 `2edd224`·`ab79e50` 과 현재 v1.1/v1.2 파일이 **완전히 동일**합니다 — md5 `240d54e3120ebe458eaf2668740cf244` · 9238바이트. v1.0→v1.1 사이 이 파일의 패드 정의(`trim: 1.18`)·`playPad()` 재생 코드도 동일하므로 롤백할 변경 자체가 없어 **파일을 건드리지 않았습니다**.
   - 3행 `단체박수` `pad-gclap.mp3`(Yuval 197435, md5 `93f11696d6511250dc50059d539b2d71`) 역시 v1.1 그대로 유지합니다.
+- **v1.3 단음 패드 재생 offset 재조정 (파일 수정 없음)**: 앞부분 실측(피크 대비 −41 dB 이하 구간만 절단, 컷 지점 −48 dB 이하·파형 단절 <0.002)으로 7개 패드의 offset 을 갱신했습니다 — `heyf` 0 → **0.008초**(바람 어택 16.4 ms 중 −54.8 dB 구간만), `airhorn` 0.020 → **0.036초**(−48.0 dB), `scratch` 0.004 → **0.010초**(−44.5 dB), `hey` 0 → **0.006초**(−50.2 dB), `gclap` 0.014 → **0.015초**(−55.7 dB), `basshit` 0.007 → **0.008초**(−37.1 dB, 타격 직전), `snap` 0.004 유지. 나머지 9개(kick·snare·clap·hat·openhat·crash·stab·tamb·riser)는 앞부분 무음 0–0.1 ms 라 offset 없음. 파일은 v1.2와 바이트 동일합니다.
 - **v1.2 단음 패드 입력 지연 최소화 (파일 수정 없이 재생 오프셋)**:
   - 앞부분 무음 실측(PCM 피크 대비 −40 dB 도달 시간): `pad-gclap` 17.2 ms → offset 0.014초, `pad-airhorn` 40.8 ms(그중 −60 dBFS 무음 19.6 ms) → offset 0.020초, `pad-basshit` 8.0 ms → 0.007초, `pad-snap` 2.4 ms → 0.004초, `pad-scratch` 13.6 ms(무음 6.1 ms) → 0.004초. 나머지 11개(클랩 포함)는 0–0.1 ms로 offset 없음.
   - 재생 시 `source.start(when, offset)` 로만 건너뛰므로 MP3 파일은 v1.1과 바이트 동일합니다(새 `pad-hey-f.mp3`만 교체).
@@ -113,10 +115,19 @@ CC0는 표시 의무가 없지만, 원작자에게 예우를 표하기 위해 �
 
 - 오디오 엔진: 브라우저 내장 **Web Audio API** (외부 라이브러리 0개).
 - **덱 체인**: `AudioBufferSourceNode → 3밴드 EQ(Low/Mid/High) → HP/LP 필터 → 채널 볼륨 → AnalyserNode → 등파워 크로스페이더 → 마스터`.
-- **마스터 체인 (v1.1)**: `마스터 게인 → DynamicsCompressor 리미터(threshold −2dB · knee 6 · ratio 12 · attack 3ms · release 100ms) → 소프트클립 안전단(WaveShaper 2x oversample, |x|≤0.68 통과·최대 0.88) → AnalyserNode → destination / MediaRecorder / WAV PCM 탭`. 리미터와 안전단은 destination 뿐 아니라 녹음 탭(WebM·WAV) 직전에도 같은 출력을 흘려보내므로, 덱 2개 + 루프 12개 + 패드 연타를 동시에 터뜨려도 0dB 클리핑이 생기지 않습니다(실측: 스트레스 WAV 피크 약 −0.8 dBFS, 클리핑 샘플 0개).
-- **단음 패드 입력 지연 실측 (v1.2, Chromium AudioWorklet)**: v1.1 마스터 경로는 `DynamicsCompressor` 룩어헤드 6.00 ms + `WaveShaper` 2x 오버샘플 2.92 ms = 8.91 ms 였습니다. 패드만 리미터를 우회해 안전단으로 직결하면 6 ms(≈2.92 ms)를 줄일 수 있어 시험 제작까지 했지만, 풀 스트레스(덱 2 + 루프 12 + 패드 연타, 마스터 100%)에서 리미터를 안 거친 패드 합이 소프트클립 안전단을 과포화시켜 2x 오버샘플 링잉으로 0dB 클리핑 샘플(71~83개)이 생겼습니다. 안전이 우선이라 이 우회는 **되돌리고 v1.1 마스터 라우팅(패드도 리미터 경유, 0dB 클리핑 0 유지)을 그대로 두었습니다**. v1.2 의 지연 단축은 (1) 새 `헤이!(여)` 샘플의 앞부분 정리, (2) 5개 패드의 재생 offset(무음 4~20 ms 스킵), (3) `pointerdown` 즉시 `start(0, offset)`(마디 quantize 없음·`latencyHint: 'interactive'` 유지), (4) 페이지 첫 터치에서 AudioContext 워밍업(첫 탭의 resume 대기 제거)로 이뤘습니다.
+- **마스터 체인 (v1.3)**:
+  - **덱·루프 버스**: `마스터 게인 → DynamicsCompressor 리미터(threshold −2dB · knee 6 · ratio 12 · attack 3ms · release 100ms, 룩어헤드 6.0 ms) → 소프트클립 안전단(WaveShaper 2x oversample, |x|≤0.68 통과·최대 0.88, 2.9 ms) → 최종 합산(sum)`. 루프 보드도 같은 버스를 그대로 씁니다(마디 정렬이라 지연 무관).
+  - **단음 패드 직통 버스**: `패드별 캐시 Gain(트림) → padBus → sum` — 리미터·2x 안전단을 **거치지 않습니다**(v1.2 까지 패드 경로에 있던 6.0 + 2.9 = 8.91 ms 우회).
+  - **최종단(0.0 ms)**: `sum → zlim(AudioWorklet 제로 레이턴시 리미터: 룩어헤드 없음 · threshold −1dB · knee 4 · ratio 20 · attack 1ms · release 100ms) → finalClip(WaveShaper oversample:'none', 0.0 ms, |x|≤0.68 통과·최대 0.88) → AnalyserNode → destination / MediaRecorder / WAV PCM 탭`. finalClip 은 oversample:'none' 이라 룩어헤드가 0샘플이고, 입력 |x|≥1 까지 모두 0.88(−1.1 dBFS) 이하로 눕혀 **풀 스트레스에서도 0dB 클리핑 0샘플**을 보장합니다. AudioWorklet 모듈을 못 쓰는 환경에선 `sum→finalClip` 직결로 자동 폴백합니다.
+  - **스트레스 실측 (v1.3, 덱 2 + 루프 12 + 패드 연타 3.4초, 마스터 100%, 녹음 WAV)**: 피크 **−1.11 dBFS**(28835) · 클리핑 샘플 **0개** · RMS −8.6 dBFS · 크레스트 7.5 dB · 피크 근처(피크 −0.04 dB 이내) 샘플 비율 1.6% — v1.2(피크 −0.84 dBFS · 클리핑 0 · RMS −7.67 dB · 크레스트 6.83 dB)와 비슷한 음량·다이내믹을 유지하면서 0dB 클리핑은 0개입니다. 같은 조건에서 최종단을 WaveShaper 'none' 커브만으로 처리한 비교 실험(베이스라인)은 RMS −3.9 dB·크레스트 2.75 dB·피크 근처 샘플 38%로 납작하게 찌그러져, 실측으로 0 ms 리미터(zlim)를 채택했습니다.
+- **단음 패드 입력 지연 실측 (v1.3, Chromium AudioWorklet 프로브, 16개 × 3회 중앙값, ms — 이벤트 디스패치 → 최종 출력 −42 dBFS 첫 파형)**:
+  - 기본 패드 10개(킥·스네어·클랩·하이햇·오픈햇·크래시·베이스·신스찹·스냅·탬버린): v1.2 **8.91 ms(중앙값, 8.89–9.95)** → v1.3 **0.02 ms(0–0.27)**.
+  - 전체 16개 v1.2 → v1.3: `kick` 8.93→0.05 · `snare` 8.91→0.02 · `clap` 8.91→0.02 · `hat` 8.89→0 · `openhat` 8.89→0 · `crash` 8.93→0.05 · `basshit` 9.95→0.07 · `stab` 8.89→0 · `snap` 8.89→0 · `tamb` 9.16→0.27 · `gclap` 12.13→2.22 · `heyf` 25.42→8.53 · `airhorn` 32.18→7.28 · `scratch` 27.44→12.54 · `hey` 19.18→4.29 · `riser` 10.14→1.25.
+  - 같은 값을 `pointerdown`(마우스 합성)·`touchstart`(합성 TouchEvent)·Playwright `touchscreen.tap`(모바일 hasTouch 컨텍스트의 실제 터치 경로, 16개 × 3회 모두 1탭=1발음) 3가지 경로로 측정해 동일하게 나왔습니다(v1.2 는 touchstart 핸들러가 없어 pointerdown으로만 측정).
+  - `AudioContext.baseLatency` 10 ms · `outputLatency` 32 ms (헤드리스 Chromium 데스크톱 GPU/오디오 스택 기준). 실제 안드로이드 폰에서는 OS·블루투스/유선 출력 경로의 물리 지연이 보통 20–50 ms 더해지므로, 앱 내부 지연(0.0 ms)과 합쳐도 손가락→귀 체감 지연은 기기 오디오 출력 지연이 지배합니다.
+- **v1.2 실험 기록 (참고)**: v1.2 에서 패드만 리미터를 우회해 2x 안전단으로 직결해 보았지만, 풀 스트레스에서 리미터를 안 거친 패드 합이 2x 오버샘플 안전단을 과포화시켜 0dB 클리핑 샘플(71~83개)이 생겨 되돌렸습니다. v1.3 은 그 문제를 0 ms 'none' 커브 + 0 ms AudioWorklet 리미터로 해결했습니다.
 - **조그 휠 스크래치 엔진 (v1.1)**: 트랙 로드 직후 **역재생 버퍼**를 미리 만들어 두고, 스크래치 중 손가락 각도 변화(`atan2` delta, 중심 30% 데드존)로 속도를 구한 뒤 **1차 저역통과(관성)**로 부드럽게 따라가게 합니다. 정/역방향이 바뀔 때는 정방향 버퍼 소스와 역방향 버퍼 소스를 12ms 크로스페이드로 교체해 딸깍임이 없고, 놓으면 놓은 순간의 속도에서 원래 재생 속도로 지수(e⁻) 복귀합니다. 소리는 스크래치 전용 버스(28Hz HP → 2.8kHz presence +2.5dB → 6.5kHz air +1.5dB)를 거쳐 덱 EQ 체인으로 들어갑니다. 테두리 22% 바깥은 **피치 벤드**로, 벤드 값은 목표값으로 스프링 보간되고 놓으면 0으로 되돌아옵니다.
 - 레벨 미터는 `AnalyserNode.getFloatTimeDomainData()` 의 실제 RMS 실측값(난수 아님).
 - 믹스 녹음: `MediaRecorder`(WebM/Opus) + `ScriptProcessorNode`로 받은 원음 PCM을 16비트 WAV로 직접 인코딩. (둘 다 브라우저 안에서 로컬 처리)
 - 내장 음원 총 용량: 약 **5.0 MB / 32개 파일** (트랙 4곡 + 원샷 16개 + 루프 12개).
-- 전체 파일 검증: `file`/`ffprobe` + Chromium `decodeAudioData` 디코딩 성공 확인 완료(v1.2 교체 `pad-hey-f.mp3` 포함 원샷 16개 · 루프 12개 · 트랙 4곡).
+- 전체 파일 검증: `file`/`ffprobe` + Chromium `decodeAudioData` 디코딩 성공 확인 완료(v1.3은 음원 파일 변경 없음 — 원샷 16개 · 루프 12개 · 트랙 4곡 모두 v1.2와 바이트 동일).

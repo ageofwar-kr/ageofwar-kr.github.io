@@ -1,6 +1,7 @@
 /* ═══════════════════════════════════════════════════════════════════
-   DRAKA DJ v1.2 — 드카게임즈 (Draka Games)
+   DRAKA DJ v1.3 — 드카게임즈 (Draka Games)
    Matte titanium / charcoal club hardware · restrained A(cyan) / B(amber)
+   v1.3: 단음 패드 touchstart 직통(0ms 출력) 눌림 클래스 .pad.hit 추가
    ═══════════════════════════════════════════════════════════════════ */
 *, *::before, *::after { box-sizing: border-box; }
 :root{
@@ -389,6 +390,9 @@ canvas.jog.dragging{ cursor:grabbing; }
 .pad.armed .pad-state{ opacity:1; }
 @keyframes armBlink{ 0%,100%{ box-shadow:0 0 4px -2px rgba(var(--tone-rgb),.4); } 50%{ box-shadow:0 0 20px -2px rgba(var(--tone-rgb),.95); } }
 .pad:active{ transform:scale(.965); }
+/* v1.3: 오디오 start 직후 같은 턴에 토글되는 눌림 클래스(터치·마우스 공통, rAF 대기 없음) */
+.pad.hit{ border-color:rgba(var(--tone-rgb),.95); background:linear-gradient(160deg, rgba(var(--tone-rgb),.30), rgba(var(--tone-rgb),.10) 55%, #12161b); box-shadow:inset 0 0 0 1px rgba(var(--tone-rgb),.55), 0 0 20px -4px rgba(var(--tone-rgb),.9), 0 1px 0 #05070a; }
+.pad.hit .pad-led{ opacity:1; }
 .pad.beat-pulse.lit{ animation:loopPulse .5s ease-out; }
 @keyframes loopPulse{ 0%{ box-shadow:inset 0 0 0 1px rgba(var(--tone-rgb),.55), 0 0 34px -2px rgba(var(--tone-rgb),1), 0 2px 0 #05070a; } 100%{ box-shadow:inset 0 0 0 1px rgba(var(--tone-rgb),.55), 0 0 22px -5px rgba(var(--tone-rgb),.95), 0 2px 0 #05070a; } }
 
