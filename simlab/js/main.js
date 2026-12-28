@@ -1,6 +1,7 @@
-// 드카 시뮬연구소 v1.0 — 부트스트랩 & 테스트 API
+// 드카 시뮬연구소 v1.1 — 부트스트랩 & 테스트 API
 import { Sim } from './sim-core.js';
 import { Renderer } from './render.js';
+import { Renderer3D } from './render3d.js';
 import { LLM, dayKeyKST, nextResetKST } from './llm.js';
 import { App } from './ui.js';
 import { MAPS, DAY_LEN, TICK, GEMINI_CHAIN, APP_VER } from './data.js';
@@ -21,13 +22,14 @@ const hooks = {
 
 const sim = new Sim(hooks);
 const renderer = new Renderer(document.getElementById('cv'));
+const r3d = new Renderer3D(document.getElementById('cv3d'));
 const llm = new LLM();
-const app = new App({ sim, llm, renderer });
+const app = new App({ sim, llm, renderer, r3d });
 app.start();
 
 const api = {
   version: APP_VER,
-  app, sim, llm, renderer,
+  app, sim, llm, renderer, r3d,
   dayKeyKST, nextResetKST, GEMINI_CHAIN, DAY_LEN,
   state() {
     const st = sim.world.stats();
@@ -80,7 +82,26 @@ const api = {
   stopRec() { app.stopRecording(); },
   runConnTest() { return app.runConnTest(); },
   setView(v) { app.setView(v); },
-  render() { renderer.render(sim, { selectedId: app.state.selectedId, recording: app.state.recording, recSec: app.state.recSec }); },
+  render() {
+    const ui = { selectedId: app.state.selectedId, recording: app.state.recording, recSec: app.state.recSec };
+    if (app.renderMode === '3d' && r3d.ok) r3d.render(sim, ui); else renderer.render(sim, ui);
+  },
+  // ---- v1.1 3D API ----
+  setRenderMode(m) { app.setRenderMode(m); return app.renderMode; },
+  renderMode() { return app.renderMode; },
+  cam() { return r3d.camState(); },
+  setCam(name) { app.setCameraPreset(name); },
+  camReset() { app.resetCamera(); },
+  toggleLabels(force) { const on = r3d.toggleLabels(force); const b = document.getElementById('btnLabels'); if (b) b.classList.toggle('on', on); return on; },
+  setFollow(v) { r3d.setFollow(v); const b = document.getElementById('btnFollow'); if (b) b.classList.toggle('on', !!v); return r3d.follow; },
+  orbit(theta, phi, dist) { if (theta != null) r3d.sph.theta = theta; if (phi != null) r3d.sph.phi = Math.max(0.16, Math.min(1.46, phi)); if (dist != null) r3d.sph.dist = Math.max(r3d.limits.minDist, Math.min(r3d.limits.maxDist, dist)); r3d._goal = null; },
+  pickAt(sx, sy) { return r3d.ok ? r3d.pick(sx, sy) : null; },
+  raycastAt(sx, sy) { return r3d.ok ? r3d.raycastPick(sx, sy) : null; },
+  screenOf(id) {
+    const p = r3d.pos.get(id); if (!p || !r3d.ok) return null;
+    const v = r3d._v.set(p[0], p[1] + 0.5, p[2]).project(r3d.cam);
+    return { x: (v.x * 0.5 + 0.5) * r3d.cw, y: (-v.y * 0.5 + 0.5) * r3d.ch, front: v.z < 1 };
+  },
   report() { return sim.ended ? sim.buildReport() : null; },
 };
 window.__simlab = api;

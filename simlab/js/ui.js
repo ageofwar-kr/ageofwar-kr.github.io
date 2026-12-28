@@ -14,9 +14,10 @@ const clampN = (v, a, b) => Math.max(a, Math.min(b, Math.round(+v || 0)));
 const ACT_LABEL = { toggleBridge: '다리 봉쇄', bridge: '다리 봉쇄', siren: '사이렌 유인', smoke: '연기 신호', raft: '뗏목 시도', radio: '라디오 송신', tunnel: '남쪽 터널 탈출', knock: '정찰대 노크 응답', accuse: '용의자 지목', curfew: '야간 통금', arm: '시민 무장' };
 
 export class App {
-  constructor({ sim, llm, renderer }) {
-    this.sim = sim; this.llm = llm; this.renderer = renderer;
-    this.cv = $('#cv');
+  constructor({ sim, llm, renderer, r3d = null }) {
+    this.sim = sim; this.llm = llm; this.renderer = renderer; this.r3d = r3d || null;
+    this.cv = $('#cv'); this.cv3d = $('#cv3d');
+    this.renderMode = '3d';
     this.state = {
       mapId: 'city', seed: 0, paused: false, speed: 1, view: 'sim',
       mode: 'hybrid', moral: true, daysByMap: { city: 100, island: 365, subway: 100 },
@@ -31,6 +32,7 @@ export class App {
     this.panelOpen = false;
     this._lastHud = 0; this._lastDyn = 0;
     this._bind();
+    if (this.r3d && this.r3d.ok) this.r3d.onPick = id => this.openPerson(id);
   }
 
   // ================= 시작 =================
@@ -41,6 +43,8 @@ export class App {
     const seed = q.get('seed') ? (+q.get('seed') >>> 0) : Math.floor(Math.random() * 900000) + 100000;
     this.state.mode = q.get('mode') || 'hybrid';
     this.state.moral = q.get('moral') !== '0';
+    this.renderMode = (q.get('rm') === '2d' || !this.r3d || !this.r3d.ok) ? '2d' : '3d';
+    this.applyRenderMode();
     this.resetSim({ mapId, seed, paused: q.get('run') !== '1' ? false : false });
     this.last = performance.now(); this._lastHud = 0;
     const loop = (now) => { this.frame(now); requestAnimationFrame(loop); };
@@ -112,8 +116,15 @@ export class App {
     }
     if (this.state.recording) { this.state.recSec = Math.floor((Date.now() - this.recStart) / 1000); }
     if (this.state.view === 'sim' && $('#view-sim').classList.contains('on')) {
-      if (!this.renderer.cw || this.renderer.cv.width !== Math.round(this.renderer.cw * this.renderer.dpr)) this.resizeCanvas();
-      this.renderer.render(s, { selectedId: this.state.selectedId, recording: this.state.recording, recSec: this.state.recSec });
+      const ui = { selectedId: this.state.selectedId, recording: this.state.recording, recSec: this.state.recSec };
+      if (this.renderMode === '3d' && this.r3d && this.r3d.ok) {
+        if (this.r3d.cw < 60) this.resizeCanvas();
+        this.r3d.render(s, ui);
+      } else {
+        if (!this.renderer.cw || this.renderer.cv.width !== Math.round(this.renderer.cw * this.renderer.dpr)) this.resizeCanvas();
+        this.renderer.render(s, ui);
+      }
+      if (this.state.recording) this.updateRecBadge();
     }
     if (now - this._lastHud > 150) { this._lastHud = now; this.updateHUD(); }
     if (now - this._lastDyn > 700) { this._lastDyn = now; this.refreshDynamic(); }
@@ -122,7 +133,56 @@ export class App {
   resizeCanvas() {
     this.renderer.resize();
     this.renderer.fit(this.sim.mapId === 'city' ? 1600 : this.sim.mapId === 'island' ? 1400 : 1400, this.sim.mapId === 'city' ? 1000 : this.sim.mapId === 'island' ? 900 : 880);
+    if (this.r3d && this.r3d.ok) this.r3d.resize();
   }
+
+  // ================= 렌더 모드 (3D/2D) · 카메라 (v1.1) =================
+  applyRenderMode() {
+    const is3d = this.renderMode === '3d' && !!(this.r3d && this.r3d.ok);
+    document.body.dataset.renderMode = is3d ? '3d' : '2d';
+    $$('#renderSeg button').forEach(b => b.classList.toggle('on', b.dataset.rm === (is3d ? '3d' : '2d')));
+    this.cv.classList.toggle('hidden', is3d);
+    if (this.cv3d) this.cv3d.classList.toggle('hidden', !is3d);
+    $$('#viewBar .cam-only').forEach(el => el.classList.toggle('dimmed', !is3d));
+    this.resizeCanvas();
+  }
+  setRenderMode(m) {
+    const want = m === '2d' ? '2d' : '3d';
+    if (want === '3d' && !(this.r3d && this.r3d.ok)) { this.toastLocal('⚠️ 이 기기에서는 WebGL 3D를 사용할 수 없어 2D로 표시한다'); return; }
+    if (this.renderMode === want) return;
+    this.renderMode = want; this.applyRenderMode();
+    this.toastLocal(want === '3d' ? '🧊 3D 뷰 — 드래그 회전 · 휠/핀치 줌 · 인물 클릭 선택' : '🗺️ 2D 단면도 뷰');
+  }
+  setCameraPreset(name) {
+    if (!(this.r3d && this.r3d.ok)) return;
+    this.r3d.setPresetView(name);
+    $$('#camSeg button').forEach(b => b.classList.toggle('on', b.dataset.cam === name));
+  }
+  resetCamera() {
+    if (!(this.r3d && this.r3d.ok)) return;
+    this.r3d.resetCamera();
+    $$('#camSeg button').forEach(b => b.classList.toggle('on', b.dataset.cam === 'aerial'));
+    const bf = $('#btnFollow'); if (bf) bf.classList.remove('on');
+  }
+  toggleFollow() {
+    if (!(this.r3d && this.r3d.ok)) return;
+    const on = !this.r3d.follow; this.r3d.setFollow(on);
+    const b = $('#btnFollow'); if (b) b.classList.toggle('on', on);
+    if (on && this.state.selectedId == null) this.toastLocal('🎯 3D 인물을 클릭하면 카메라가 그 인물을 따라간다');
+  }
+  toggleLabels() {
+    if (!(this.r3d && this.r3d.ok)) return;
+    const on = this.r3d.toggleLabels();
+    const b = $('#btnLabels'); if (b) b.classList.toggle('on', on);
+  }
+  activeCanvas() { return (this.renderMode === '3d' && this.r3d && this.r3d.ok) ? this.r3d.cv : this.cv; }
+  updateRecBadge() {
+    const b = $('#recBadge'); if (!b) return;
+    if (!this.state.recording) { b.classList.add('hidden'); return; }
+    const mm = String(Math.floor(this.state.recSec / 60)).padStart(2, '0'), ss = String(this.state.recSec % 60).padStart(2, '0');
+    b.textContent = `● REC ${mm}:${ss}`; b.classList.remove('hidden');
+  }
+  isMobileToast() { return !!(window.matchMedia && window.matchMedia('(max-width: 560px)').matches); }
 
   refreshDynamic() {
     if (this.panelOpen && this.state.selectedId != null) this.renderPersonDyn();
@@ -307,16 +367,16 @@ export class App {
     const key = t.cooldownKey || t.kind || 'x'; const now = Date.now();
     if (this.toastCooldown[key] && now - this.toastCooldown[key] < 4500) return;
     this.toastCooldown[key] = now;
-    const box = $('#toasts'); const el = document.createElement('div');
+    const box = $('#toasts'); if (this.isMobileToast()) box.innerHTML = ''; const el = document.createElement('div');
     el.className = 'toast ' + (t.kind || 'info'); el.dataset.pid = t.personId ?? '';
     el.innerHTML = `<div class="tt">${t.title ? `<b>${esc(t.title)}</b>` : ''}${esc(t.text)}</div><button class="tx" title="닫기">✕</button>`;
     el.addEventListener('click', ev => { if (ev.target.closest('.tx')) { el.remove(); return; } this.focusToast(t); });
     box.prepend(el);
-    while (box.children.length > 3) box.lastChild.remove();
-    setTimeout(() => el.remove(), 7000);
+    while (box.children.length > (this.isMobileToast() ? 1 : 3)) box.lastChild.remove();
+    setTimeout(() => el.remove(), this.isMobileToast() ? 5500 : 7000);
     this.lastToast = t;
   }
-  toastLocal(text, kind = 'sys') { const el = `<div class="toast ${kind}"><div class="tt">${esc(text)}</div><button class="tx">✕</button></div>`; const box = $('#toasts'); box.insertAdjacentHTML('afterbegin', el); const node = box.firstElementChild; node.addEventListener('click', ev => { if (ev.target.closest('.tx')) node.remove(); else node.remove(); }); while (box.children.length > 3) box.lastChild.remove(); setTimeout(() => node.remove(), 4000); }
+  toastLocal(text, kind = 'sys') { const box = $('#toasts'); if (this.isMobileToast()) box.innerHTML = ''; const el = `<div class="toast ${kind}"><div class="tt">${esc(text)}</div><button class="tx">✕</button></div>`; box.insertAdjacentHTML('afterbegin', el); const node = box.firstElementChild; node.addEventListener('click', ev => { if (ev.target.closest('.tx')) node.remove(); else node.remove(); }); while (box.children.length > (this.isMobileToast() ? 1 : 3)) box.lastChild.remove(); setTimeout(() => node.remove(), this.isMobileToast() ? 4500 : 4000); }
   focusToast(t) {
     const pid = t.personId ?? (t.focus && t.focus.personId);
     if (pid != null && this.sim.findPerson(pid)) { this.setView('sim'); this.openPerson(pid); this.flashPerson = { id: pid, until: Date.now() + 1500 }; }
@@ -744,9 +804,10 @@ export class App {
   // ================= 녹화 =================
   toggleRecording() { if (this.state.recording) this.stopRecording(); else this.startRecording(); }
   startRecording() {
-    if (typeof MediaRecorder === 'undefined' || !this.cv.captureStream) { this.toastLocal('⚠️ 이 브라우저는 캔버스 녹화(MediaRecorder)를 지원하지 않는다'); return false; }
+    const cv = this.activeCanvas();
+    if (typeof MediaRecorder === 'undefined' || !cv.captureStream) { this.toastLocal('⚠️ 이 브라우저는 캔버스 녹화(MediaRecorder)를 지원하지 않는다'); return false; }
     try {
-      const stream = this.cv.captureStream(30);
+      const stream = cv.captureStream(30);
       const prefs = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4'];
       const mime = prefs.find(m => MediaRecorder.isTypeSupported(m)) || '';
       const rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 2500000 } : undefined);
@@ -774,6 +835,7 @@ export class App {
     this.state.recording = false;
     try { if (this.mediaRec && this.mediaRec.state !== 'inactive') this.mediaRec.stop(); } catch { /* noop */ }
     this.updateRecBtn();
+    const rb = $('#recBadge'); if (rb) rb.classList.add('hidden');
   }
 
   // ================= 저장/재관전 (localStorage + JSON) =================
@@ -875,6 +937,11 @@ export class App {
     $('#interventions').addEventListener('click', e => { const b = e.target.closest('button[data-act]'); if (b) this.doIntervention(b.dataset.act); });
     $('#knockBox').addEventListener('click', e => { const b = e.target.closest('button[data-k]'); if (b) this.doIntervention('knock', b.dataset.k); });
     $('#btnRec').addEventListener('click', () => this.toggleRecording());
+    const rseg = $('#renderSeg'); if (rseg) rseg.addEventListener('click', e => { const b = e.target.closest('button[data-rm]'); if (b && b.dataset.rm !== this.renderMode) this.setRenderMode(b.dataset.rm); });
+    const cseg = $('#camSeg'); if (cseg) cseg.addEventListener('click', e => { const b = e.target.closest('button[data-cam]'); if (b) this.setCameraPreset(b.dataset.cam); });
+    const bcr = $('#btnCamReset'); if (bcr) bcr.addEventListener('click', () => this.resetCamera());
+    const blb = $('#btnLabels'); if (blb) blb.addEventListener('click', () => this.toggleLabels());
+    const bfl = $('#btnFollow'); if (bfl) bfl.addEventListener('click', () => this.toggleFollow());
     $('#btnSaveRec').addEventListener('click', () => this.saveExperiment(false));
     $('#btnStopReplay').addEventListener('click', () => this.stopReplay());
     $('#btnExportCur').addEventListener('click', () => this.exportCurrent());
@@ -924,6 +991,7 @@ export class App {
       if (e.target.matches('input, select, textarea')) return;
       if (e.code === 'Space') { e.preventDefault(); this.togglePause(); }
       else if (e.key === 'Escape') this.closeModals();
+      else if ((e.key === 'r' || e.key === 'R') && this.renderMode === '3d' && !e.ctrlKey && !e.metaKey && !e.altKey) this.resetCamera();
     });
     window.addEventListener('resize', () => this.resizeCanvas());
   }

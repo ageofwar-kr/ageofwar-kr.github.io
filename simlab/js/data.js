@@ -1,6 +1,6 @@
-// 드카 시뮬연구소 v1.0 — 공통 데이터 정의
+// 드카 시뮬연구소 v1.1 — 공통 데이터 정의
 export const APP_TITLE = '드카 시뮬연구소';
-export const APP_VER = 'v1.0';
+export const APP_VER = 'v1.1';
 export const DAY_LEN = 8;          // 1일 = 시뮬레이션 8초(1x 기준)
 export const TICK = 0.25;          // 고정 틱(시뮬레이션 초) — 재현성 보장
 export const MAX_TICKS_PER_FRAME = 14;

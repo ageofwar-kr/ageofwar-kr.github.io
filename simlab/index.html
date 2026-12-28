@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#0f1216">
-<meta name="description" content="드카 시뮬연구소 v1.0 — AI 군대 vs 학습 좀비, 무인도 365일, 여의나루역 핵폭탄 생존까지. 욕구·성격·태그를 직접 편집하고 미션과 상황을 투하하는 AI 인간·사회 가상실험 샌드박스.">
-<title>🧪 드카 시뮬연구소 v1.0 — AI 인간·사회 가상실험 샌드박스 | 드카게임즈</title>
+<meta name="description" content="드카 시뮬연구소 v1.1 — 3D 디오라마로 펼쳐지는 AI 군대 vs 학습 좀비, 무인도 365일, 여의나루역 핵폭탄 생존. 욕구·성격·태그를 직접 편집하고 미션과 상황을 투하하는 AI 인간·사회 가상실험 샌드박스.">
+<title>🧪 드카 시뮬연구소 v1.1 — AI 인간·사회 가상실험 3D 샌드박스 | 드카게임즈</title>
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body data-map="city">
@@ -13,7 +13,7 @@
   <header id="top">
     <div class="brand">
       <span class="logo">🧪</span>
-      <span class="bt"><b>드카 시뮬연구소</b><i class="ver">v1.0</i></span>
+      <span class="bt"><b>드카 시뮬연구소</b><i class="ver">v1.1</i></span>
     </div>
     <nav id="mapTabs" class="seg" aria-label="맵 선택">
       <button data-map="city" class="on">🏙<span class="ml"> 도시</span></button>
@@ -43,6 +43,21 @@
   <main id="stage">
     <section id="view-sim" class="view on">
       <canvas id="cv"></canvas>
+      <canvas id="cv3d" class="hidden"></canvas>
+      <div id="viewBar" class="viewbar" aria-label="3D 뷰 조작">
+        <div class="seg" id="renderSeg" aria-label="렌더 모드">
+          <button data-rm="3d" class="on" title="Three.js 3D 뷰">🧊 3D</button>
+          <button data-rm="2d" title="기존 2D 단면도">🗺️ 2D</button>
+        </div>
+        <div class="seg cam-only" id="camSeg" aria-label="카메라 프리셋">
+          <button data-cam="aerial" class="on" title="조감 프리셋 뷰">🛰 조감</button>
+          <button data-cam="cinematic" title="시네마틱 프리셋 뷰">🎬 시네마</button>
+        </div>
+        <button id="btnCamReset" class="vbtn cam-only" title="카메라 리셋">🎥 리셋</button>
+        <button id="btnLabels" class="vbtn cam-only on" title="구역 라벨 표시/숨김">🏷 라벨</button>
+        <button id="btnFollow" class="vbtn cam-only" title="선택한 인물을 카메라가 추적">🎯 추적</button>
+      </div>
+      <div id="recBadge" class="rec-badge hidden">● REC 00:00</div>
       <div id="miniFeed" aria-label="최근 사건"></div>
       <aside id="personPanel" class="hidden"></aside>
     </section>
