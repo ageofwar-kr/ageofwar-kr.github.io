@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0f1216">
+<meta name="description" content="드카 시뮬연구소 v1.0 — AI 군대 vs 학습 좀비, 무인도 365일, 여의나루역 핵폭탄 생존까지. 욕구·성격·태그를 직접 편집하고 미션과 상황을 투하하는 AI 인간·사회 가상실험 샌드박스.">
+<title>🧪 드카 시뮬연구소 v1.0 — AI 인간·사회 가상실험 샌드박스 | 드카게임즈</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body data-map="city">
+<div id="app">
+  <header id="top">
+    <div class="brand">
+      <span class="logo">🧪</span>
+      <span class="bt"><b>드카 시뮬연구소</b><i class="ver">v1.0</i></span>
+    </div>
+    <nav id="mapTabs" class="seg" aria-label="맵 선택">
+      <button data-map="city" class="on">🏙<span class="ml"> 도시</span></button>
+      <button data-map="island">🏝<span class="ml"> 무인도</span></button>
+      <button data-map="subway">🚇<span class="ml"> 지하철역</span></button>
+    </nav>
+    <div id="chips" class="chips"></div>
+    <button id="btnMoral" class="moral-chip on" title="전체 도덕 제약 ON/OFF">⚖️ 도덕 ON</button>
+    <div class="hdr-btns">
+      <button id="btnSaved" class="hbtn" title="저장된 실험 (재관전·JSON)">🗂️<span class="hb-t"> 저장</span></button>
+      <button id="btnSettings" class="hbtn" title="설정">⚙️<span class="hb-t"> 설정</span></button>
+      <button id="btnSeed" class="hbtn" title="새 시드로 다시 시작">↻<span class="hb-t"> 새 시드</span></button>
+    </div>
+  </header>
+
+  <div id="subbar">
+    <div id="viewTabs" class="seg views">
+      <button data-view="sim" class="on">시뮬</button>
+      <button data-view="journal">일지</button>
+      <button data-view="people">인물</button>
+      <button data-view="stats">통계</button>
+    </div>
+    <div id="llmBadge" class="badge" title="LLM 상태">규칙 기반</div>
+    <div id="replayBanner" class="replay-banner hidden"><span id="replayText">▶ 재관전 중…</span><button id="btnStopReplay">중지</button></div>
+  </div>
+
+  <main id="stage">
+    <section id="view-sim" class="view on">
+      <canvas id="cv"></canvas>
+      <div id="miniFeed" aria-label="최근 사건"></div>
+      <aside id="personPanel" class="hidden"></aside>
+    </section>
+    <section id="view-journal" class="view">
+      <div class="vhead"><b>📜 사건 일지</b><span id="journalCount" class="dim"></span></div>
+      <div id="journalList" class="scroll"></div>
+    </section>
+    <section id="view-people" class="view">
+      <div class="vhead">
+        <b>👥 인물</b>
+        <input id="peopleSearch" class="inp small" type="search" placeholder="이름·별명·직업 검색">
+        <button id="peopleAliveOnly" class="chipbtn on">생존만</button>
+        <span id="peopleCount" class="dim"></span>
+      </div>
+      <div id="peopleList" class="scroll"></div>
+    </section>
+    <section id="view-stats" class="view">
+      <div class="vhead"><b>📈 통계</b><span id="statsSub" class="dim"></span></div>
+      <div id="statsWrap" class="scroll"></div>
+    </section>
+  </main>
+
+  <footer id="controls">
+    <button id="btnPlay" class="ctl play" title="재생/일시정지 (Space)">▶</button>
+    <div id="speedSeg" class="seg speeds" aria-label="배속">
+      <button data-speed="1" class="on">1x</button>
+      <button data-speed="5">5x</button>
+      <button data-speed="20">20x</button>
+      <button data-speed="100">100x</button>
+    </div>
+    <div id="interventions"></div>
+    <div id="knockBox" class="knock-box hidden"></div>
+    <div class="spacer"></div>
+    <button id="btnRec" class="ctl rec" title="캔버스 녹화 (WebM/MP4) — 정지 시 파일 다운로드">⏺<span class="rec-l"> 녹화</span></button>
+    <button id="btnSaveRec" class="ctl" title="현재 실험 기록(리플레이 JSON) 저장">💾<span class="rec-l"> 기록 저장</span></button>
+  </footer>
+
+  <div id="toasts" aria-live="polite"></div>
+
+  <!-- ⚙️ 설정 모달 (4탭) -->
+  <div id="settingsModal" class="modal hidden" role="dialog" aria-label="설정">
+    <div class="sheet">
+      <div class="mhead">
+        <b class="mtitle">⚙️ 설정</b>
+        <div class="seg mtabs" id="stabBtns">
+          <button data-stab="exp" class="on">실험·맵</button>
+          <button data-stab="people">인물 편집</button>
+          <button data-stab="mission">미션·상황</button>
+          <button data-stab="ai">도덕·AI</button>
+        </div>
+        <button class="mclose" data-close="settingsModal" title="닫기">✕</button>
+      </div>
+      <div class="mbody" id="settingsBody"></div>
+    </div>
+  </div>
+
+  <!-- 🗂️ 저장된 실험 모달 -->
+  <div id="savedModal" class="modal hidden" role="dialog" aria-label="저장된 실험">
+    <div class="sheet">
+      <div class="mhead">
+        <b class="mtitle">🗂️ 저장된 실험</b>
+        <div class="mhead-btns">
+          <button id="btnExportCur" class="sbtn">⬇ 현재 기록 JSON</button>
+          <button id="btnImport" class="sbtn">⬆ JSON 불러오기</button>
+        </div>
+        <button class="mclose" data-close="savedModal" title="닫기">✕</button>
+      </div>
+      <div class="mbody" id="savedBody"></div>
+    </div>
+  </div>
+
+  <!-- 🏁 종료 리포트 모달 -->
+  <div id="reportModal" class="modal hidden" role="dialog" aria-label="종료 리포트">
+    <div class="sheet">
+      <div class="mhead">
+        <b class="mtitle">🏁 종료 리포트</b>
+        <button class="mclose" data-close="reportModal" title="닫기">✕</button>
+      </div>
+      <div class="mbody" id="reportBody"></div>
+    </div>
+  </div>
+
+  <input type="file" id="importFile" accept="application/json,.json" class="hidden">
+</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
