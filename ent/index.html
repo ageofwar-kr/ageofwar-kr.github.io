@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0c0e13">
+<meta name="description" content="드카엔터테인먼트 v1.0 — 깐깐하고 블랙유머 넘치는 연예기획사 대표가 되어 AI 걸그룹·보이그룹·배우·개그맨을 지시하고 길러내는 오피스 시뮬레이션. Gemini 자동 폴백 체인과 내장 규칙 엔진으로 API 키 없이도 플레이 가능.">
+<title>👑 드카엔터테인먼트 v1.0 — 연예기획사 대표 오피스 시뮬레이션 | 드카게임즈</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+  <header id="top">
+    <div class="brand">
+      <span class="mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="20" height="20"><path d="M3 17 L2 7 L7.5 11 L12 4 L16.5 11 L22 7 L21 17 Z" fill="#e8c27a" stroke="#8a6a1f" stroke-width="1.2" stroke-linejoin="round"/><rect x="3" y="18.2" width="18" height="2.4" rx="1" fill="#e8c27a"/></svg>
+      </span>
+      <div class="bt"><b id="companyName">드카엔터테인먼트</b><i class="ver">v1.0</i></div>
+    </div>
+    <div id="hud" aria-label="회사 현황">
+      <div class="hud-item"><span class="hl">잔고</span><b id="hudBalance">₩0</b></div>
+      <div class="hud-item"><span class="hl">월 매출</span><b id="hudRevenue">₩0</b></div>
+      <div class="hud-item"><span class="hl">여론</span><b id="hudRep">0</b><span class="mini-bar" aria-hidden="true"><i id="hudRepBar"></i></span></div>
+      <div class="hud-item"><span class="hl">시간</span><b id="hudDate">1개월 1일차</b></div>
+      <div id="hudCrisis" class="hud-crisis hidden" title="여론 위기: 갑질 논란 확산">🔥 위기</div>
+    </div>
+    <div class="top-actions">
+      <button id="engineBadge" class="badge engine-rule" type="button" title="현재 AI 엔진">🎭 규칙 엔진</button>
+      <button id="btnSettings" class="iconbtn" type="button" title="설정" aria-label="설정">⚙️</button>
+      <button id="btnRecruit" class="btn-gold" type="button" title="아티스트 영입"><span class="plus">➕</span><span class="rl">영입</span></button>
+    </div>
+  </header>
+
+  <main id="main">
+    <aside id="roster" aria-label="소속 아티스트">
+      <div class="phead"><b>소속 아티스트</b><span id="rosterCount" class="dim"></span></div>
+      <div id="filterTabs" role="tablist" aria-label="분류 필터">
+        <button type="button" data-f="all" class="on" role="tab">전체</button>
+        <button type="button" data-f="girl" role="tab">걸그룹</button>
+        <button type="button" data-f="boy" role="tab">보이그룹</button>
+        <button type="button" data-f="actor" role="tab">배우</button>
+        <button type="button" data-f="comic" role="tab">개그맨</button>
+      </div>
+      <div id="artistList"></div>
+    </aside>
+
+    <section id="stage" aria-label="대표실">
+      <div id="stageEmpty" class="hidden">
+        <div class="empty-stage">
+          <b>소속 아티스트가 없습니다</b>
+          <p>➕ 영입으로 새로운 아티스트를 데려오세요.</p>
+          <button type="button" class="btn-gold" id="btnEmptyRecruit">＋ 아티스트 영입</button>
+        </div>
+      </div>
+      <div id="stageInner">
+        <div id="artistHead">
+          <div id="portrait" class="av av-big"></div>
+          <div class="ah-info">
+            <div class="ah-top"><h1 id="artistName">-</h1><span id="artistCat" class="chip"></span></div>
+            <div id="artistConcept" class="ah-concept"></div>
+            <div id="artistPersona" class="ah-persona"></div>
+            <div id="artistChips" class="chips"></div>
+          </div>
+        </div>
+
+        <div id="statBars" aria-label="아티스트 능력치"></div>
+
+        <div id="chatWrap">
+          <div id="chatLog" aria-live="polite"></div>
+        </div>
+
+        <div id="composer">
+          <div id="missions" aria-label="빠른 미션">
+            <button type="button" data-m="acrostic"><span class="mi">🎲</span>즉흥 3행시</button>
+            <button type="button" data-m="praise5"><span class="mi">💐</span>대표님 칭찬 5줄</button>
+            <button type="button" data-m="concept"><span class="mi">🌀</span>억지 콘셉트 강요</button>
+            <button type="button" data-m="statement"><span class="mi">📄</span>해명문 작성</button>
+            <button type="button" data-m="selfpr"><span class="mi">📣</span>10초 자기PR</button>
+          </div>
+          <form id="chatForm" autocomplete="off">
+            <input id="chatInput" type="text" maxlength="200" placeholder="대표님, 지시나 잔소리를 입력하세요…" aria-label="대표님 지시 입력">
+            <button type="submit" id="btnSend" class="btn-gold">지시</button>
+          </form>
+        </div>
+
+        <div id="powers" aria-label="대표 권한"></div>
+      </div>
+    </section>
+
+    <aside id="newsPanel" aria-label="연예뉴스 및 속보">
+      <div class="phead"><b>연예뉴스 &amp; 속보</b><span class="live"><i></i>LIVE</span></div>
+      <div id="newsList"></div>
+    </aside>
+  </main>
+</div>
+
+<!-- ⚙️ 설정 모달 -->
+<div id="settingsModal" class="modal hidden" role="dialog" aria-modal="true" aria-label="설정">
+  <div class="sheet">
+    <div class="mhead">
+      <b class="mtitle">⚙️ 설정</b>
+      <button class="mclose" type="button" data-close="settingsModal" aria-label="닫기">✕</button>
+    </div>
+    <div class="mbody">
+      <section class="set-sec">
+        <h4>대표 정보</h4>
+        <div class="field2">
+          <label class="field"><span>대표님 성함</span><input id="setCeo" type="text" maxlength="16" placeholder="대표님 성함 입력" autocomplete="off"></label>
+          <label class="field"><span>회사명</span><input id="setCompany" type="text" maxlength="20" placeholder="드카엔터테인먼트" autocomplete="off"></label>
+        </div>
+        <p class="note">비워두면 모든 대사에서 '대표님'으로 불립니다. 회사명을 바꾸면 상단 로고 이름이 바로 바뀝니다.</p>
+      </section>
+
+      <section class="set-sec">
+        <h4>AI 엔진 <span id="engineNow" class="badge engine-rule">🎭 규칙 엔진</span></h4>
+        <div class="keyrow">
+          <input id="setKey" type="password" placeholder="Gemini API 키 (AIza…)" autocomplete="off" spellcheck="false" aria-label="Gemini API 키">
+          <button id="btnKeySave" class="btn-gold sm" type="button">키 저장</button>
+        </div>
+        <div class="keyrow">
+          <button id="btnKeyTest" class="sbtn" type="button">🔌 연결 테스트</button>
+          <button id="btnKeyDelete" class="sbtn danger" type="button">키 삭제</button>
+          <span id="keyState" class="dim"></span>
+        </div>
+        <p class="note">🔒 API 키는 이 브라우저의 <b>localStorage</b>에만 저장되며 서버·프록시로 전송되지 않습니다. 입력한 키로 Google Gemini API에만 직접 요청합니다.</p>
+        <div class="chain" id="engineStatus"></div>
+        <p class="note">빠른 순서로 시도하다 한도 초과(429)·서버 오류·시간 초과·미지원 모델이면 다음 모델로 자동 폴백하고, 모두 실패하면 내장 규칙 엔진이 대신 반응합니다.</p>
+      </section>
+
+      <section class="set-sec">
+        <h4>안내 · 데이터</h4>
+        <p class="note">B급 예능·시트콤풍 권력 풍자 톤으로만 동작합니다. 성적 표현·폭력·자해·모욕적 굴욕은 생성하지 않으며, 등장 인물·기획사·사건은 모두 가상입니다.</p>
+        <div class="keyrow">
+          <button id="btnReset" class="sbtn danger" type="button">↺ 게임 데이터 초기화</button>
+          <span class="dim" id="saveInfo">저장: 자동 (localStorage)</span>
+        </div>
+      </section>
+      <p class="verline">드카엔터테인먼트 <b>v1.0</b> · 드카게임즈</p>
+    </div>
+  </div>
+</div>
+
+<!-- ➕ 영입 모달 -->
+<div id="recruitModal" class="modal hidden" role="dialog" aria-modal="true" aria-label="아티스트 영입">
+  <div class="sheet">
+    <div class="mhead">
+      <b class="mtitle">➕ 아티스트 영입</b>
+      <div class="seg rtab" role="tablist">
+        <button type="button" data-rtab="preset" class="on" role="tab">영입 후보</button>
+        <button type="button" data-rtab="custom" role="tab">커스텀 영입</button>
+      </div>
+      <button class="mclose" type="button" data-close="recruitModal" aria-label="닫기">✕</button>
+    </div>
+    <div class="mbody">
+      <div id="recruitPreset" class="rtab-panel">
+        <p class="note">준비된 후보는 모두 가상의 신인입니다. 영입하면 곧바로 소속 아티스트가 됩니다.</p>
+        <div id="candList" class="cand-list"></div>
+      </div>
+      <div id="recruitCustom" class="rtab-panel hidden">
+        <div class="cust-grid">
+          <div class="cust-form">
+            <label class="field"><span>이름</span><input id="cName" type="text" maxlength="10" placeholder="새 아티스트 이름" autocomplete="off"></label>
+            <div class="field"><span>분야</span>
+              <div class="seg" id="cCatSeg">
+                <button type="button" data-ccat="girl" class="on">걸그룹</button>
+                <button type="button" data-ccat="boy">보이그룹</button>
+                <button type="button" data-ccat="actor">배우</button>
+                <button type="button" data-ccat="comic">개그맨</button>
+              </div>
+            </div>
+            <label class="field"><span>무대 콘셉트</span><input id="cConcept" type="text" maxlength="20" placeholder="예: 사이버 기사" autocomplete="off"></label>
+            <div class="ideas" id="cIdeas"></div>
+            <label class="field"><span>성격 프리셋</span><select id="cPersona"></select></label>
+            <p id="cPersonaDesc" class="note"></p>
+            <div class="sliders" id="cSliders"></div>
+          </div>
+          <div class="cust-preview">
+            <div class="cp-card">
+              <span class="av av-preview" id="cPreviewAv"></span>
+              <b id="cPreviewName">새 아티스트</b>
+              <span id="cPreviewSub" class="dim">걸그룹 · 콘셉트 미정</span>
+              <div id="cPreviewStats" class="cp-stats"></div>
+            </div>
+            <button id="btnCustomHire" type="button" class="btn-gold wide">영입 확정</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 공용 확인/선택 다이얼로그 -->
+<div id="dialog" class="modal hidden" role="dialog" aria-modal="true" aria-label="확인">
+  <div class="dbox">
+    <b id="dlgTitle" class="dtitle"></b>
+    <div id="dlgText" class="dtext"></div>
+    <div id="dlgOpts" class="dopts"></div>
+    <button id="dlgCancel" type="button" class="sbtn wide">취소</button>
+  </div>
+</div>
+
+<div id="toast" class="toast hidden" role="status"></div>
+
+<script src="js/data.js"></script>
+<script src="js/art.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/llm.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
