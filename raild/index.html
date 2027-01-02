@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#070b14">
+<link rel="icon" href="data:,">
+<title>🚄 레일D v1.0 — 3D 복선 드리프트 레일 레이싱 | 드카게임즈</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#05080f;
+    font-family:'Pretendard','Apple SD Gothic Neo','Noto Sans CJK KR','Malgun Gothic',system-ui,sans-serif;color:#eef2f8;
+    user-select:none;-webkit-user-select:none;touch-action:none;overscroll-behavior:none}
+  #app{position:fixed;inset:0;overflow:hidden}
+  canvas#gl{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+  canvas#fx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3}
+  .hidden{display:none!important}
+  .glass{background:rgba(8,12,22,.72);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+    border:1px solid rgba(255,255,255,.13);border-radius:12px;box-shadow:0 6px 18px rgba(0,0,0,.4)}
+
+  /* ---------- 위험 비네트 ---------- */
+  #dangerVig{position:absolute;inset:0;z-index:2;pointer-events:none;opacity:0;transition:opacity .18s;
+    box-shadow:inset 0 0 120px 26px rgba(255,60,20,.55)}
+  #dangerVig.on{opacity:1}
+  #boostVig{position:absolute;inset:0;z-index:2;pointer-events:none;opacity:0;transition:opacity .25s;
+    box-shadow:inset 0 0 90px 10px rgba(80,170,255,.35)}
+  #boostVig.on{opacity:1}
+
+  /* ---------- HUD ---------- */
+  #hud{position:absolute;inset:0;z-index:5;pointer-events:none}
+  #topLeft{position:absolute;top:calc(8px + env(safe-area-inset-top));left:calc(10px + env(safe-area-inset-left));pointer-events:none}
+  #title{font-size:17px;font-weight:900;letter-spacing:-.4px;display:flex;align-items:center;gap:6px;white-space:nowrap;text-shadow:0 1px 4px rgba(0,0,0,.8)}
+  #title .ver{font-size:11px;font-weight:900;background:linear-gradient(90deg,#ff7a18,#ffc13a);color:#1b1000;padding:2px 7px;border-radius:99px;letter-spacing:0}
+  #maker{font-size:10px;color:#b9c3d6;margin-top:2px;text-shadow:0 1px 3px rgba(0,0,0,.8);font-weight:600;letter-spacing:.2px}
+
+  #topRight{position:absolute;top:calc(8px + env(safe-area-inset-top));right:calc(8px + env(safe-area-inset-right));z-index:8;display:flex;gap:5px;pointer-events:auto}
+  .btn{font:inherit;font-size:12.5px;font-weight:800;color:#eef2f8;background:rgba(10,15,26,.82);border:1px solid rgba(255,255,255,.18);
+    border-radius:11px;padding:7px 10px;cursor:pointer;white-space:nowrap;display:flex;align-items:center;gap:4px;line-height:1.15;
+    box-shadow:0 3px 10px rgba(0,0,0,.35);transition:transform .07s;touch-action:manipulation}
+  .btn:active{transform:scale(.95)}
+  .btn small{font-size:9.5px;opacity:.65;font-weight:700}
+  .btn.horn{background:linear-gradient(135deg,#b45309,#f59e0b);border-color:#ffd79a;color:#1d1000}
+
+  /* 진행 바 */
+  #progArea{position:absolute;top:calc(48px + env(safe-area-inset-top));left:calc(12px + env(safe-area-inset-left));right:calc(12px + env(safe-area-inset-right));z-index:5;pointer-events:none}
+  #progTrack{position:relative;height:9px;border-radius:99px;background:rgba(255,255,255,.11);border:1px solid rgba(255,255,255,.13);overflow:visible}
+  #progTrack:before{content:'';position:absolute;left:0;right:0;top:3px;height:2px;background:repeating-linear-gradient(90deg,rgba(255,255,255,.28) 0 8px,transparent 8px 18px)}
+  .pd{position:absolute;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 10px rgba(255,255,255,.5);left:0}
+  #progP{background:radial-gradient(circle at 35% 30%,#ffe0a8,#ff7a18);border-color:#fff3d6;z-index:2}
+  #progR{background:radial-gradient(circle at 35% 30%,#bfe6ff,#2b8cff);border-color:#d9efff}
+  #progText{display:flex;justify-content:space-between;align-items:center;margin-top:5px;font-size:11px;font-weight:800;text-shadow:0 1px 3px #000;letter-spacing:-.1px}
+  #progText .lap{color:#cfd8ea}
+  #gapText{font-variant-numeric:tabular-nums;color:#ffc14d}
+  #gapText.behind{color:#7cc4ff}
+
+  /* 미니맵 */
+  #minimap{position:absolute;top:calc(86px + env(safe-area-inset-top));left:calc(10px + env(safe-area-inset-left));width:88px;height:68px;z-index:5;pointer-events:none;background:rgba(8,12,22,.55);border:1px solid rgba(255,255,255,.1);border-radius:10px}
+
+  /* 경고 */
+  #warnCurve{position:absolute;top:calc(84px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:7;pointer-events:none;
+    font-size:13px;font-weight:900;padding:5px 12px;border-radius:99px;background:rgba(35,18,4,.86);border:1.5px solid #ff9a2e;color:#ffd08a;
+    text-shadow:0 1px 2px #000;white-space:nowrap;opacity:0;transition:opacity .15s;box-shadow:0 0 18px rgba(255,140,30,.35)}
+  #warnCurve.on{opacity:1}
+  #warnDanger{position:absolute;top:calc(120px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:7;pointer-events:none;
+    font-size:15px;font-weight:900;padding:6px 14px;border-radius:10px;background:rgba(70,10,6,.9);border:1.5px solid #ff4a2a;color:#ffd9d0;
+    white-space:nowrap;opacity:0;transition:opacity .1s;animation:blinkWarn .28s infinite alternate}
+  #warnDanger.on{opacity:1}
+  @keyframes blinkWarn{from{filter:brightness(.85)}to{filter:brightness(1.35)}}
+
+  /* 하단 도크 */
+  #dock{position:absolute;left:0;right:0;bottom:calc(6px + env(safe-area-inset-bottom));z-index:6;display:flex;flex-direction:column;align-items:center;gap:6px;
+    padding:0 calc(8px + env(safe-area-inset-right)) 0 calc(8px + env(safe-area-inset-left));pointer-events:none}
+  #midRow{display:flex;align-items:center;gap:8px;pointer-events:none}
+  #speedBox{display:flex;align-items:baseline;gap:4px;padding:2px 10px;border-radius:10px;background:rgba(8,12,22,.68);border:1px solid rgba(255,255,255,.12);text-shadow:0 1px 3px #000}
+  #spdVal{font-size:26px;font-weight:900;font-variant-numeric:tabular-nums;letter-spacing:-1px;color:#fff;line-height:1.1}
+  #speedBox .unit{font-size:10px;font-weight:800;color:#9fb0cc}
+  #gaugeCol{display:flex;flex-direction:column;gap:4px;align-items:stretch;width:min(210px,44vw)}
+  #gaugeTrack{position:relative;height:13px;border-radius:99px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.16);overflow:hidden}
+  #gaugeFill{position:absolute;left:0;top:0;bottom:0;width:0%;border-radius:99px;background:linear-gradient(90deg,#ff7a18,#ffc13a 60%,#fff2c4);transition:width .08s linear}
+  #gaugeCol.full #gaugeFill{background:linear-gradient(90deg,#ffb300,#fff6c9,#ffb300);animation:gaugePulse .32s infinite alternate}
+  #gaugeCol.full #gaugeTrack{box-shadow:0 0 16px rgba(255,200,60,.65);border-color:#ffe08a}
+  @keyframes gaugePulse{from{filter:brightness(.9)}to{filter:brightness(1.3)}}
+  #gaugeLabel{font-size:9.5px;font-weight:800;color:#b9c6dc;text-align:center;letter-spacing:.4px;text-shadow:0 1px 2px #000;white-space:nowrap}
+  #gaugeCol.full #gaugeLabel{color:#ffe08a}
+
+  #ctrlRow{display:flex;align-items:flex-end;justify-content:center;gap:8px;pointer-events:none}
+  #ctrlRow>*{pointer-events:auto}
+  .cbtn{font:inherit;color:#fff;font-weight:900;border-radius:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
+    background:rgba(12,18,30,.78);border:1.5px solid rgba(255,255,255,.2);box-shadow:0 4px 12px rgba(0,0,0,.45);cursor:pointer;touch-action:none;
+    backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);transition:filter .05s,transform .05s;line-height:1.12}
+  .cbtn small{font-size:9px;font-weight:800;opacity:.66}
+  .cbtn.on{filter:brightness(1.6);transform:scale(.96);box-shadow:0 0 20px rgba(255,190,80,.55)}
+  .cbtn:active{filter:brightness(1.35)}
+  #btnDL,#btnDR{width:92px;height:88px;font-size:14px;background:rgba(54,26,8,.8);border-color:rgba(255,160,80,.55)}
+  #btnDL .ar,#btnDR .ar{font-size:19px;line-height:1}
+  #btnBrake{width:62px;height:62px;font-size:12px;background:rgba(90,24,18,.72);border-color:rgba(255,140,118,.5)}
+  #btnAccel{width:78px;height:78px;font-size:13px;background:rgba(22,74,40,.78);border-color:rgba(128,232,156,.55)}
+  #btnBoost{font:inherit;font-weight:900;font-size:12.5px;color:#2a1600;background:rgba(110,100,80,.5);border:1.5px solid rgba(255,255,255,.2);border-radius:99px;
+    padding:6px 18px;cursor:pointer;pointer-events:auto;touch-action:none;white-space:nowrap;letter-spacing:.2px;transition:filter .05s,transform .05s}
+  #btnBoost.ready{background:linear-gradient(135deg,#ffb300,#fff0b0);border-color:#fff8dc;color:#1e1200;box-shadow:0 0 20px rgba(255,190,60,.6);animation:gaugePulse .32s infinite alternate}
+  #btnBoost.on{filter:brightness(1.5);transform:scale(.96)}
+  #btnBoost:active{transform:scale(.96)}
+
+  /* ---------- 만화풍 컷인 ---------- */
+  #cutin{position:absolute;right:3%;top:20%;width:min(310px,56vw);z-index:12;pointer-events:none;opacity:0;transform:rotate(-4deg) scale(.6);
+    filter:drop-shadow(0 8px 18px rgba(0,0,0,.55))}
+  #cutin.on{animation:ctPop 1.08s cubic-bezier(.2,.9,.3,1) forwards}
+  @keyframes ctPop{0%{opacity:0;transform:rotate(-7deg) scale(.45)}9%{opacity:1;transform:rotate(-4deg) scale(1.08)}16%{transform:rotate(-4deg) scale(1)}
+    80%{opacity:1;transform:rotate(-4deg) scale(1)}100%{opacity:0;transform:rotate(-2deg) scale(1.05) translateX(16px)}}
+  #cutin svg{display:block;width:100%;height:auto}
+  #cutin .ct{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%) rotate(-2deg);text-align:center;
+    font-size:clamp(20px,5.4vw,33px);font-weight:900;font-style:italic;letter-spacing:-1.5px;color:#12131a;line-height:1.04;padding:0 22px;
+    text-shadow:-3px -3px 0 #fffdf4,3px -3px 0 #fffdf4,-3px 3px 0 #fffdf4,3px 3px 0 #fffdf4,-4px 0 0 #fffdf4,4px 0 0 #fffdf4,0 -4px 0 #fffdf4,0 4px 0 #fffdf4,3px 5px 0 rgba(0,0,0,.35);
+    -webkit-text-stroke:0}
+  #cutin.boost .ct{color:#0b4a8a}
+  #cutin.overtake .ct{color:#a01c0c}
+  #cutin.derail .ct{color:#b01205}
+  #cutin.rival .ct{color:#0a3f7a}
+
+  /* 카운트다운 / GO */
+  #countdown{position:absolute;inset:0;z-index:11;display:flex;align-items:center;justify-content:center;pointer-events:none;
+    font-size:clamp(72px,20vw,150px);font-weight:900;color:#fff;font-style:italic;letter-spacing:-4px;
+    text-shadow:0 0 26px rgba(255,150,40,.85),4px 6px 0 #1a1006,0 2px 0 #000;opacity:0;transition:opacity .12s}
+  #countdown.on{opacity:1}
+  #countdown.go{color:#ffd35a}
+
+  /* 토스트 */
+  #toasts{position:absolute;top:calc(150px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:9;display:flex;flex-direction:column;gap:4px;align-items:center;pointer-events:none}
+  .toast{font-size:11.5px;font-weight:800;padding:5px 12px;border-radius:99px;background:rgba(8,12,22,.86);border:1px solid rgba(255,255,255,.15);white-space:nowrap;animation:tin .2s ease-out}
+  .toast.out{opacity:0;transition:opacity .4s}
+  @keyframes tin{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+
+  /* ---------- 타이틀 ---------- */
+  .overlay{position:absolute;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;
+    padding:calc(14px + env(safe-area-inset-top)) 14px calc(14px + env(safe-area-inset-bottom));
+    background:linear-gradient(180deg,rgba(4,7,14,.66) 0%,rgba(4,7,14,.34) 38%,rgba(4,7,14,.78) 100%)}
+  #titleScreen .logoWrap{display:flex;align-items:flex-end;gap:10px;line-height:1}
+  #titleScreen .logo{font-size:clamp(46px,11vw,78px);font-weight:900;font-style:italic;letter-spacing:-4px;color:#fff;
+    text-shadow:0 0 30px rgba(255,120,20,.55),4px 5px 0 #1c1108,0 0 0 #000}
+  #titleScreen .logo b{color:#ff8a1e;text-shadow:0 0 22px rgba(255,130,20,.9),4px 5px 0 #3a1a00}
+  #titleScreen .verBadge{font-size:14px;font-weight:900;background:linear-gradient(90deg,#ff7a18,#ffc13a);color:#1b1000;padding:4px 11px;border-radius:99px;margin-bottom:10px}
+  #titleScreen .tagline{font-size:13px;font-weight:800;color:#cfd8ea;text-align:center;text-shadow:0 1px 3px #000;letter-spacing:-.2px}
+  #titleScreen .tagline em{color:#ffb52e;font-style:normal}
+  #trainCards{display:flex;gap:7px;justify-content:center;width:100%;max-width:560px;margin-top:4px}
+  .tcard{flex:1 1 0;min-width:0;max-width:176px;padding:8px 7px 7px;border-radius:13px;background:rgba(10,15,26,.8);border:1.5px solid rgba(255,255,255,.14);
+    cursor:pointer;display:flex;flex-direction:column;gap:4px;transition:border-color .12s,transform .1s,box-shadow .12s;text-align:left;font:inherit;color:inherit}
+  .tcard:active{transform:scale(.97)}
+  .tcard.sel{border-color:#ff9a2e;box-shadow:0 0 18px rgba(255,140,30,.4),inset 0 0 0 1px #ff9a2e}
+  .tcard .swatch{height:16px;border-radius:5px;position:relative;overflow:hidden}
+  .tcard .swatch:after{content:'';position:absolute;left:0;top:5px;height:5px;right:0;background:rgba(0,0,0,.28)}
+  .tcard .tn{font-size:12px;font-weight:900;letter-spacing:-.3px;white-space:nowrap}
+  .tcard .tt{font-size:9px;font-weight:700;color:#a9b6cb;line-height:1.25;min-height:22px}
+  .tstat{display:flex;align-items:center;gap:4px;font-size:8px;font-weight:800;color:#b9c6dc}
+  .tstat span{width:38px;flex:none;white-space:nowrap}
+  .tstat i{flex:1;height:5px;border-radius:99px;background:rgba(255,255,255,.12);overflow:hidden;font-style:normal}
+  .tstat i b{display:block;height:100%;background:linear-gradient(90deg,#ff7a18,#ffc13a);border-radius:99px}
+  #btnStart{font:inherit;font-size:22px;font-weight:900;letter-spacing:-.5px;color:#201100;background:linear-gradient(135deg,#ff7a18,#ffc13a);
+    border:2px solid #ffe3ad;border-radius:18px;padding:12px 46px;cursor:pointer;box-shadow:0 8px 24px rgba(255,120,20,.42);margin-top:6px;touch-action:manipulation;transition:transform .08s}
+  #btnStart:active{transform:scale(.96)}
+  #titleScreen .hint{font-size:10px;font-weight:700;color:#9fb0cc;text-align:center;line-height:1.55;max-width:600px}
+  #titleScreen .hint b{color:#e6ecf6}
+
+  /* ---------- 결과 ---------- */
+  #resultScreen{background:rgba(2,4,10,.72)}
+  .rcard{width:min(380px,92vw);padding:18px 18px 14px;border-radius:18px;background:rgba(10,15,26,.9);border:1.5px solid rgba(255,255,255,.15);box-shadow:0 14px 40px rgba(0,0,0,.6);text-align:center}
+  #resTitle{font-size:42px;font-weight:900;font-style:italic;letter-spacing:-2px;line-height:1.1}
+  #resTitle.win{color:#ffd35a;text-shadow:0 0 26px rgba(255,180,40,.6),3px 4px 0 #2a1600}
+  #resTitle.lose{color:#9fc5ee;text-shadow:0 0 22px rgba(80,140,220,.45),3px 4px 0 #0b1626}
+  #resSub{font-size:12px;font-weight:800;color:#c3cfe2;margin-top:2px}
+  .rstats{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:12px 0 12px}
+  .rstat{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.09);border-radius:11px;padding:7px 8px;text-align:left}
+  .rstat span{display:block;font-size:9.5px;font-weight:800;color:#9fb0cc}
+  .rstat b{font-size:16px;font-weight:900;font-variant-numeric:tabular-nums;color:#fff}
+  .rbtns{display:flex;gap:8px;justify-content:center}
+  .rbtns button{font:inherit;font-weight:900;font-size:14px;padding:11px 18px;border-radius:13px;cursor:pointer;border:1.5px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:#eef2f8}
+  .rbtns button.primary{background:linear-gradient(135deg,#ff7a18,#ffc13a);color:#201100;border-color:#ffe3ad}
+
+  /* ---------- 설정 ---------- */
+  .modal{position:absolute;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.6);padding:14px}
+  .mcard{width:min(420px,94vw);max-height:88vh;overflow:auto;padding:14px 14px 12px;touch-action:pan-y}
+  .mcard h3{margin:0 0 4px;font-size:15.5px;display:flex;justify-content:space-between;align-items:center;font-weight:900}
+  .mcard h3 button{font:inherit;font-size:12px;font-weight:800;padding:5px 10px;border-radius:9px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);color:#eef2f8;cursor:pointer}
+  .sect{font-size:10.5px;color:#9fb0cc;font-weight:800;margin:11px 0 5px;letter-spacing:.4px}
+  .seg{display:flex;gap:5px}
+  .seg button{flex:1;padding:8px 4px;border-radius:9px;font:inherit;font-size:12px;font-weight:800;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);color:#dbe2ee;cursor:pointer}
+  .seg button.on{background:#ff8a1e;border-color:#ffd58a;color:#1b1000}
+  .hint2{font-size:10.5px;color:#93a3bb;line-height:1.55;margin-top:10px}
+  .hint2 b{color:#d7deea}
+
+  /* ---------- 반응형 ---------- */
+  @media (max-width:520px){
+    #title{font-size:15px}
+    .btn{font-size:11px;padding:6px 8px;border-radius:10px}
+    .btn small{display:none}
+    #btnDL,#btnDR{width:86px;height:80px;font-size:13px}
+    #btnBrake{width:56px;height:56px}
+    #btnAccel{width:72px;height:72px}
+    #spdVal{font-size:23px}
+    #gaugeCol{width:min(180px,40vw)}
+    #minimap{width:78px;height:60px}
+  }
+  @media (max-height:470px){
+    #title{font-size:14px}
+    #maker{display:none}
+    .btn{padding:5px 8px;font-size:11px}
+    #progArea{top:calc(40px + env(safe-area-inset-top))}
+    #minimap{top:calc(68px + env(safe-area-inset-top));width:72px;height:56px}
+    #warnCurve{top:calc(64px + env(safe-area-inset-top));font-size:11.5px;padding:4px 10px}
+    #warnDanger{top:calc(94px + env(safe-area-inset-top));font-size:13px;padding:4px 10px}
+    #toasts{top:calc(126px + env(safe-area-inset-top))}
+    #btnDL,#btnDR{width:84px;height:64px;font-size:12px;border-radius:15px}
+    #btnDL .ar,#btnDR .ar{font-size:15px}
+    #btnBrake{width:52px;height:52px;border-radius:14px;font-size:11px}
+    #btnAccel{width:64px;height:64px;border-radius:16px;font-size:12px}
+    #spdVal{font-size:20px}
+    #speedBox{padding:1px 8px}
+    #gaugeCol{width:min(170px,34vw);gap:3px}
+    #gaugeTrack{height:11px}
+    #gaugeLabel{font-size:8.5px}
+    #btnBoost{padding:4px 14px;font-size:11px}
+    #dock{gap:4px}
+    .overlay{gap:6px;justify-content:center}
+    #titleScreen .logo{font-size:40px}
+    #titleScreen .verBadge{font-size:11px;padding:2px 8px;margin-bottom:6px}
+    #titleScreen .tagline{font-size:11px}
+    #trainCards{max-width:520px;gap:6px}
+    .tcard{padding:5px 6px 5px;gap:2px}
+    .tcard .swatch{height:11px}
+    .tcard .tn{font-size:11px}
+    .tcard .tt{display:none}
+    .tstat{font-size:7.5px}
+    .tstat span{width:26px}
+    .tstat i{height:4px}
+    #btnStart{font-size:17px;padding:8px 34px;border-radius:14px;margin-top:2px}
+    #titleScreen .hint{font-size:9px;line-height:1.4}
+    #cutin{top:16%;width:min(230px,40vw)}
+    #cutin .ct{font-size:clamp(16px,3.6vw,22px)}
+    .rcard{padding:12px 14px 10px}
+    #resTitle{font-size:32px}
+    .rstats{margin:8px 0;gap:5px}
+    .rstat{padding:5px 7px}
+    .rstat b{font-size:14px}
+    .rbtns button{padding:8px 14px;font-size:13px}
+  }
+  @media (orientation:landscape) and (max-height:470px){
+    #titleScreen{background:linear-gradient(90deg,rgba(4,7,14,.86) 0%,rgba(4,7,14,.55) 52%,rgba(4,7,14,.15) 100%)}
+    .tcard .tt{display:none}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="gl"></canvas>
+  <canvas id="fx"></canvas>
+  <div id="dangerVig"></div>
+  <div id="boostVig"></div>
+
+  <!-- ================= 인게임 HUD ================= -->
+  <div id="hud" class="hidden">
+    <div id="topLeft">
+      <div id="title">🚄 레일D <span class="ver">v1.0</span></div>
+      <div id="maker">드카게임즈 · Draka Games</div>
+    </div>
+    <div id="topRight">
+      <button id="btnCam" class="btn" title="시점 전환 (C)">🎥 <span id="camLabel">추격</span></button>
+      <button id="btnHorn" class="btn horn" title="경적 (H)">📢</button>
+      <button id="btnSettings" class="btn" title="설정">⚙️</button>
+    </div>
+    <canvas id="minimap" width="176" height="136"></canvas>
+    <div id="progArea">
+      <div id="progTrack"><div id="progP" class="pd"></div><div id="progR" class="pd"></div></div>
+      <div id="progText"><span class="lap" id="lapText">1랩 · 0.00 / 3.80 km</span><span id="gapText">출발 대기</span></div>
+    </div>
+    <div id="warnCurve">⚠ CURVE</div>
+    <div id="warnDanger">⚠ 탈선 위험!!</div>
+    <div id="toasts"></div>
+    <div id="dock">
+      <button id="btnBoost">⚡ 풀 노치 — 게이지 100%</button>
+      <div id="midRow">
+        <div id="speedBox"><span id="spdVal">0</span><span class="unit">km/h</span></div>
+        <div id="gaugeCol"><div id="gaugeTrack"><div id="gaugeFill"></div></div><div id="gaugeLabel">DRIFT GAUGE 0%</div></div>
+      </div>
+      <div id="ctrlRow">
+        <button id="btnDL" class="cbtn" title="좌 드리프트 (A / ←)"><span class="ar">◀</span><span>DRIFT</span></button>
+        <button id="btnBrake" class="cbtn" title="감속 (S / ↓)">▼<small>감속</small></button>
+        <button id="btnAccel" class="cbtn" title="가속 (W / ↑)">▲<small>가속</small></button>
+        <button id="btnDR" class="cbtn" title="우 드리프트 (D / →)"><span class="ar">▶</span><span>DRIFT</span></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 만화풍 컷인 -->
+  <div id="cutin">
+    <svg viewBox="0 0 320 176" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <polygon id="ctBurstOuter" points="" fill="#0b0b10"/>
+      <polygon id="ctBurst" points="" fill="#fffdf4"/>
+      <polygon id="ctBurst2" points="" fill="url(#dots)" opacity=".55"/>
+      <g fill="#ff8a1e">
+        <path d="M8 30 L70 20 L58 34 L12 42 Z"/>
+        <path d="M250 22 L314 12 L300 28 L256 32 Z"/>
+        <path d="M14 142 L96 130 L86 144 L20 152 Z"/>
+        <path d="M232 148 L306 134 L296 150 L240 156 Z"/>
+      </g>
+      <defs>
+        <pattern id="dots" width="7" height="7" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.6" fill="#15161c"/></pattern>
+      </defs>
+    </svg>
+    <div class="ct" id="cutinText">복선… 드리프트!!</div>
+  </div>
+
+  <div id="countdown">3</div>
+
+  <!-- ================= 타이틀 ================= -->
+  <div id="titleScreen" class="overlay">
+    <div class="logoWrap"><div class="logo">레일<b>D</b></div><span class="verBadge">v1.0</span></div>
+    <div class="tagline">달리는 야간 복선 위에서 — <em>복선을 가로질러 미끄러져라!</em></div>
+    <div id="trainCards"></div>
+    <button id="btnStart">🚄 출발!</button>
+    <div class="hint"><b>W/↑</b> 가속 · <b>S/↓</b> 감속 · <b>A/D</b> 또는 ◀▶ 드리프트 · <b>SPACE</b> 풀 노치 · <b>C</b> 카메라 · <b>H</b> 경적<br>급커브에선 코너 방향으로 <b>DRIFT</b>를 켜면 감속 없이 고속 통과!</div>
+  </div>
+
+  <!-- ================= 결과 ================= -->
+  <div id="resultScreen" class="overlay hidden">
+    <div class="rcard">
+      <div id="resTitle" class="win">승리!!</div>
+      <div id="resSub">야간 복선 배틀 완주</div>
+      <div class="rstats">
+        <div class="rstat"><span>기록</span><b id="resTime">0:00.00</b></div>
+        <div class="rstat"><span>라이벌</span><b id="resRival">0:00.00</b></div>
+        <div class="rstat"><span>최고 속도</span><b id="resTop">0 km/h</b></div>
+        <div class="rstat"><span>복선 드리프트</span><b id="resDrift">0회</b></div>
+        <div class="rstat"><span>풀 노치</span><b id="resBoost">0회</b></div>
+        <div class="rstat"><span>탈선 위기</span><b id="resDerail">0회</b></div>
+      </div>
+      <div class="rbtns">
+        <button id="btnRetry" class="primary">다시 도전</button>
+        <button id="btnChange">열차 변경</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 설정 ================= -->
+  <div id="settingsModal" class="modal hidden">
+    <div class="mcard glass">
+      <h3>⚙️ 설정 <button id="btnSettingsClose">닫기</button></h3>
+      <div class="sect">사운드</div>
+      <div class="seg" id="segSfx"><button data-v="1">🔊 켜짐</button><button data-v="0">🔇 꺼짐</button></div>
+      <div class="sect">BGM (오리지널 유로비트 150 BPM)</div>
+      <div class="seg" id="segBgm"><button data-v="1">🎵 켜짐</button><button data-v="0">🔕 꺼짐</button></div>
+      <div class="sect">화질</div>
+      <div class="seg" id="segQuality"><button data-v="high">✨ 높음</button><button data-v="low">⚡ 낮음</button></div>
+      <div class="hint2"><b>조작</b> — W/↑ 가속 · S/↓ 감속 · A/← ◀ 드리프트 · D/→ ▶ 드리프트 · Space 풀 노치 · H 경적 · C 카메라 · ESC 설정<br>
+      급커브(⚠ CURVE)에서 코너 방향과 같은 드리프트를 켜면 스파크와 함께 게이지가 차오릅니다. 게이지 100%에서 <b>풀 노치</b>로 폭발적 직선 추월!</div>
+    </div>
+  </div>
+</div>
+
+<script src="js/three.min.js"></script>
+<script src="js/world.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>
